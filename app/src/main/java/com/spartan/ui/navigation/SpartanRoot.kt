@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import com.spartan.ui.theme.rememberReducedMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -126,6 +129,7 @@ fun SpartanRoot(
     }
 
     val navController = rememberNavController()
+    val reducedMotion = rememberReducedMotion()
     val back: () -> Unit = { navController.popBackStack() }
     val openMetric: (MetricType) -> Unit = { navController.navigate("detail/${it.name}") }
 
@@ -254,10 +258,10 @@ fun SpartanRoot(
                             // Consumed so a pushed page's own Scaffold doesn't pad for the system bars a second time.
                             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                             // Motion.medium fades: the library default 700ms cross-fade reads as lag on tab switches.
-                            enterTransition = { fadeIn(tween(Motion.medium)) },
-                            exitTransition = { fadeOut(tween(Motion.medium)) },
-                            popEnterTransition = { fadeIn(tween(Motion.medium)) },
-                            popExitTransition = { fadeOut(tween(Motion.medium)) },
+                            enterTransition = { if (reducedMotion) EnterTransition.None else fadeIn(Motion.settle()) },
+                            exitTransition = { if (reducedMotion) ExitTransition.None else fadeOut(Motion.settle()) },
+                            popEnterTransition = { if (reducedMotion) EnterTransition.None else fadeIn(Motion.settle()) },
+                            popExitTransition = { if (reducedMotion) ExitTransition.None else fadeOut(Motion.settle()) },
                         ) {
                             composable("today", deepLinks = listOf(navDeepLink { uriPattern = "spartan://today" })) {
                                 CheckInScreen(
@@ -281,6 +285,7 @@ fun SpartanRoot(
                                     bedtime = bedtime,
                                     onAddAction = viewModel::addAction,
                                     onMorningRevealPlayed = viewModel::markMorningRevealPlayed,
+                                    onOpenProgress = { navController.navigate("progress") },
                                     onSavePlanConstraints = viewModel::savePlanConstraints,
                                 )
                             }
@@ -323,6 +328,10 @@ fun SpartanRoot(
                                     onSavePlanConstraints = viewModel::savePlanConstraints,
                                     onSetCalmerTheme = viewModel::setCalmerTheme,
                                     onSetWallpaperColours = viewModel::setWallpaperColours,
+                                    onPickProfilePhoto = viewModel::stageProfilePhoto,
+                                    onSaveProfilePhotoCrop = viewModel::saveProfilePhotoCrop,
+                                    onCancelProfilePhotoCrop = viewModel::cancelProfilePhotoCrop,
+                                    onRemoveProfilePhoto = viewModel::removeProfilePhoto,
                                 )
                             }
                             composable("detail/{type}") { entry ->

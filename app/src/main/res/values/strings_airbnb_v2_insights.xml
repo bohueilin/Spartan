@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v2_insights_today">Today</string>
+    <string name="v2_insights_week">Week</string>
+    <string name="v2_insights_month">Month</string>
+    <string name="v2_insights_all">All</string>
+    <string name="v2_insights_sleep">Sleep</string>
+    <string name="v2_insights_recovery">Recovery</string>
+    <string name="v2_insights_strain">Strain</string>
+    <string name="v2_insights_no_readings">No readings for this selection yet.</string>
+    <string name="v2_insights_one_reading">A trend will appear when more readings are available.</string>
+    <string name="v2_insights_previous">Previous signal</string>
+    <string name="v2_insights_next">Next signal</string>
+    <string name="v2_insights_page">%1$d of %2$d signals</string>
+    <string name="v2_healthcare_prompt">For questions about your health, speak with a healthcare professional.</string>
+    <string name="v2_history_learning">More entries will help show your own trend.</string>
+    <string name="v2_history_up">Up from your previous entry of %1$s.</string>
+    <string name="v2_history_down">Down from your previous entry of %1$s.</string>
+    <string name="v2_history_steady">Unchanged from your previous entry of %1$s.</string>
+    <string name="v2_chart_dates">Date axis from %1$s to %2$s</string>
+    <string name="v2_chart_dates_unknown">Reading order from oldest to newest; dates unavailable</string>
+    <string name="v2_chart_axes">%1$s. %4$s axis: observed values from %2$s to %3$s</string>
+</resources>

@@ -84,7 +84,7 @@ fun RecoveryRing(
     modifier: Modifier = Modifier,
     strokeWidth: Dp = 12.dp,
     content: @Composable BoxScope.() -> Unit = {},
-) = MeasureRing(ringFraction(score), arcColor, trackColor, modifier, playOnce, onPlayed, strokeWidth, content)
+) = RecoveryLottieRing(score, arcColor, trackColor, playOnce, onPlayed, modifier, strokeWidth, content)
 
 /**
  * A ring whose arc covers exactly [fraction] (clamped to 0–1) of the circle — a recovery score, or a
@@ -114,7 +114,7 @@ fun MeasureRing(
     val target = fraction.coerceIn(0f, 1f)
     val sweep = remember { Animatable(if (playback == OneShot.PLAY_ONCE) 0f else target) }
     var reported by remember { mutableStateOf(false) }
-    LaunchedEffect(target) {
+    LaunchedEffect(target, reducedMotion) {
         // First sight of a fresh verdict uses the moment up, animated or not.
         if (playOnce && !reported) {
             reported = true
@@ -123,7 +123,7 @@ fun MeasureRing(
         if (reducedMotion) sweep.snapTo(target) else sweep.animateTo(target, Motion.measure())
     }
     Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize().clearAndSetSemantics { oneShot = playback }) {
+        Canvas(Modifier.matchParentSize().clearAndSetSemantics { oneShot = if (reducedMotion) OneShot.SHOW_FINAL else playback }) {
             val stroke = strokeWidth.toPx()
             val inset = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
@@ -210,19 +210,22 @@ fun TrendChart(
     usualLabel: String? = null,
     drawKey: String? = null,
     chartHeight: Dp = 96.dp,
+    axisDescription: String? = null,
 ) {
     if (values.size < 2) return
     val reducedMotion = rememberReducedMotion()
     // Claimed first, whatever the motion setting: a reduced-motion sight uses the draw-in up.
     val animate = remember(drawKey) { drawKey != null && ChartDrawSession.claim(drawKey) && !reducedMotion }
     val progress = remember(drawKey) { Animatable(if (animate) 0f else 1f) }
-    LaunchedEffect(drawKey) { if (animate) progress.animateTo(1f, Motion.measure()) }
+    LaunchedEffect(drawKey, reducedMotion) {
+        if (reducedMotion) progress.snapTo(1f) else if (animate) progress.animateTo(1f, Motion.measure())
+    }
 
     val colors = MaterialTheme.colorScheme
-    val bandFill = color.copy(alpha = 0.14f)
+    val bandFill = color.copy(alpha = 0.14f * progress.value.coerceIn(0f, 1f))
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface)
-    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = listOfNotNull(summary, axisDescription).joinToString(". ") }) {
         if (usualLabel != null && usualLow != null && usualHigh != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -249,7 +252,7 @@ fun TrendChart(
                 val top = y(usualHigh)
                 val bottom = y(usualLow)
                 drawRect(bandFill, topLeft = Offset(0f, top), size = Size(size.width, bottom - top))
-                val edge = color.copy(alpha = 0.35f)
+                val edge = color.copy(alpha = 0.35f * progress.value.coerceIn(0f, 1f))
                 drawLine(edge, Offset(0f, top), Offset(size.width, top), strokeWidth = 1.dp.toPx())
                 drawLine(edge, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
             }
@@ -291,6 +294,10 @@ fun TrendChart(
             }
         }
         DayLabels(dayLabels, inset = 6.dp, modifier = Modifier.padding(top = Spacing.xs))
+        axisDescription?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.sm))
+        }
     }
 }
 

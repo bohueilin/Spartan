@@ -1,6 +1,13 @@
 package com.spartan.ui.theme
 
 import android.provider.Settings
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
@@ -41,7 +48,7 @@ object Spacing {
  */
 object Radius {
     val chip = 8.dp
-    val tile = 12.dp
+    val tile = 14.dp
     val medium = 16.dp
     val card = 20.dp
     val extraLarge = 28.dp
@@ -89,9 +96,16 @@ val LocalCalmMode = staticCompositionLocalOf { false }
 @Composable
 fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
-    val systemAnimationsOff = remember {
-        Settings.Global.getFloat(context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    val resolver = context.contentResolver
+    fun animationsOff() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var systemAnimationsOff by remember(resolver) { mutableStateOf(animationsOff()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { systemAnimationsOff = animationsOff() }
+        }
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        systemAnimationsOff = animationsOff()
+        onDispose { resolver.unregisterContentObserver(observer) }
     }
     return systemAnimationsOff || LocalCalmMode.current
 }
@@ -131,9 +145,9 @@ object SpartanZones {
     val greenMarkLight = Color(0xFF1B7A4D)
     val amberMarkLight = Color(0xFFA36500)
     val redMarkLight = Color(0xFFB3261E)
-    val greenOnHero = Color(0xFF7EE2A8)
-    val amberOnHero = Color(0xFFF7C948)
-    val redOnHero = Color(0xFFFFB4AB)
+    val greenOnHero = Color(0xFF15693C)
+    val amberOnHero = Color(0xFF875200)
+    val redOnHero = Color(0xFFB3261E)
 }
 
 @Composable
@@ -174,7 +188,7 @@ fun zoneMarkColor(zone: RecoveryZone): Color {
     }
 }
 
-/** The recovery zone on the deep-teal hero (either theme): ≥4.5:1 there, so text or mark. */
+/** The recovery zone on the teal-tint hero (either theme): ≥4.5:1 there, so text or mark. */
 fun zoneOnHeroColor(zone: RecoveryZone): Color = when (zone) {
     RecoveryZone.GREEN -> SpartanZones.greenOnHero
     RecoveryZone.YELLOW -> SpartanZones.amberOnHero
@@ -182,7 +196,7 @@ fun zoneOnHeroColor(zone: RecoveryZone): Color = when (zone) {
 }
 
 /**
- * The one hero surface per screen: a filled deep teal in both themes, so the zone colours placed on
+ * The one hero surface per screen: a soft teal tint in both themes, so the zone colours placed on
  * it keep one verified contrast. It is not derived from the colour scheme on purpose — wallpaper
  * colours could otherwise put a Yellow ring on a yellow card. The calmer theme quiets it to a
  * lower-chroma teal ([CalmHero]) that keeps every pair above 4.5:1.
@@ -197,17 +211,17 @@ data class HeroColors(
 )
 
 internal val StandardHero = HeroColors(
-    container = Color(0xFF0B5B4F),
-    content = Color.White,
-    contentVariant = Color(0xFFC9E3DC),
-    track = Color(0xFF32756B),
+    container = Color(0xFFE7F3F0),
+    content = Color(0xFF222222),
+    contentVariant = Color(0xFF484848),
+    track = Color(0xFFD0E3DD),
 )
 
 internal val CalmHero = HeroColors(
-    container = Color(0xFF2F4F4A),
-    content = Color.White,
-    contentVariant = Color(0xFFC9E3DC),
-    track = Color(0xFF506B67),
+    container = Color(0xFFEEF3F1),
+    content = Color(0xFF222222),
+    contentVariant = Color(0xFF484848),
+    track = Color(0xFFD8E3DF),
 )
 
 @Composable
@@ -252,14 +266,13 @@ fun metricAccent(metric: MetricType, zone: RecoveryZone? = null): Color {
 }
 
 /**
- * The completion check's filled circle and its check mark: zone green, never the brand teal, so a
- * done action reads as done. ≥3:1 against the row surface and between circle and mark.
+ * The completion check uses Spartan teal and its accessible on-primary check mark. ≥3:1 against the row surface and between circle and mark.
  */
 @Composable
-fun completionGreen(): Color = if (isSystemInDarkTheme()) SpartanBands.primedDark else SpartanZones.greenMarkLight
+fun completionGreen(): Color = MaterialTheme.colorScheme.primary
 
 @Composable
-fun onCompletionGreen(): Color = if (isSystemInDarkTheme()) Color(0xFF04211D) else Color.White
+fun onCompletionGreen(): Color = MaterialTheme.colorScheme.onPrimary
 
 fun bandLabel(band: ReadinessBand): String = when (band) {
     ReadinessBand.PRIMED -> "Primed"

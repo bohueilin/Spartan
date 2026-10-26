@@ -60,7 +60,9 @@ class AboutScreenTest {
         // The full disclaimer, word for word.
         composeRule.onNodeWithText(context.getString(R.string.wellness_disclaimer)).assertExists()
         composeRule.onNodeWithText("Spartan is a general-wellness planner", substring = true).assertExists()
-        composeRule.onNodeWithText("It is not a medical device and does not diagnose, treat or prevent any condition", substring = true).assertExists()
+        composeRule.onNodeWithText("It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition", substring = true).assertExists()
+        composeRule.onNodeWithText("Consult a healthcare professional for medical advice, diagnosis, or treatment", substring = true).assertExists()
+        composeRule.onNodeWithText("Stop any activity that causes pain", substring = true).assertExists()
         // At least as much as Today says in context (spec §5).
         composeRule.onNodeWithText(
             "Wellness and fitness guidance, not medical advice. Stop and seek care for pain, illness, or unusual symptoms.",

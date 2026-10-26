@@ -11,6 +11,10 @@ import com.spartan.domain.model.Confidence
 import com.spartan.domain.model.InsightCard
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.Tone
+import com.spartan.ui.screens.InsightPeriod
+import com.spartan.ui.screens.InsightCategory
+import com.spartan.ui.screens.insightSeries
+import com.spartan.ui.screens.selectedSignals
 import com.spartan.ui.screens.HIDDEN_METRICS
 import com.spartan.ui.screens.POSITION_TONE
 import com.spartan.ui.screens.SignalPill
@@ -45,6 +49,24 @@ class InsightsHelpersTest {
 
     private fun signal(metric: MetricType, position: SignalPosition, latest: Double = 33.0) =
         Signal(metric, latest, listOf(30.0, latest), 28.0, 38.0, position)
+
+    @Test
+    fun periodSelection_usesCalendarDaysAndDoesNotBackfillGaps() {
+        val dates = listOf(friday.minusDays(30), friday.minusDays(29), friday.minusDays(7), friday.minusDays(6), friday)
+        val item = Signal(MetricType.HRV_RMSSD, 35.0, listOf(31.0, 32.0, 33.0, 34.0, 35.0), null, null, SignalPosition.LEARNING, dates)
+        assertEquals(listOf(35.0), insightSeries(item, InsightPeriod.TODAY, friday).values)
+        assertEquals(listOf(34.0, 35.0), insightSeries(item, InsightPeriod.WEEK, friday).values)
+        assertEquals(listOf(32.0, 33.0, 34.0, 35.0), insightSeries(item, InsightPeriod.MONTH, friday).values)
+        assertTrue(insightSeries(item.copy(dates = emptyList()), InsightPeriod.TODAY, friday).values.isEmpty())
+    }
+
+    @Test
+    fun selectionNeverUsesAFutureReadingAsTheVisibleLatestValue() {
+        val item = Signal(MetricType.HRV_RMSSD, 90.0, listOf(30.0, 90.0), 28.0, 38.0, SignalPosition.ABOVE, listOf(friday, friday.plusDays(1)))
+        val selected = selectedSignals(listOf(item), InsightPeriod.WEEK, InsightCategory.ALL, friday).single()
+        assertEquals(30.0, selected.latest, 0.0)
+        assertEquals(SignalPosition.LEARNING, selected.position)
+    }
 
     /** A Recovery reading in each zone: 80% Green, 64% Yellow, 20% Red. */
     private val zoneScores = mapOf(RecoveryZone.GREEN to 80.0, RecoveryZone.YELLOW to 64.0, RecoveryZone.RED to 20.0)
@@ -274,4 +296,22 @@ class InsightsHelpersTest {
         val wearable = SignalEngine.DAILY + MetricType.ENERGY_KCAL + MetricType.SLEEP_DURATION
         assertTrue(shownLabInsights(wearable.map { card(it.label, "", it) }).isEmpty())
     }
+    @Test
+    fun filteringFutureReadingsRelearnsTheBaselineFromValidHistory() {
+        val today = LocalDate.of(2026, 10, 26)
+        val readings = listOf(40.0, 50.0, 90.0, 95.0, 91.0, 94.0, 99.0).mapIndexed { index, value ->
+            com.spartan.domain.model.MetricReading(MetricType.RECOVERY_SCORE, value, today.minusDays(1).plusDays(index.toLong()), id = index.toLong())
+        }
+        val raw = SignalEngine.signal(MetricType.RECOVERY_SCORE, readings)!!
+        val shown = selectedSignals(listOf(raw), InsightPeriod.WEEK, InsightCategory.ALL, today).single()
+        assertEquals(listOf(40.0, 50.0), shown.history)
+        assertNull(shown.normalLow)
+        assertNull(shown.normalHigh)
+        assertEquals(SignalPosition.LEARNING, shown.position)
+        val invalid = raw.copy(history = listOf(40.0, 50.0, Double.NaN, Double.POSITIVE_INFINITY), dates = (3 downTo 0).map { today.minusDays(it.toLong()) })
+        val filtered = selectedSignals(listOf(invalid), InsightPeriod.WEEK, InsightCategory.ALL, today).single()
+        assertNull(filtered.normalLow)
+        assertEquals(SignalPosition.LEARNING, filtered.position)
+    }
+
 }

@@ -1,6 +1,7 @@
 package com.spartan.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
@@ -18,6 +19,9 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.BuildConfig
 import com.spartan.R
+import com.spartan.data.profile.ProfilePhotoUiState
+import com.spartan.data.profile.ProfileCrop
+import com.spartan.ui.screens.ProfilePhotoCropDialog
+import com.spartan.ui.screens.profileInitials
 import com.spartan.data.local.UserProfileEntity
 import com.spartan.domain.engine.PressureWindow
 import com.spartan.domain.engine.SexAtBirth
@@ -53,8 +61,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The You list: a profile header, then five groups in order (Your plan, Data and devices, Display,
- * Privacy, About) with their rows; High-pressure windows and Healthy ranges each explained in their
- * subtitle, truthfully; switches that show the real setting; one About row instead of the inline
+ * Privacy, About) with their rows; private photo controls and no clinical ranges or values;
+ * switches that show the real setting; one About row instead of the inline
  * disclaimer and version; no badge or claim. The window is tall enough that the whole list composes.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -84,6 +92,7 @@ class YouScreenTest {
         fontScale: Float? = null,
         onOpenAbout: () -> Unit = {},
         onOpenDiagnostics: (() -> Unit)? = {},
+        onRemovePhoto: () -> Unit = {},
     ) {
         composeRule.setContent {
             val density = LocalDensity.current
@@ -102,6 +111,7 @@ class YouScreenTest {
                         onOpenPrivacy = {},
                         onOpenDiagnostics = onOpenDiagnostics,
                         onOpenAbout = onOpenAbout,
+                        onRemoveProfilePhoto = onRemovePhoto,
                     )
                 }
             }
@@ -143,7 +153,7 @@ class YouScreenTest {
         show()
 
         val headings = composeRule.onAllNodes(isHeading(), useUnmergedTree = true).fetchSemanticsNodes().map { it.text() }
-        assertEquals(listOf("You", "Your plan", "Data and devices", "Display", "Privacy", "About"), headings)
+        assertEquals(listOf("You", "Plan", "Data", "Display", "Privacy", "About"), headings)
     }
 
     @Test
@@ -152,8 +162,8 @@ class YouScreenTest {
 
         val expected = listOf(
             "You", "Your profile",
-            "Your plan", "Goal", "Weekly plan", "Plan settings", "Reminders", "High-pressure windows",
-            "Data and devices", "Connections", "Healthy ranges",
+            "Plan", "Goal", "Weekly plan", "Plan settings", "Reminders", "High-pressure windows",
+            "Data", "Connections",
             "Display", "Calmer theme", "Wallpaper colours",
             "Privacy", "Privacy", "Diagnostics",
             "About", "About Spartan",
@@ -220,22 +230,95 @@ class YouScreenTest {
     }
 
     @Test
-    fun rangesRow_withNoProfile_namesAdults_notYourAgeAndSex() {
-        show()
+    fun noClinicalRangesOrHealthValues_onYou() {
+        show(MainUiState(userAgeYears = 34, userSexAtBirth = SexAtBirth.MALE, recoveryScore = 64))
 
-        composeRule.onNodeWithText(
-            "General ranges for adults, shown beside your own numbers for context · not targets, not a diagnosis",
-        ).assertExists()
-        assertAbsent("your age and sex")
+        assertAbsent("Healthy ranges")
+        assertAbsent("General ranges")
+        assertAbsent("64%")
+        assertAbsent("age and sex")
     }
 
     @Test
-    fun rangesRow_withAProfile_namesTheSameCohortAsThePage() {
-        show(MainUiState(userAgeYears = 34, userSexAtBirth = SexAtBirth.MALE))
+    fun emptyPhoto_showsOnlyAddPhoto_andInitials() {
+        show(MainUiState(profile = UserProfileEntity(displayName = "Bo-Huei Lin")))
 
-        composeRule.onNodeWithText(
-            "General ranges for men aged 30–39, shown beside your own numbers for context · not targets, not a diagnosis",
-        ).assertExists()
+        composeRule.onNodeWithText("Add photo").assertExists()
+        assertAbsent("Change photo")
+        assertAbsent("Remove")
+        composeRule.onNodeWithText("BL", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun savedPhoto_showsChangeAndRemove_butNeverAdd() {
+        var removed = false
+        show(MainUiState(profilePhoto = ProfilePhotoUiState(hasSavedPhoto = true)), onRemovePhoto = { removed = true })
+        composeRule.onNodeWithText("Change photo").assertExists()
+        assertAbsent("Add photo")
+        composeRule.onNodeWithText("Remove").performClick()
+        assertTrue(removed)
+    }
+
+    @Test
+    fun photoError_showsInitialsAndHelpfulMessage() {
+        show(MainUiState(profile = UserProfileEntity(displayName = "Bo-Huei Lin"),
+            profilePhoto = ProfilePhotoUiState(hasError = true)))
+        composeRule.onNodeWithText("BL", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Couldn’t use this photo. Try another image.").assertExists()
+    }
+
+    @Test
+    fun initials_haveNameAndEmptyFallbacks() {
+        assertEquals("BL", profileInitials(" Bo-Huei Lin "))
+        assertEquals("M", profileInitials("Mark"))
+        assertEquals("SP", profileInitials(null))
+    }
+
+    @Test
+    fun cropDialog_hasAccessibleControls_andCancelDoesNotSave() {
+        var saved = false
+        var cancelled = false
+        composeRule.setContent {
+            SpartanTheme {
+                ProfilePhotoCropDialog(Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888), false,
+                    onSave = { saved = true }, onCancel = { cancelled = true })
+            }
+        }
+        composeRule.onNodeWithText("Zoom").assertExists()
+        composeRule.onNodeWithText("Move left or right").assertExists()
+        composeRule.onNodeWithText("Move up or down").assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertTrue(cancelled)
+        assertFalse(saved)
+    }
+
+    @Test
+    fun cropAdjustments_surviveSavedStateRestoration() {
+        var crop: ProfileCrop? = null
+        val restoration = StateRestorationTester(composeRule)
+        val bitmap = Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888)
+        restoration.setContent {
+            SpartanTheme { ProfilePhotoCropDialog(bitmap, false, onSave = { crop = it }, onCancel = {}) }
+        }
+        composeRule.onNodeWithContentDescription("Zoom").performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        composeRule.onNodeWithContentDescription("Move left or right").performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        composeRule.onNodeWithContentDescription("Move up or down").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Save photo").performClick()
+        assertEquals(ProfileCrop(2f, 1f, 0f), crop)
+    }
+
+    @Test
+    fun cropDialog_saveUsesCenteredSquareByDefault() {
+        var crop: ProfileCrop? = null
+        composeRule.setContent {
+            SpartanTheme {
+                ProfilePhotoCropDialog(Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888), false,
+                    onSave = { crop = it }, onCancel = {})
+            }
+        }
+        composeRule.onNodeWithText("Save photo").performClick()
+        assertEquals(ProfileCrop(), crop)
     }
 
     @Test
@@ -301,36 +384,22 @@ class YouScreenTest {
     }
 
     @Test
-    fun profileHeader_showsNameAndFacts_andEditsWithA48dpTarget() {
+    fun profileHeader_showsNameAndGoalPrompt_andEditsWithA48dpTarget() {
         show(MainUiState(profile = UserProfileEntity(displayName = "Mark"), userAgeYears = 41))
 
         composeRule.onNodeWithText("Mark").assertExists()
-        composeRule.onNodeWithText("Age 41").assertExists()
+        composeRule.onNodeWithText("Choose a goal for your plan").assertExists()
+        assertAbsent("Age 41")
         composeRule.onNode(editsProfile).assertHeightIsAtLeast(48.dp)
     }
 
-    /** The avatar initial is decorative: TalkBack hears "Mark, Age 41", not "M, Mark, Age 41". */
     @Test
-    fun profileHeader_announcesNameAndDetailsOnly_notTheAvatarInitial() {
-        show(MainUiState(profile = UserProfileEntity(displayName = "Mark"), userAgeYears = 41))
-
-        val announced = composeRule.onNode(editsProfile).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("Mark", "Age 41"), announced)
-    }
-
-    @Test
-    fun profileHeader_sexOnly_showsTheSexAndInvitesOnlyTheAge() {
+    fun profileHeader_doesNotPromptForClinicalRanges() {
         show(MainUiState(profile = UserProfileEntity(displayName = "Mark"), userSexAtBirth = SexAtBirth.FEMALE))
 
-        composeRule.onNodeWithText("Female · add your age for tighter ranges").assertExists()
+        assertAbsent("Female")
+        assertAbsent("tighter ranges")
         assertAbsent("Add age and sex")
-    }
-
-    @Test
-    fun profileHeader_neitherSet_invitesBoth() {
-        show(MainUiState(profile = UserProfileEntity(displayName = "Mark")))
-
-        composeRule.onNodeWithText("Add age and sex for tighter ranges and better video picks").assertExists()
     }
 
     @Test
@@ -367,7 +436,6 @@ class YouScreenTest {
             assertTrue("\"${node.text()}\" runs off screen at 200%", node.boundsInRoot.right <= rootWidth)
             node.text() to layout.lineCount
         }
-        assertTrue(lines.getValue("General ranges for adults aged 40–49, shown beside your own numbers for context · not targets, not a diagnosis") > 1)
         assertTrue(lines.getValue("Quieter colours and no celebration motion") > 1)
     }
 }

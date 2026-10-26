@@ -16,18 +16,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Spartan visual language: calm, confident, high-contrast. A barely-tinted light (or near-black
- * dark) canvas, flat outlined cards (no stacked shadows), one filled deep-teal hero per screen, and
- * a single deep-teal accent (#0B5B4F) so state reads instantly. Secondary text is the darkened
- * #46564F (7.77:1 on white); TokenContrastTest checks every text and mark pair in all four schemes.
+ * Spartan visual language: calm, confident, high-contrast. A white light (or near-black
+ * dark) canvas, flat outlined cards (no stacked shadows), one soft-teal hero per screen, and
+ * a single deep-teal accent (#0B5D4E) so state reads instantly. Secondary text is the darkened
+ * #484848 (9.15:1 on white); TokenContrastTest checks every text and mark pair in all four schemes.
  *
  * Every Material 3 colour role is defined on purpose. Any role left unset falls back to M3's
  * baseline purple palette, which is what used to tint the navigation bar and sheets lavender.
  */
 internal val LightColors: ColorScheme = lightColorScheme(
-    primary = Color(0xFF0B5B4F),
+    primary = Color(0xFF0B5D4E),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDEEE8),
+    primaryContainer = Color(0xFFE7F3F0),
     onPrimaryContainer = Color(0xFF0B2E28),
     secondary = Color(0xFF2C3A44),
     onSecondary = Color.White,
@@ -37,13 +37,13 @@ internal val LightColors: ColorScheme = lightColorScheme(
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFF7E7C8),
     onTertiaryContainer = Color(0xFF2A1A00),
-    background = Color(0xFFF6F8F7),
-    onBackground = Color(0xFF101A18),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF222222),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF101A18),
+    onSurface = Color(0xFF222222),
     surfaceVariant = Color(0xFFF2F5F3),
-    onSurfaceVariant = Color(0xFF46564F),
-    surfaceTint = Color(0xFF0B5B4F),
+    onSurfaceVariant = Color(0xFF484848),
+    surfaceTint = Color(0xFF0B5D4E),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceDim = Color(0xFFE1E6E5),
     surfaceContainerLowest = Color(0xFFFFFFFF),
@@ -89,7 +89,7 @@ internal val DarkColors: ColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF2A3532),
     inverseSurface = Color(0xFFEAF1EF),
     inverseOnSurface = Color(0xFF1A2220),
-    inversePrimary = Color(0xFF0B5B4F),
+    inversePrimary = Color(0xFF0B5D4E),
 )
 
 // Every role reads its radius from [Radius], so hand-drawn shapes (the completion morph) and the

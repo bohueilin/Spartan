@@ -1,0 +1,19 @@
+<resources>
+    <string name="profile_photo_add">Add photo</string>
+    <string name="profile_photo_change">Change photo</string>
+    <string name="profile_photo_remove">Remove</string>
+    <string name="profile_photo_edit_profile">Edit profile</string>
+    <string name="profile_photo_goal_prompt">Choose a goal for your plan</string>
+    <string name="profile_photo_local">Your photo stays on this device.</string>
+    <string name="profile_photo_error">Couldn’t use this photo. Try another image.</string>
+    <string name="profile_photo_working">Preparing your photo…</string>
+    <string name="profile_photo_crop_title">Choose your crop</string>
+    <string name="profile_photo_crop_body">Adjust the square using the controls below. Your profile shows it in a circle.</string>
+    <string name="profile_photo_crop_preview">Square crop preview</string>
+    <string name="profile_photo_zoom">Zoom</string>
+    <string name="profile_photo_horizontal">Move left or right</string>
+    <string name="profile_photo_vertical">Move up or down</string>
+    <string name="profile_photo_save">Save photo</string>
+    <string name="profile_photo_cancel">Cancel</string>
+    <string name="profile_photo_paused_goal">%1$s · paused</string>
+</resources>

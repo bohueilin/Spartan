@@ -147,7 +147,7 @@ class TokenContrastTest {
     }
 
     @Test
-    fun theHero_carriesWhiteText_andEveryZoneColour() {
+    fun theHero_carriesReadableText_andEveryZoneColour() {
         for ((name, hero) in listOf<Pair<String, HeroColors>>("standard" to StandardHero, "calm" to CalmHero)) {
             text("$name hero content", hero.content, hero.container)
             text("$name hero contentVariant", hero.contentVariant, hero.container)
@@ -180,8 +180,8 @@ class TokenContrastTest {
 
     @Test
     fun theCompletionCheck_andADoneRow_stayReadable() {
-        val lightGreen = SpartanZones.greenMarkLight
-        val darkGreen = SpartanBands.primedDark
+        val lightGreen = LightColors.primary
+        val darkGreen = DarkColors.primary
         mark("light check circle on surface", lightGreen, LightColors.surface)
         mark("light check mark on the circle", Color.White, lightGreen)
         mark("dark check circle on surface", darkGreen, DarkColors.surface)

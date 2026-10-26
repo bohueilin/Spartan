@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -37,6 +38,7 @@ import com.spartan.ui.components.OneShotKey
 import com.spartan.ui.components.completionContainer
 import com.spartan.ui.components.rememberCompletionMorph
 import com.spartan.ui.theme.SpartanTheme
+import com.spartan.ui.theme.LocalCalmMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -52,10 +54,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The one-shot Lottie moment on the JVM: res/raw/completion_morph parses with its documented
- * timeline, the recolour KeyPaths reach real layers, frames actually draw (native graphics), and
+ * The one-shot Lottie moments on the JVM: shipped files parse with their documented timelines,
+ * the runtime v2 adaptations draw real values and recoloured pixels (native graphics), and
  * the check plays once only on a change the user saw — never on a screen visit or with
- * reduce-motion on. (The verdict ring is Compose; see RecoveryRingTest.) A plain Application keeps
+ * reduce-motion on. (Ring playback is also covered by RecoveryRingTest.) A plain Application keeps
  * app start-up (Hilt, WorkManager) out of UI tests.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -140,6 +142,49 @@ class LottieMomentsTest {
     }
 
     @Test
+    fun suppliedV2AnimationsParseWithRealLottie() {
+        assertEquals(72f, load(R.raw.spartan_checkoff_v2).durationFrames, 0.02f)
+        assertEquals(90f, load(R.raw.spartan_ring_v2).durationFrames, 0.02f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun runtimeRingDrawsTheRealFraction_notTheExample64Percent() {
+        val source = context.resources.openRawResource(R.raw.spartan_ring_v2).bufferedReader().use { it.readText() }
+        fun redPixels(score: Int): Int {
+            val json = com.spartan.ui.components.recoveryRingJson(source, score)
+            val composition = requireNotNull(LottieCompositionFactory.fromJsonStringSync(json, null).value)
+            val bitmap = render(composition, 1f) {
+                addValueCallback(KeyPath("ring", "track", "**"), LottieProperty.STROKE_COLOR, LottieValueCallback(Color.GRAY))
+                addValueCallback(KeyPath("ring", "fill", "**"), LottieProperty.STROKE_COLOR, LottieValueCallback(Color.RED))
+            }
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            bitmap.recycle()
+            return pixels.count { it == Color.RED }
+        }
+        val full = redPixels(100)
+        assertTrue(full > 0)
+        assertEquals(0, redPixels(0))
+        assertEquals(0.25, redPixels(25).toDouble() / full, 0.03)
+        assertEquals(0.87, redPixels(87).toDouble() / full, 0.03)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun suppliedCheckoff_drawsRecolouredCircleAndCheck() {
+        val source = context.resources.openRawResource(R.raw.spartan_checkoff_v2).bufferedReader().use { it.readText() }
+        val composition = requireNotNull(LottieCompositionFactory.fromJsonStringSync(com.spartan.ui.components.checkoffJson(source), null).value)
+        val bitmap = render(composition, 1f) {
+            addValueCallback(KeyPath("check-circle", "circle", "**"), LottieProperty.COLOR, LottieValueCallback(Color.RED))
+            addValueCallback(KeyPath("check-circle", "check", "**"), LottieProperty.STROKE_COLOR, LottieValueCallback(Color.BLUE))
+        }
+        assertEquals("circle fill", Color.RED, bitmap.unitPixel(120f, 50f, 240f))
+        assertEquals("check stroke", Color.BLUE, bitmap.unitPixel(114f, 98f, 240f))
+        bitmap.recycle()
+    }
+
+    @Test
     fun recolourKeyPaths_matchTheShippedLayerNames() {
         mapOf(
             R.raw.completion_morph to listOf(MorphCardLayer, MorphCircleFill, MorphCheckStroke),
@@ -200,6 +245,23 @@ class LottieMomentsTest {
         assertPlayback(OneShot.SHOW_FINAL)
     }
 
+    @Test
+    fun completionCheck_reducedMotionDuringPlaybackConsumesTheAnimation() {
+        var calmer by mutableStateOf(false)
+        var done by mutableStateOf(false)
+        composeRule.setContent {
+            SpartanTheme {
+                CompositionLocalProvider(LocalCalmMode provides calmer) { CompletionCheck(done) }
+            }
+        }
+        done = true
+        assertPlayback(OneShot.PLAY_ONCE)
+        calmer = true
+        assertPlayback(OneShot.SHOW_FINAL)
+        calmer = false
+        assertPlayback(OneShot.SHOW_FINAL)
+    }
+
     // --- rememberCompletionMorph ---
 
     @Test
@@ -228,7 +290,8 @@ class LottieMomentsTest {
         Snapshot.sendApplyNotifications()
         composeRule.mainClock.advanceTimeBy(300)
         assertTrue("mid-morph radius ${morph.cornerRadius}", morph.cornerRadius > 20.dp && morph.cornerRadius < 28.dp)
-        composeRule.mainClock.advanceTimeBy(600)
+        // A critically damped spring settles by its threshold, not a fixed tween duration.
+        composeRule.mainClock.advanceTimeBy(1500)
         assertEquals(CompletionMorph(28.dp, doneContainer), morph)
 
         done = false // un-checking snaps straight back

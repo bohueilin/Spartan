@@ -42,6 +42,7 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "com.spartan.oauth"
 
         // Feature flags — default true => mock WHOOP + stub Calendar (no network, no credentials).
+        buildConfigField("String", "SPARTAN_PRIVACY_POLICY_URL", strField(cfg("SPARTAN_PRIVACY_POLICY_URL")))
         buildConfigField("boolean", "USE_MOCK_WHOOP", cfg("SPARTAN_USE_MOCK_WHOOP", "true"))
         buildConfigField("boolean", "USE_MOCK_CALENDAR", cfg("SPARTAN_USE_MOCK_CALENDAR", "true"))
         // Health Connect as a WHOOP alternative — adapter landed, OFF until manifest health
@@ -129,6 +130,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7") // private profile photo orientation
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")

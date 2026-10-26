@@ -1,6 +1,7 @@
 package com.spartan.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -41,18 +43,15 @@ import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SuggestedAction
 import com.spartan.domain.engine.TrainingProfile
 import com.spartan.domain.engine.VideoLibrary
-import com.spartan.domain.model.ClinicalStatus
 import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
-import com.spartan.domain.model.TargetStatus
 import com.spartan.ui.components.DetailScaffold
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SectionHeader
 import com.spartan.ui.components.SpartanCard
 import com.spartan.ui.components.StatusPill
-import com.spartan.ui.components.Tone
 import com.spartan.ui.components.TrendChart
 import com.spartan.ui.components.metricIcon
 import com.spartan.ui.theme.Spacing
@@ -63,7 +62,7 @@ import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** Wearable metrics are read against the user's own usual; everything else against clinical ranges. */
+/** Wearable metrics use their personal usual; other metrics show recorded values and their own trend. */
 private val WEARABLE_DETAIL = SignalEngine.DAILY.toSet() + MetricType.ENERGY_KCAL + MetricType.SLEEP_DURATION
 
 /** Entries a lab or body metric's chart shows, newest last. */
@@ -81,8 +80,8 @@ internal const val DETAIL_MEANING_TAG = "detail-meaning"
  * labelled, day labels, the latest point labelled, one TalkBack summary), what it means — the same
  * wellness line Insights shows ([insightMeaningRes]) — how to move it, and the raw entries last. A
  * sticky bar puts the best action into today's plan, and "How to improve it" lists only the rest
- * ([improveActions]), so no action shows twice. Lab metrics keep their clinical-range
- * presentation. The tile and chart take the metric's colour, Recovery its zone's ([signalAccent]).
+ * ([improveActions]), so no action shows twice. Lab metrics show their own recorded trend
+ * without a clinical classification. The tile and chart take the metric's colour, Recovery its zone's ([signalAccent]).
  */
 @Composable
 fun MetricDetailScreen(
@@ -93,9 +92,18 @@ fun MetricDetailScreen(
     onEdit: (MetricReading) -> Unit,
     onAddAction: (SuggestedAction, MetricType) -> Unit,
 ) {
-    val signal = if (type in WEARABLE_DETAIL) SignalEngine.signal(type, state.readings) else null
-    val assessment = state.assessments.firstOrNull { it.reading.type == type }
+    val today = rememberCurrentDay()
+    val signal = if (type in WEARABLE_DETAIL) SignalEngine.signal(type, state.readings)
+        ?.let { presentationSignal(it, today) } else null
+    val assessment = state.assessments.firstOrNull {
+        it.reading.type == type && (type !in WEARABLE_DETAIL ||
+            (it.reading.recordedAt <= today && it.reading.value?.isFinite() != false))
+    }
+    // Keep the original entries below for inspection/editing; summaries use valid history only.
     val history = state.readings.filter { it.type == type }.sortedByDescending { it.recordedAt }
+    val displayHistory = history.filter {
+        it.value?.isFinite() == true && (type !in WEARABLE_DETAIL || it.recordedAt <= today)
+    }
     val actions = ActionPlaybook.forMetric(type)
     val topAction = actions.firstOrNull()
     val explainer = MetricExplainers.forMetric(type)
@@ -133,7 +141,6 @@ fun MetricDetailScreen(
                         StatusPill(status, statusTone, Modifier.padding(top = Spacing.sm))
                         GlossaryFactLines(facts)
                     }
-                    facts.populationNote?.let { GlossaryPopulationNote(it, Modifier.padding(top = Spacing.md)) }
                 } else {
                     Text(
                         (signal?.latest ?: assessment?.reading?.value)?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
@@ -148,19 +155,14 @@ fun MetricDetailScreen(
                             Spacer(Modifier.width(Spacing.sm))
                             Text(normalRangeLabel(signal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    } else if (assessment != null) {
-                        Row(Modifier.padding(top = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            StatusPill(stringResource(statusLabelRes(assessment.clinicalStatus)), clinicalTone(assessment.clinicalStatus))
-                            if (assessment.targetStatus != TargetStatus.NO_TARGET && assessment.targetStatus != TargetStatus.PENDING) {
-                                StatusPill(stringResource(targetLabelRes(assessment.targetStatus)), Tone.NEUTRAL)
-                            }
-                        }
+                    } else {
+                        Text(historyTrendLine(type, displayHistory), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
                     }
                 }
             }
         }
 
-        val series = detailChartSeries(signal, history.reversed())
+        val series = detailChartSeries(signal, displayHistory.reversed())
         if (series.charted) {
             item(key = "chart") {
                 SpartanCard(Modifier.padding(top = Spacing.lg)) {
@@ -183,6 +185,7 @@ fun MetricDetailScreen(
                         usualLabel = facts?.usualLabel,
                         drawKey = "detail-${type.name}",
                         chartHeight = 160.dp,
+                        axisDescription = chartAxisDescription(series, type),
                     )
                     // A collapsed usual draws no band, so there is nothing for the legend to point at.
                     if (signal?.normalLow != null && signal.normalLow != signal.normalHigh) {
@@ -195,14 +198,12 @@ fun MetricDetailScreen(
         item(key = "meaning") {
             SectionHeader(stringResource(R.string.detail_meaning))
             Text(
-                signal?.let { stringResource(insightMeaningRes(it)) } ?: assessment?.clinicalMessage ?: stringResource(R.string.detail_no_reading),
+                signal?.let { stringResource(insightMeaningRes(it)) } ?: stringResource(R.string.v2_healthcare_prompt),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag(DETAIL_MEANING_TAG),
             )
-            assessment?.targetMessage?.takeIf { signal == null && it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
-            }
+
         }
 
         val listed = improveActions(actions)
@@ -224,13 +225,6 @@ fun MetricDetailScreen(
         if (training != null) {
             item(key = "videos-header") {
                 SectionHeader(stringResource(R.string.metrics_train_title))
-                val offTarget = assessment != null && (
-                    assessment.clinicalStatus == ClinicalStatus.ABOVE_RANGE || assessment.clinicalStatus == ClinicalStatus.BELOW_RANGE ||
-                        assessment.targetStatus == TargetStatus.ABOVE_PERSONAL_TARGET || assessment.targetStatus == TargetStatus.BELOW_PERSONAL_TARGET
-                    )
-                if (offTarget) {
-                    Text(stringResource(R.string.metrics_train_off_target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = Spacing.sm))
-                }
                 Text(training.intro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(training.guides, key = { "video-" + it.id }) { guide ->
@@ -284,7 +278,7 @@ fun MetricDetailScreen(
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            reading.value?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
+                            reading.value?.takeIf(Double::isFinite)?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -331,7 +325,7 @@ internal fun detailDayLabels(dates: List<LocalDate>, today: LocalDate, todayLabe
 }
 
 @Composable
-private fun rememberDetailDayLabels(dates: List<LocalDate>): List<String> {
+internal fun rememberDetailDayLabels(dates: List<LocalDate>): List<String> {
     val todayLabel = stringResource(R.string.chart_today)
     val locale = Locale.getDefault()
     val today = LocalDate.now()
@@ -366,19 +360,34 @@ private fun detailChartSummary(name: String, values: List<Double>, type: MetricT
 /** The listing-style sticky footer: the best action for this metric, one tap from today's plan. */
 @Composable
 private fun StickyActionBar(action: SuggestedAction, planned: Boolean, onAdd: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = Spacing.md)) {
-            Text(action.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
-            Text(stringResource(R.string.insights_minutes, action.minutes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    val summary: @Composable () -> Unit = {
+        Text(action.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(R.string.insights_minutes, action.minutes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val control: @Composable (Modifier) -> Unit = { modifier ->
         if (planned) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Spacing.xs))
                 Text(stringResource(R.string.insights_in_plan), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         } else {
-            PrimaryButton(stringResource(R.string.detail_add_to_today), onAdd)
+            PrimaryButton(stringResource(R.string.detail_add_to_today), onAdd, modifier)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Preserve the full action identity when text growth leaves too little room beside Add.
+        val stack = LocalDensity.current.fontScale >= 1.3f || maxWidth < 320.dp
+        if (stack) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Column(Modifier.fillMaxWidth()) { summary() }
+                control(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = Spacing.md)) { summary() }
+                control(Modifier)
+            }
         }
     }
 }
@@ -392,16 +401,6 @@ private fun AboutBlock(title: String, content: @Composable () -> Unit) {
         modifier = Modifier.padding(top = Spacing.lg, bottom = Spacing.xs).semantics { heading() },
     )
     content()
-}
-
-/**
- * A lab's (or manual blood-pressure entry's) tone: NEUTRAL whatever its clinical status. The status
- * is said in words on the pill; colouring above/below range as caution — or normal as positive —
- * would turn a clinical reference range into an alert. Personal-baseline signals keep their tones.
- */
-private fun clinicalTone(status: ClinicalStatus): Tone = when (status) {
-    ClinicalStatus.NORMAL, ClinicalStatus.ABOVE_RANGE, ClinicalStatus.BELOW_RANGE,
-    ClinicalStatus.PENDING, ClinicalStatus.UNKNOWN -> Tone.NEUTRAL
 }
 
 @Composable

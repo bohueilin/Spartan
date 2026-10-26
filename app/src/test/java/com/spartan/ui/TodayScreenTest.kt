@@ -667,4 +667,30 @@ class TodayScreenTest {
         ).assertExists()
         composeRule.onAllNodesWithText(string(R.string.wellness_disclaimer)).assertCountEquals(0)
     }
+    @Test
+    fun recoveryHeroIncludesPersonalUsualFromRuntimeSignal() {
+        val signal = com.spartan.domain.engine.Signal(
+            MetricType.RECOVERY_SCORE, 64.0, listOf(49.0, 55.0, 78.0, 62.0, 70.0, 64.0),
+            49.0, 78.0, com.spartan.domain.engine.SignalPosition.WITHIN,
+        )
+        show(ready().copy(signals = listOf(signal)))
+        val description = composeRule.onNodeWithTag(TODAY_HERO_TAG).fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription].joinToString(" ")
+        assertTrue(description, description.contains("In your usual range"))
+        assertTrue(description, description.contains("49") && description.contains("78"))
+    }
+
+    @Test
+    fun recoveryHeroUsesCurrentHistory_whenImportedFutureRecoveryHasADifferentScore() {
+        val readings = listOf(40.0, 42.0, 44.0, 46.0, 48.0, 64.0, 90.0).mapIndexed { index, value ->
+            com.spartan.domain.model.MetricReading(MetricType.RECOVERY_SCORE, value,
+                LocalDate.ofEpochDay(today).minusDays(5L - index), id = index.toLong())
+        }
+        show(ready().copy(readings = readings, signals = com.spartan.domain.engine.SignalEngine.signals(readings)))
+        val description = composeRule.onNodeWithTag(TODAY_HERO_TAG).fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription].joinToString(" ")
+        assertTrue(description, description.contains("Above your usual"))
+        assertTrue(description, description.contains("Your usual 42–46%"))
+    }
+
 }

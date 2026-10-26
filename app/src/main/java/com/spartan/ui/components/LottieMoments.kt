@@ -3,8 +3,12 @@ package com.spartan.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import com.spartan.ui.theme.Motion
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +30,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
@@ -37,7 +42,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.compose.LottieAnimation
-import com.airbnb.lottie.compose.LottieClipSpec
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
@@ -51,12 +55,14 @@ import com.spartan.ui.theme.completionGreen
 import com.spartan.ui.theme.onCompletionGreen
 import com.spartan.ui.theme.rememberReducedMotion
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
  * What a one-shot state-change animation shows: its first frame, one play-through, or its last
- * frame. The moments — the completion morph when an action is checked (res/raw/completion_morph,
- * see SPARTAN_LOTTIE_USAGE.md) and the verdict ring sweep ([RecoveryRing], drawn in Compose) — play
+ * frame. The supplied v2 check-off when an action is checked and the verdict ring sweep
+ * ([RecoveryRing]) play
  * once on the change itself, never on a loop or on every screen visit. They are feedback that
  * something changed, never a medical result.
  */
@@ -77,31 +83,52 @@ fun oneShotPlayback(endState: Boolean, changedWhileShown: Boolean, reducedMotion
 val OneShotKey = SemanticsPropertyKey<OneShot>("OneShot")
 var SemanticsPropertyReceiver.oneShot: OneShot by OneShotKey
 
+/**
+ * Lottie Android dispatches shape parsing at `ty` and skips preceding fields. The supplied v2
+ * JSON sorts fields alphabetically, so restore type-first objects in memory before parsing.
+ * The original resources, geometry, timing and colours remain intact.
+ */
+internal fun androidLottieJson(source: String): JSONObject {
+    fun ordered(value: Any?): Any? = when (value) {
+        is JSONObject -> JSONObject().apply {
+            if (value.has("ty")) put("ty", value.get("ty"))
+            value.keys().forEach { key -> if (key != "ty") put(key, ordered(value.get(key))) }
+        }
+        is JSONArray -> JSONArray().apply {
+            for (index in 0 until value.length()) put(ordered(value.get(index)))
+        }
+        else -> value
+    }
+    return ordered(JSONObject(source)) as JSONObject
+}
+
+internal fun checkoffJson(source: String): String {
+    val json = androidLottieJson(source)
+    val layer = json.getJSONArray("layers").getJSONObject(0)
+    val groups = layer.getJSONArray("shapes")
+    // Lottie paints groups back to front; the check must sit above the opaque circle.
+    layer.put("shapes", JSONArray().put(groups.get(1)).put(groups.get(0)))
+    return json.toString()
+}
+
 // Layer and group names in res/raw, as Lottie KeyPaths; "**" reaches the unnamed fill or stroke.
 internal val MorphCardLayer = arrayOf("Action card")
 internal val MorphCircleFill = arrayOf("Check circle", "Circle", "**")
 internal val MorphCheckStroke = arrayOf("Check mark", "Check", "**")
 
-// completion_morph.json geometry, in composition units (240 x 160): the check circle is 44 across,
-// centred at (52, 80), and overshoots to 110% while it pops in.
+// Supplied v2 geometry (240 x 160): a 96-unit check circle centred at (120, 80).
 private const val MorphWidthUnits = 240f
 private const val MorphHeightUnits = 160f
-private const val CircleCentreX = 52f
+private const val CircleCentreX = 120f
 private const val CircleCentreY = 80f
-// The 32dp check region shows a window this many units wide, so the 44-unit circle rests at 28dp
-// and its 110% overshoot (about 30.8dp) still fits inside the clip.
-private const val CheckWindowUnits = 44f * 32f / 28f
+// The 32dp window makes the circle rest at 28dp; its 108% pop still fits inside the clip.
+private const val CheckWindowUnits = 96f * 32f / 28f
 private val CheckRegion = 32.dp
 private val CheckCircle = 28.dp
-// Frames 0-11 of the morph only move the card, which the row draws itself — skip the empty lead-in.
-private val CirclePopsIn = LottieClipSpec.Frame(min = 12)
 
-// The card half of the morph: the action card's own radius (20dp) to the Lottie's 28dp end corner,
-// over the Lottie's frames 0-36 at 60 fps. The same tokens back MaterialTheme.shapes.large /
-// extraLarge, so the two cannot drift.
+// The row settles from 20dp to 28dp while its check pops. The same tokens back theme shapes.
 private val RestCardRadius = Radius.card
 private val DoneCardRadius = Radius.extraLarge
-private const val MorphMillis = 600
 
 /**
  * The visual inside an action row's 48dp check target. The caller keeps the toggleable 48dp box
@@ -114,19 +141,21 @@ private const val MorphMillis = 600
 @Composable
 fun CompletionCheck(done: Boolean, modifier: Modifier = Modifier) {
     val playback = rememberOneShot(done)
-    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.completion_morph))
+    val resources = LocalContext.current.resources
+    val json = remember(resources) {
+        resources.openRawResource(R.raw.spartan_checkoff_v2).bufferedReader().use { checkoffJson(it.readText()) }
+    }
+    val composition by rememberLottieComposition(LottieCompositionSpec.JsonString(json))
     val animation = animateLottieCompositionAsState(
         composition,
         isPlaying = playback == OneShot.PLAY_ONCE,
-        clipSpec = CirclePopsIn,
         iterations = 1,
     )
     val colors = MaterialTheme.colorScheme
     val recolour = rememberLottieDynamicProperties(
         // The row's own card does the corner and tint half of the morph (rememberCompletionMorph).
-        rememberLottieDynamicProperty(LottieProperty.TRANSFORM_OPACITY, 0, *MorphCardLayer),
-        rememberLottieDynamicProperty(LottieProperty.COLOR, completionGreen().toArgb(), *MorphCircleFill),
-        rememberLottieDynamicProperty(LottieProperty.STROKE_COLOR, onCompletionGreen().toArgb(), *MorphCheckStroke),
+        rememberLottieDynamicProperty(LottieProperty.COLOR, completionGreen().toArgb(), "check-circle", "circle", "**"),
+        rememberLottieDynamicProperty(LottieProperty.STROKE_COLOR, onCompletionGreen().toArgb(), "check-circle", "check", "**"),
     )
     Box(
         modifier.size(CheckRegion).clipToBounds().semantics { oneShot = playback },
@@ -134,6 +163,11 @@ fun CompletionCheck(done: Boolean, modifier: Modifier = Modifier) {
     ) {
         if (playback == OneShot.SHOW_START) {
             Box(Modifier.size(CheckCircle).border(2.dp, colors.onSurfaceVariant, CircleShape))
+        } else if (composition == null) {
+            // A parse/load failure must never make a checked action look unchecked.
+            Box(Modifier.size(CheckCircle).background(completionGreen(), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = onCompletionGreen(), modifier = Modifier.size(20.dp))
+            }
         } else {
             LottieAnimation(
                 composition = composition,
@@ -164,12 +198,12 @@ fun rememberCompletionMorph(done: Boolean): CompletionMorph {
     val animate = rememberOneShot(done) == OneShot.PLAY_ONCE
     val radius by animateDpAsState(
         if (done) DoneCardRadius else RestCardRadius,
-        if (animate) tween(MorphMillis) else snap(),
+        if (animate) Motion.measure() else snap(),
         label = "completionRadius",
     )
     val container by animateColorAsState(
         if (done) doneContainer else colors.surface,
-        if (animate) tween(MorphMillis) else snap(),
+        if (animate) Motion.settle() else snap(),
         label = "completionContainer",
     )
     return CompletionMorph(radius, container)
@@ -194,13 +228,17 @@ fun completionContainer(): Color {
 private fun rememberOneShot(endState: Boolean): OneShot {
     val reducedMotion = rememberReducedMotion()
     val shownBefore = remember { AtomicBoolean(false) }
-    return remember(endState) {
+    val playback = remember(endState) {
         oneShotPlayback(endState, changedWhileShown = shownBefore.getAndSet(true), reducedMotion = reducedMotion)
     }
+    // A live motion preference change consumes this check's animation, even if motion returns.
+    val motionSuppressed = remember(endState) { AtomicBoolean(reducedMotion) }
+    if (reducedMotion) motionSuppressed.set(true)
+    return if (motionSuppressed.get() && endState) OneShot.SHOW_FINAL else playback
 }
 
 /**
- * Crops completion_morph to its check circle: scales the composition so [CheckWindowUnits] span the
+ * Crops the supplied check-off to its circle: scales the composition so [CheckWindowUnits] span the
  * canvas, then puts the circle centre at the canvas centre. The rest falls outside the clip.
  */
 private object CheckCrop : ContentScale, Alignment {

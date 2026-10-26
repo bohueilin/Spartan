@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spartan.R
+import com.spartan.BuildConfig
 import com.spartan.data.local.ReminderFrequency
 import com.spartan.domain.model.ClinicalStatus
 import com.spartan.domain.model.MetricReading
@@ -92,6 +94,7 @@ import com.spartan.ui.theme.Spacing
 import com.spartan.ui.theme.SpartanBands
 import com.spartan.ui.theme.rememberReducedMotion
 import java.util.Locale
+import java.net.URI
 import kotlin.math.roundToInt
 
 @Composable
@@ -165,7 +168,7 @@ fun OnboardingScreen(onComplete: (String, Double?, Int?) -> Unit) {
             Modifier.fillMaxWidth().padding(top = Spacing.xl),
         )
         Text(
-            stringResource(R.string.onboarding_disclaimer),
+            stringResource(R.string.wellness_disclaimer),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 20.dp),
@@ -194,7 +197,7 @@ private fun OnboardingHero() {
     var started by rememberSaveable { mutableStateOf(false) }
     val sweep by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = if (reduced) snap() else tween(Motion.slow),
+        animationSpec = if (reduced) snap() else Motion.measure(),
         label = "heroSweep",
     )
     LaunchedEffect(Unit) { started = true }
@@ -469,10 +472,31 @@ fun ReminderSettingsScreen(
 }
 
 @Composable
-fun PrivacyScreen(state: MainUiState, onShare: (String) -> Unit, onDelete: () -> Unit, onBack: () -> Unit) {
+fun PrivacyScreen(
+    state: MainUiState,
+    onShare: (String) -> Unit,
+    onDelete: () -> Unit,
+    onBack: () -> Unit,
+    policyUrl: String = BuildConfig.SPARTAN_PRIVACY_POLICY_URL,
+) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var policyOpenFailed by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val publicPolicy = remember(policyUrl) { configuredPrivacyPolicyUrl(policyUrl) }
     DetailPage(stringResource(R.string.privacy_title), onBack) {
         Text(stringResource(R.string.privacy_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (publicPolicy != null) {
+            SecondaryButton(stringResource(R.string.privacy_read_policy), {
+                policyOpenFailed = runCatching { uriHandler.openUri(publicPolicy) }.isFailure
+            }, Modifier.fillMaxWidth())
+        } else {
+            Text(stringResource(R.string.privacy_policy_unconfigured), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (policyOpenFailed) {
+            Text(stringResource(R.string.privacy_policy_open_failed), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         SpartanCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconTile(Icons.Outlined.Download, MaterialTheme.colorScheme.primary)
@@ -533,6 +557,13 @@ fun PrivacyScreen(state: MainUiState, onShare: (String) -> Unit, onDelete: () ->
             },
         )
     }
+}
+
+/** Basic link validation only. Public accessibility and policy ownership are release checks. */
+internal fun configuredPrivacyPolicyUrl(value: String): String? {
+    val candidate = value.trim().takeIf { it.isNotEmpty() } ?: return null
+    val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+    return candidate.takeIf { uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -637,13 +668,9 @@ private fun daysMaskFor(frequency: ReminderFrequency, customMask: Int): Int = wh
     ReminderFrequency.CUSTOM_DAYS -> customMask
 }
 
-internal fun statusLabelRes(status: ClinicalStatus): Int = when (status) {
-    ClinicalStatus.BELOW_RANGE -> R.string.status_below_range
-    ClinicalStatus.NORMAL -> R.string.status_clinical_normal
-    ClinicalStatus.ABOVE_RANGE -> R.string.status_above_range
-    ClinicalStatus.PENDING -> R.string.status_pending
-    ClinicalStatus.UNKNOWN -> R.string.status_reference_hidden
-}
+// Legacy callers must never turn internal clinical categories into a presented diagnosis/range.
+internal fun statusLabelRes(status: ClinicalStatus): Int =
+    if (status == ClinicalStatus.PENDING) R.string.status_pending else R.string.status_recorded
 
 internal fun targetLabelRes(status: TargetStatus): Int = when (status) {
     TargetStatus.MEETS_TARGET -> R.string.target_meets

@@ -130,17 +130,18 @@ class ProgressScreenTest {
         // "This week" is said once, by the subtitle with its dates, never again as the header.
         composeRule.onAllNodesWithText("This week", substring = true).assertCountEquals(1)
         composeRule.onNodeWithText("This week · ", substring = true).assertExists()
-        assertTrue(top("Consistency") < top("Where this can take you"))
+        assertTrue(top("Consistency") < top("Weekly review"))
         composeRule.onNodeWithText("Avg sleep performance").assertExists()
         composeRule.onNodeWithText("Strength sessions").assertExists()
     }
 
     @Test
-    fun theProjectionDisclaimerStays_andTheFullWellnessFooterIsGone() {
+    fun theReviewKeepsItsRealCopy_withoutPredictiveProjections() {
         show()
 
-        composeRule.onNodeWithText(ProjectionEngine.DISCLAIMER).assertExists()
-        composeRule.onNodeWithText("Your lever right now is consistency, not these numbers.").assertExists()
+        composeRule.onNodeWithText(ProjectionEngine.DISCLAIMER).assertDoesNotExist()
+        composeRule.onNodeWithText("Hold steady and confirm improvement with repeat measurements.").assertExists()
+        composeRule.onNodeWithText("Where this can take you").assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.wellness_disclaimer)).assertDoesNotExist()
         // The projections say what their ranges are; no medical line rides along with them.
         composeRule.onNodeWithText("medical advice", substring = true).assertDoesNotExist()

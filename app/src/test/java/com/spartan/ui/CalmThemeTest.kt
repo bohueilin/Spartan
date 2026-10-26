@@ -7,6 +7,8 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -138,4 +140,17 @@ class CalmThemeTest {
             .assert(SemanticsMatcher.expectValue(OneShotKey, OneShot.PLAY_ONCE))
         assertEquals(1, played)
     }
+    @Test
+    fun switchingToReducedMotionWhileRingIsVisible_showsFinalState() {
+        var calm by androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            SpartanTheme(calmer = calm) {
+                RecoveryRing(42, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surfaceVariant, playOnce = true, onPlayed = {})
+            }
+        }
+        composeRule.runOnIdle { calm = true }
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(OneShotKey), useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(OneShotKey, OneShot.SHOW_FINAL))
+    }
+
 }

@@ -23,9 +23,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
@@ -123,7 +125,7 @@ class InsightsScreenTest {
     fun forgetDrawnCharts() = ChartDrawSession.reset()
 
     // Spec §1: data through Fri Oct 23; the week Sat Oct 17 – Fri Oct 23.
-    private val week = (6 downTo 0).map { LocalDate.of(2026, 10, 23).minusDays(it.toLong()) }
+    private val week = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
     private val recovery = Signal(MetricType.RECOVERY_SCORE, 64.0, listOf(52.0, 55.0, 58.0, 81.0, 60.0, 62.0, 64.0), 49.0, 78.0, SignalPosition.WITHIN, week)
     private val hrv = Signal(MetricType.HRV_RMSSD, 33.0, listOf(29.0, 30.0, 31.0, 30.0, 32.0, 31.0, 33.0), 28.0, 38.0, SignalPosition.WITHIN, week)
     private val sleep = Signal(MetricType.SLEEP_PERFORMANCE, 77.0, listOf(78.0, 76.0, 77.0, 79.0, 76.0, 78.0, 77.0), 73.0, 83.0, SignalPosition.WITHIN, week)
@@ -162,8 +164,9 @@ class InsightsScreenTest {
             "HRV 33 ms, within your usual of 28 to 38 ms, rising over 7 days",
             "Sleep performance 77%, within your usual of 73 to 83%, steady over 7 days, 7h 34m of about 9h 50m needed",
             "Sleep debt 44m, within your usual of 34m to 1h 43m, falling over 7 days",
-        ).forEach { summary ->
-            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(summary, substring = true))
+        ).forEachIndexed { index, summary ->
+            if (index > 0) composeRule.onNodeWithContentDescription("Next signal").performScrollTo().performClick()
+            composeRule.onNodeWithTag("insights-carousel").assertExists()
             // One node says it — the chart — never a second copy on the value block.
             val speakers = composeRule.onAllNodes(hasContentDescription(summary, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals(summary, 1, speakers.size)
@@ -244,7 +247,7 @@ class InsightsScreenTest {
         var numberSize = TextUnit.Unspecified
         composeRule.setContent {
             SpartanTheme {
-                numberSize = MaterialTheme.typography.headlineSmall.fontSize
+                numberSize = MaterialTheme.typography.titleMedium.fontSize
                 InsightsScreen(MainUiState(signals = listOf(hrv)), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {})
             }
         }
@@ -281,13 +284,14 @@ class InsightsScreenTest {
     fun tryActions_neverRepeatAcrossTheCards() {
         val respiratory = Signal(MetricType.RESPIRATORY_RATE, 15.0, listOf(14.8, 15.0, 14.9, 15.1, 15.0, 14.9, 15.0), 14.9, 15.1, SignalPosition.WITHIN, week)
         show(realData.copy(signals = listOf(recovery, hrv, sleep, debt, respiratory)))
-        fun count(title: String) = composeRule.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size
-        assertEquals(1, count("Sleep wind-down routine")) // sleep performance keeps it
-        assertEquals(1, count("Caffeine cutoff at 2 PM")) // sleep debt's own lever
-        assertEquals(1, count("5-minute breathing protocol")) // HRV keeps it
-        assertEquals(1, count("Front-load your water")) // respiratory rate's next lever, not HRV's breathing again
-        assertEquals(1, count("10-minute mobility flow"))
-        assertEquals(5, count("TRY"))
+        val actionTitles = mutableListOf<String>()
+        repeat(5) { page ->
+            if (page > 0) composeRule.onNodeWithContentDescription("Next signal").performScrollTo().performClick()
+            val texts = everythingSaid()
+            actionTitles += listOf("Sleep wind-down routine", "Caffeine cutoff at 2 PM", "5-minute breathing protocol", "10-minute mobility flow", "Front-load your water").filter { it in texts }
+        }
+        assertEquals(5, actionTitles.size)
+        assertEquals(actionTitles.size, actionTitles.toSet().size)
     }
 
     @Test
@@ -305,6 +309,7 @@ class InsightsScreenTest {
         assertNull(facts.usualLabel)
         assertEquals("1 of 5 days so far", facts.factsLine)
         assertEquals("HRV 40 ms, Spartan is still learning your usual, 1 of 5 days", facts.cardSummary)
+        composeRule.onNodeWithContentDescription("Next signal").performScrollTo().performClick()
         // On the card: "learning" once (the pill), the day count once (the line under it), and a plain line with neither.
         val card = shown(MetricType.HRV_RMSSD, SIGNAL_PILL) + shown(MetricType.HRV_RMSSD, SIGNAL_FACTS) + shown(MetricType.HRV_RMSSD, SIGNAL_LINE)
         assertEquals(listOf("Learning your usual", "1 of 5 days so far", string(R.string.insights_meaning_learning)), card)
@@ -312,15 +317,15 @@ class InsightsScreenTest {
         assertEquals(1, card.count { Regex("""\d""").containsMatchIn(it) })
         // TalkBack hears the count once, in the card's one sentence.
         assertEquals(1, composeRule.onAllNodes(hasContentDescription("still learning your usual", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
-        // Only Recovery's band is labelled: the learning card has no legend.
-        assertEquals(listOf("Your usual 49–78%"), everythingSaid().filter { Regex("""^Your usual \d""").containsMatchIn(it) })
+        // The learning card has no usual-band legend.
+        assertTrue(everythingSaid().none { Regex("""^Your usual \d""").containsMatchIn(it) })
     }
 
     @Test
     @Config(qualifiers = "w411dp-h3000dp")
     fun aLearnedUsualWithoutAChart_isShownAsText_afterATenDayGap() {
         // Ten days of wear (Oct 1–10), then nothing until Oct 20: one reading in the week, so no chart.
-        val days = (1..10).map { LocalDate.of(2026, 10, it) } + LocalDate.of(2026, 10, 20)
+        val days = (19 downTo 10).map { LocalDate.now().minusDays(it.toLong()) } + LocalDate.now()
         val values = listOf(40.0, 42.0, 44.0, 46.0, 48.0, 50.0, 52.0, 54.0, 56.0, 58.0, 64.0)
         val readings = values.mapIndexed { i, v -> MetricReading(MetricType.RECOVERY_SCORE, v, days[i], id = i.toLong()) }
         val gap = SignalEngine.signal(MetricType.RECOVERY_SCORE, readings)!!
@@ -372,7 +377,7 @@ class InsightsScreenTest {
         val note = composeRule.onNodeWithTag(INSIGHTS_USUAL_NOTE_TAG)
             .assertTextEquals("Your usual is the middle half of your own recent daily readings (up to 30), so one odd night barely moves it.")
             .getUnclippedBoundsInRoot()
-        val firstCard = composeRule.onAllNodesWithText("Recovery", useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot()
+        val firstCard = composeRule.onNodeWithTag(signalCardTag(MetricType.RECOVERY_SCORE, SIGNAL_VALUE), useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("$header / $note", header.bottom <= note.top)
         assertTrue("$note / $firstCard", note.bottom <= firstCard.top)
     }
@@ -459,10 +464,10 @@ class InsightsScreenTest {
             ),
         )
 
-        // The other labs still show — the row and, last on the screen, its insight — so the checks below can see cards.
+        // The other labs still show their values and generic healthcare prompt.
         val scroller = composeRule.onNode(hasScrollToNodeAction())
         scroller.performScrollToNode(hasText("92 mg/dL"))
-        scroller.performScrollToNode(hasText("Your fasting glucose is currently within the common reference range."))
+        scroller.performScrollToNode(hasText("For questions about your health, speak with a healthcare professional."))
         val said = everythingSaid()
         listOf("blood pressure", "Systolic", "Diastolic", "mmHg").forEach { word ->
             assertTrue(word, said.none { it.contains(word, ignoreCase = true) })

@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -58,6 +60,8 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -312,6 +316,7 @@ fun CheckInScreen(
     onAddAction: (SuggestedAction, MetricType) -> Unit = { _, _ -> },
     onMorningRevealPlayed: (Long) -> Unit = {},
     onSavePlanConstraints: (PlanConstraints) -> Unit = {},
+    onOpenProgress: () -> Unit = {},
 ) {
     // Device-local minute of day, re-read each minute so an untouched plan escalates live.
     val nowMinuteOfDay by produceState(initialValue = LocalTime.now().let { it.hour * 60 + it.minute }) {
@@ -351,7 +356,9 @@ fun CheckInScreen(
     SideEffect { if (!showAllActions && collapsedIds != keptActionIds) keptActionIds = collapsedIds }
     val reducedMotion = rememberReducedMotion()
     val verdict = state.verdict
-    val drivers = remember(state.signals) { DRIVERS.mapNotNull { metric -> state.signals.firstOrNull { it.metric == metric } } }
+    val today = rememberCurrentDay()
+    val displaySignals = remember(state.signals, today) { state.signals.mapNotNull { presentationSignal(it, today) } }
+    val drivers = remember(displaySignals) { DRIVERS.mapNotNull { metric -> displaySignals.firstOrNull { it.metric == metric } } }
     // A pending verdict already explains itself (and the holding plan) on its own card.
     val why = state.whyToday?.takeIf { verdict is MorningVerdict.Ready }
     val expandedWidth = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
@@ -361,12 +368,12 @@ fun CheckInScreen(
     // One list state for both layouts, so a window resize across the breakpoint keeps the scroll.
     val listState = rememberLazyListState()
     val listContent: LazyListScope.() -> Unit = {
-        item(key = "header") { TodayTitle(state, nowMinuteOfDay) }
+        item(key = "header") { TodayTitle(state, nowMinuteOfDay, onOpenProgress) }
         // The verdict is never fabricated: Ready, Pending, or (before the first sync settles) the
         // shared loading skeleton below, which stands in for the whole tab.
         when {
             verdict is MorningVerdict.Ready -> item(key = "verdict") {
-                ReadyHero(verdict, state, finished, onOpenRecoveryExplainer, onMorningRevealPlayed)
+                ReadyHero(verdict, state, displaySignals, finished, onOpenRecoveryExplainer, onMorningRevealPlayed)
             }
             verdict is MorningVerdict.Pending || state.syncFailed -> item(key = "verdict") { PendingHero(state, finished) }
         }
@@ -516,9 +523,9 @@ fun CheckInScreen(
  * theme) drops both, so items appear, leave and move in their final state straight away.
  */
 private fun LazyItemScope.animatedItem(reducedMotion: Boolean): Modifier = Modifier.animateItem(
-    fadeInSpec = if (reducedMotion) null else tween(Motion.medium),
+    fadeInSpec = if (reducedMotion) null else Motion.settle(),
     placementSpec = if (reducedMotion) null else Motion.settle(),
-    fadeOutSpec = if (reducedMotion) null else tween(Motion.medium),
+    fadeOutSpec = if (reducedMotion) null else Motion.settle(),
 )
 
 /**
@@ -526,16 +533,32 @@ private fun LazyItemScope.animatedItem(reducedMotion: Boolean): Modifier = Modif
  * line and the sample-data chip trailing. Everything below it — the verdict included — is smaller.
  */
 @Composable
-private fun TodayTitle(state: MainUiState, nowMinuteOfDay: Int) {
+private fun TodayTitle(state: MainUiState, nowMinuteOfDay: Int, onOpenProgress: () -> Unit) {
     val base = stringResource(greetingRes(nowMinuteOfDay))
     val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
     val greeting = if (name != null) stringResource(R.string.today_greeting_named, base, name) else base
-    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
-    ScreenTitle(
-        title = stringResource(R.string.tab_today),
-        subtitle = stringResource(R.string.today_join_dot, greeting, date),
-        trailing = if (state.whoopIsMock) { { SampleDataChip() } } else null,
-    )
+    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    var choosePeriod by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
+        Box(Modifier.align(Alignment.CenterHorizontally)) {
+            FilledTonalButton(
+                onClick = { choosePeriod = true },
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text("Today · $date", style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = Spacing.sm))
+            }
+            DropdownMenu(expanded = choosePeriod, onDismissRequest = { choosePeriod = false }) {
+                DropdownMenuItem(text = { Text("Today's plan") }, onClick = { choosePeriod = false }, modifier = Modifier.heightIn(min = MinTouchTarget))
+                DropdownMenuItem(text = { Text("This week's progress") }, onClick = { choosePeriod = false; onOpenProgress() }, modifier = Modifier.heightIn(min = MinTouchTarget))
+            }
+        }
+        ScreenTitle(
+            title = greeting,
+            trailing = if (state.whoopIsMock) { { SampleDataChip() } } else null,
+        )
+    }
 }
 
 /**
@@ -551,6 +574,7 @@ private fun TodayTitle(state: MainUiState, nowMinuteOfDay: Int) {
 private fun ReadyHero(
     verdict: MorningVerdict.Ready,
     state: MainUiState,
+    signals: List<Signal>,
     finished: Boolean,
     onOpenRecoveryExplainer: () -> Unit,
     onMorningRevealPlayed: (Long) -> Unit,
@@ -571,6 +595,9 @@ private fun ReadyHero(
             else -> stringResource(R.string.today_vs_same)
         }
     }
+    val recoverySignal = signals.firstOrNull { it.metric == MetricType.RECOVERY_SCORE && it.latest.toInt() == verdict.recoveryScore }
+    val usualStatus = recoverySignal?.let { stringResource(signalStatusRes(it)) }
+    val usualFacts = recoverySignal?.let { glossaryFacts(it, state) }
     val strainZone = verdict.strainTarget ?: state.strainTarget
     val strainChip = strainZone?.let { strainTargetLabel(it, spoken = false) }
     val source = freshnessSource(state)
@@ -581,6 +608,8 @@ private fun ReadyHero(
             headline,
             stringResource(R.string.today_zone_a11y, verdict.zone.label, verdict.recoveryScore),
             comparison,
+            usualStatus,
+            usualFacts?.usualLine,
             strainZone?.let { strainTargetLabel(it, spoken = true) },
             source,
             reach,
@@ -621,6 +650,12 @@ private fun ReadyHero(
                     HeroVerdictText(zoneText, zoneColor, headline, comparison, hero, Modifier.fillMaxWidth().padding(top = Spacing.lg))
                 }
             }
+        }
+        usualStatus?.let {
+            Text(it, style = MaterialTheme.typography.titleMedium, color = hero.content, modifier = Modifier.padding(top = Spacing.lg))
+        }
+        usualFacts?.usualLine?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = hero.contentVariant, modifier = Modifier.padding(top = Spacing.xs))
         }
         strainChip?.let { HeroChip(it, hero, Modifier.padding(top = Spacing.xl)) }
         if (shownFreshness.isNotEmpty()) {
@@ -904,12 +939,12 @@ private fun PlanHeader(state: MainUiState) {
     val progress by animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, if (reducedMotion) snap() else Motion.measure(), label = "progress")
     val progressDescription = stringResource(R.string.checkin_progress_a11y, done, total)
     Column(Modifier.padding(top = Spacing.section - Spacing.md, bottom = Spacing.xs)) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
                 stringResource(R.string.checkin_todays_plan),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).semantics { heading() },
+                modifier = Modifier.semantics { heading() },
             )
             if (total > 0) {
                 Text(
@@ -972,8 +1007,8 @@ private fun PlanRow(
             Modifier.padding(start = Spacing.lg, top = verticalPadding, bottom = verticalPadding, end = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(categoryIcon(activity.category), iconTint)
-            Spacer(Modifier.width(Spacing.lg))
+            PlanCheck(done = done, label = activity.title, onToggle = onToggle)
+            Spacer(Modifier.width(Spacing.sm))
             Column(Modifier.weight(1f)) {
                 if (isNext) {
                     Text(stringResource(R.string.today_plan_next), style = MaterialTheme.typography.labelMedium, color = colors.primary)
@@ -1002,7 +1037,6 @@ private fun PlanRow(
                     }
                 }
             }
-            PlanCheck(done = done, label = activity.title, onToggle = onToggle)
         }
     }
 }
@@ -1125,8 +1159,8 @@ private fun WhyTodayCard(
         // The size settles on a spring; only the opacity keeps a tween. Reduced motion snaps open and shut.
         AnimatedVisibility(
             visible = expanded,
-            enter = if (reducedMotion) EnterTransition.None else expandVertically(Motion.settle()) + fadeIn(tween(Motion.medium)),
-            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(Motion.settle()) + fadeOut(tween(Motion.medium)),
+            enter = if (reducedMotion) EnterTransition.None else expandVertically(Motion.settle()) + fadeIn(Motion.settle()),
+            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(Motion.settle()) + fadeOut(Motion.settle()),
         ) {
             WhyTodayDetails(
                 why = why,
@@ -1335,13 +1369,15 @@ private fun ActivitySheet(
             }
             if (activity.instructions.isNotEmpty()) {
                 SheetSection(stringResource(R.string.checkin_how_to)) {
-                    activity.instructions.forEachIndexed { i, step ->
-                        Row(Modifier.padding(vertical = Spacing.xs), verticalAlignment = Alignment.Top) {
-                            Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val stepWidth = (maxWidth - Spacing.xl).coerceAtLeast(160.dp)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                            itemsIndexed(activity.instructions) { i, step ->
+                                SpartanCard(Modifier.width(stepWidth)) {
+                                    Text("Step ${i + 1} of ${activity.instructions.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(step, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = Spacing.sm))
+                                }
                             }
-                            Spacer(Modifier.width(Spacing.md))
-                            Text(step, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 }

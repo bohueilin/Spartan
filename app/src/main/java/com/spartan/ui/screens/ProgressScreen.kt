@@ -110,8 +110,8 @@ private val TRENDS = listOf(MetricType.RECOVERY_SCORE, MetricType.HRV_RMSSD, Met
 /**
  * Progress (spec §2): the goal hero first — the goal and its weekly ring, a paused goal waiting
  * for you, or goal setup as the screen's one primary action — then the weekly check-in when one is
- * due, this week's stats (each saying what it counts), forgiving consistency, where steady weeks
- * can take you as a shaded range, the weekly review, links to the trends, and the training week.
+ * due, this week's stats (each saying what it counts), forgiving consistency,
+ * the weekly review, links to the trends, and the training week.
  * Goals are set and changed in [GoalWizardSheet]; a custom goal still opens [GoalSetupSheet].
  * Consistency is forgiving by design (research §4.4): never a big 0, never "streak lost". The full
  * disclaimer lives in You → About; the projections keep their own illustrative-estimate line.
@@ -194,10 +194,6 @@ fun ProgressScreen(
                 // The active days are the stat tile's and a habit goal's weekly count the hero ring's:
                 // this card shows runs, never either count again.
                 ProgressConsistencyCard(streak)
-            }
-
-            if (state.projections.isNotEmpty()) {
-                item(key = "trajectory") { TrajectoryCard(state.projections, state.consistencyDays7, state.signals) }
             }
 
             item(key = "review-header") { SectionHeader(stringResource(R.string.progress_review_header)) }

@@ -47,8 +47,8 @@ val SpartanTypography = Typography(
     titleSmall = style(15, 20, 600),
     bodyLarge = style(16, 24, 400),
     bodyMedium = style(15, 22, 400),
-    bodySmall = style(13, 18, 400),
+    bodySmall = style(14, 20, 400),
     labelLarge = style(15, 20, 600), // buttons
-    labelMedium = style(13, 18, 600),
-    labelSmall = style(11, 14, 700, 0.04), // eyebrows and pills
+    labelMedium = style(14, 20, 600),
+    labelSmall = style(12, 18, 600, 0.02), // eyebrows and pills
 )

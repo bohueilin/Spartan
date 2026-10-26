@@ -1,10 +1,5 @@
 package com.spartan.ui.screens
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,10 +26,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.spartan.ui.theme.Motion
 import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.rememberReducedMotion
 
 /**
  * The shared loading-skeleton language: rounded 10dp blocks in surfaceVariant, used by every tab
@@ -48,17 +40,8 @@ internal fun SkeletonRow(widthFraction: Float) {
 
 @Composable
 internal fun Skeleton(modifier: Modifier) {
-    // The one permitted constant motion: a gentle alpha pulse that signals a genuine ongoing
-    // process, alive only while loading. Static at the brighter value under reduced motion.
-    val infinite = rememberInfiniteTransition(label = "sk")
-    val alpha by infinite.animateFloat(
-        initialValue = 0.55f, targetValue = 0.9f,
-        animationSpec = infiniteRepeatable(tween(Motion.slow), RepeatMode.Reverse),
-        label = "skAlpha",
-    )
-    val shown = if (rememberReducedMotion()) 0.9f else alpha
-    // 10dp: deliberate skeleton shape, not a card — see plan 011 boundaries.
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = shown)))
+    // Loading is a quiet state, not a looping animation. This is also its reduced-motion state.
+    Box(modifier.clip(RoundedCornerShape(Radius.tile)).background(MaterialTheme.colorScheme.surfaceVariant))
 }
 
 /** The one shared loading stack every tab renders: a short label bar and three card-sized blocks. */

@@ -4,14 +4,23 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
@@ -24,6 +33,7 @@ import com.spartan.ui.screens.MetricDetailScreen
 import com.spartan.ui.theme.SpartanTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /**
@@ -72,10 +83,13 @@ class MetricDetailScreenTest {
     private fun readings(type: MetricType, vararg values: Double) =
         values.mapIndexed { i, v -> MetricReading(type, v, day0.plusDays(i.toLong()), id = i.toLong()) }
 
-    private fun show(type: MetricType, readings: List<MetricReading>) {
+    private fun show(type: MetricType, readings: List<MetricReading>, fontScale: Float? = null) {
         composeRule.setContent {
-            SpartanTheme {
-                MetricDetailScreen(MainUiState(readings = readings), type, onBack = {}, onAdd = {}, onEdit = {}, onAddAction = { _, _ -> })
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
+                SpartanTheme {
+                    MetricDetailScreen(MainUiState(readings = readings), type, onBack = {}, onAdd = {}, onEdit = {}, onAddAction = { _, _ -> })
+                }
             }
         }
         composeRule.waitForIdle()
@@ -137,8 +151,8 @@ class MetricDetailScreenTest {
         show(MetricType.HRV_RMSSD, readings(MetricType.HRV_RMSSD, 60.0, 62.0, 64.0, 66.0, 68.0, 80.0))
         val summary = "HRV, last 6 readings: lowest 60 ms, highest 80 ms, latest 80 ms, your usual 62 to 66 ms"
         // TalkBack (the merged tree) finds the chart by its summary, said once.
-        composeRule.onNode(hasContentDescription(summary)).assertExists()
-        assertEquals(1, composeRule.onAllNodes(hasContentDescription(summary), useUnmergedTree = true).fetchSemanticsNodes().size)
+        composeRule.onNode(hasContentDescription(summary, substring = true)).assertExists()
+        assertEquals(1, composeRule.onAllNodes(hasContentDescription(summary, substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
         // The band is labelled with its numbers, and the legend says "usual", never "normal".
         val said = everythingSaid()
         assertTrue(said.toString(), said.contains("Your usual 62–66 ms"))
@@ -151,7 +165,7 @@ class MetricDetailScreenTest {
         // Usual 42–46% from the first five days; the latest, 64%, is a Yellow-zone score.
         show(MetricType.RECOVERY_SCORE, readings(MetricType.RECOVERY_SCORE, 40.0, 42.0, 44.0, 46.0, 48.0, 64.0))
         val summary = "Recovery, last 6 readings: lowest 40%, highest 64%, latest 64%, Yellow zone, your usual 42 to 46%"
-        composeRule.onNode(hasContentDescription(summary)).assertExists()
+        composeRule.onNode(hasContentDescription(summary, substring = true)).assertExists()
         // The card's visible "Last 6 readings" title is not a second TalkBack stop saying the count again.
         val said = everythingSaid()
         assertEquals(said.toString(), 1, said.count { it.contains("6 readings", ignoreCase = true) })
@@ -177,6 +191,24 @@ class MetricDetailScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h1200dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stickyActionAt200Percent_keepsTheWholeTitleAndAddButtonVisible() {
+        show(MetricType.HRV_RMSSD, readings(MetricType.HRV_RMSSD, 33.0), fontScale = 2f)
+        val title = ActionPlaybook.forMetric(MetricType.HRV_RMSSD).first().title
+        val node = composeRule.onNodeWithText(title, useUnmergedTree = true).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        assertTrue("action title must be visible", node.boundsInRoot.width > 0f && node.boundsInRoot.height > 0f)
+        assertFalse("the only action title must not be truncated", layout.didOverflowHeight || layout.multiParagraph.didExceedMaxLines)
+        assertFalse("action title must fit its available width", layout.didOverflowWidth)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("action title stays inside the screen", node.boundsInRoot.left >= root.left && node.boundsInRoot.right <= root.right)
+        composeRule.onNodeWithText(context.getString(R.string.detail_add_to_today)).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
     fun aMetricWithOneAction_leavesOutHowToImproveIt() {
         val vitaminD = listOf(MetricReading(MetricType.VITAMIN_D_25OH, 32.0, day0, id = 1))
         show(MetricType.VITAMIN_D_25OH, vitaminD)
@@ -189,6 +221,6 @@ class MetricDetailScreenTest {
     fun aLabsChart_saysItsRangeAndLatest_withNoUsualBand() {
         val glucose = listOf(92.0, 101.0, 96.0).mapIndexed { i, v -> MetricReading(MetricType.FASTING_GLUCOSE, v, day0.plusDays(30L * i), id = i.toLong()) }
         show(MetricType.FASTING_GLUCOSE, glucose)
-        composeRule.onNode(hasContentDescription("Fasting glucose, last 3 readings: lowest 92 mg/dL, highest 101 mg/dL, latest 96 mg/dL")).assertExists()
+        composeRule.onNode(hasContentDescription("Fasting glucose, last 3 readings: lowest 92 mg/dL, highest 101 mg/dL, latest 96 mg/dL", substring = true)).assertExists()
     }
 }

@@ -11,6 +11,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.spartan.data.calendar.AvailabilityService
 import com.spartan.data.calendar.CalendarAuthManager
 import com.spartan.data.calendar.CalendarClient
+import com.spartan.data.profile.ProfileCrop
+import com.spartan.data.profile.ProfilePhotoStore
+import com.spartan.data.profile.ProfilePhotoUiState
 import com.spartan.data.export.LocalExportFormatter
 import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.GoalEntity
@@ -90,6 +93,9 @@ import com.spartan.domain.model.WorkoutLog
 import com.spartan.domain.model.WorkoutType
 import com.spartan.domain.usecase.DailyPlanSync
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -122,6 +128,8 @@ data class MainUiState(
      */
     val showRemindersOffer: Boolean = false,
     val profile: UserProfileEntity? = null,
+    /** Only private decoded pixels; no picker URI is retained in screen or saved state. */
+    val profilePhoto: ProfilePhotoUiState = ProfilePhotoUiState(),
     /** From the profile's birth year; tailors follow-along video picks to the user's age. */
     val userAgeYears: Int? = null,
     /** Metrics whose latest reading is outside its clinical range or personal target. */
@@ -520,6 +528,10 @@ class MainViewModel @Inject constructor(
     private val whoopCycleDao: WhoopCycleDao,
     @param:ApplicationContext private val appContext: Context,
 ) : ViewModel() {
+    private val profilePhotoStore = ProfilePhotoStore(appContext.filesDir)
+    private val profilePhotoState = MutableStateFlow(ProfilePhotoUiState())
+    private var profilePhotoJob: Job? = null
+
     /**
      * The day the app is currently planning. The process routinely outlives local midnight, so
      * this is a flow that is re-read on a ticker rather than a value captured at construction —
@@ -848,7 +860,8 @@ class MainViewModel @Inject constructor(
         healthBundle,
         checkInBundle,
         transientFlags,
-    ) { prefs, health, checkIn, transients ->
+        profilePhotoState,
+    ) { prefs, health, checkIn, transients, photo ->
         val onboardingComplete = prefs.onboardingComplete
         val notificationDenied = prefs.notificationDenied
         val (syncDidFail, reviewWanted, whoopImport, goalNoticeText, refreshBusy) = transients
@@ -982,6 +995,7 @@ class MainViewModel @Inject constructor(
             calmerTheme = prefs.display.first,
             wallpaperColours = prefs.display.second,
             lastReflectionMood = lastReflectionMood(health.reflections, day),
+            profilePhoto = photo,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
 
@@ -989,6 +1003,7 @@ class MainViewModel @Inject constructor(
         readings.filter { it.type == type && it.value != null }.maxByOrNull { it.recordedAt }?.value
 
     init {
+        runProfilePhotoOperation { profilePhotoStore.restore() }
         loadToday()
         // Watch for local midnight while the app is alive: advance the day pointer so every
         // day-scoped flow re-subscribes, then build the new day's plan. Without this the Today tab
@@ -1682,11 +1697,64 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** Consume the temporary picker grant immediately; only the private stream copy survives. */
+    fun stageProfilePhoto(uri: Uri) {
+        runProfilePhotoOperation { generation ->
+            profilePhotoStore.cancelCrop(generation)
+            val source = requireNotNull(appContext.contentResolver.openInputStream(uri)) { "Unreadable photo" }
+                .use { profilePhotoStore.stage(it, generation) }
+            profilePhotoState.value.copy(cropSource = source, isWorking = false, hasError = false)
+        }
+    }
+
+    fun saveProfilePhotoCrop(crop: ProfileCrop) {
+        runProfilePhotoOperation { generation ->
+            val photo = profilePhotoStore.saveCrop(crop, generation)
+            ProfilePhotoUiState(photo = photo, hasSavedPhoto = true)
+        }
+    }
+
+    fun cancelProfilePhotoCrop() {
+        runProfilePhotoOperation { generation ->
+            profilePhotoStore.cancelCrop(generation)
+            profilePhotoStore.restore()
+        }
+    }
+
+    fun removeProfilePhoto() {
+        runProfilePhotoOperation { generation ->
+            profilePhotoStore.remove(generation)
+            ProfilePhotoUiState()
+        }
+    }
+
+    private fun runProfilePhotoOperation(operation: (Long) -> ProfilePhotoUiState) {
+        val generation = profilePhotoStore.invalidate()
+        profilePhotoJob?.cancel()
+        profilePhotoState.update { it.copy(isWorking = true, hasError = false) }
+        profilePhotoJob = viewModelScope.launch {
+            try {
+                profilePhotoState.value = withContext(Dispatchers.IO) { operation(generation) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Do not expose provider paths, metadata or exception text. Errors show initials;
+                // a previous saved JPEG stays intact and can be recovered on a later attempt.
+                if (profilePhotoStore.generation == generation) {
+                    profilePhotoState.update { it.copy(photo = null, cropSource = null, isWorking = false, hasError = true) }
+                }
+            }
+        }
+    }
+
     fun deleteAllLocalData() {
         // Marked first, synchronously, before the slow teardown below: from here every sync,
         // import, disconnect or worker that began earlier is refused — its writes by the store,
         // its reminders by the check right before each one — not only once the wipe takes the lock.
         repository.beginErasure()
+        profilePhotoStore.invalidate()
+        profilePhotoJob?.cancel()
+        profilePhotoState.value = ProfilePhotoUiState()
         // A sync or import already running must not refill the store once it is emptied: stop
         // them now. The store lock and erasure generation catch whatever slips past — the
         // background worker's sync, a refresh started meanwhile (HealthRepository.writeUnlessErasedSince).
@@ -1700,6 +1768,7 @@ class MainViewModel @Inject constructor(
             whoopAuthManager.disconnect()
             calendarAuthManager.disconnect()
             repository.deleteAllLocalData()
+            withContext(Dispatchers.IO) { profilePhotoStore.remove() }
             // Once more now the store is empty: a writer already past its last check when the
             // erasure began (the worker runs off the main thread) may have armed a reminder above.
             reminderScheduler.purgeRemindersAfterErasure()

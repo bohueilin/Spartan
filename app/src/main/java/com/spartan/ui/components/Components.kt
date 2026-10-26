@@ -78,7 +78,7 @@ import com.spartan.ui.theme.SpartanBands
 import com.spartan.ui.theme.heroColors
 
 /** Page gutter shared by every screen, so edges line up when switching tabs. */
-val PageGutter = Spacing.xxl
+val PageGutter = Spacing.lg
 
 /**
  * The one card: flat (0dp, no stacked shadows) with a hairline outline, in both themes — the hero
@@ -108,8 +108,8 @@ fun SpartanCard(
 }
 
 /**
- * The one hero per screen: a filled deep-teal surface ([heroColors]) at the hero radius (28dp),
- * flat. Text inside defaults to the hero's content colour (white, 8.0:1); use
+ * The one hero per screen: a soft teal surface ([heroColors]) at the hero radius (28dp),
+ * flat. Text inside defaults to the hero's content colour (ink); use
  * [HeroColors.contentVariant] for secondary lines and zoneOnHeroColor for the zone.
  */
 @Composable
@@ -273,7 +273,7 @@ fun ListRow(
  * The single primary call to action: full-width, 52dp, pill-shaped. Its label is centred, so a
  * label that wraps at large text stays balanced. [onHero] inverts it (hero content on the hero
  * container) for the one action that sits on a [HeroCard] — the standard deep teal would vanish on
- * the deep-teal hero. 8.0:1 / 9.0:1 either way (TokenContrastTest).
+ * the teal hero. 8.0:1 / 9.0:1 either way (TokenContrastTest).
  */
 @Composable
 fun PrimaryButton(
@@ -290,7 +290,7 @@ fun PrimaryButton(
         enabled = enabled,
         modifier = modifier.heightIn(min = 52.dp),
         shape = CircleShape,
-        colors = if (onHero) ButtonDefaults.buttonColors(containerColor = hero.content, contentColor = hero.container) else ButtonDefaults.buttonColors(),
+        colors = if (onHero) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) else ButtonDefaults.buttonColors(),
     ) {
         icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(Spacing.sm)) }
         Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)

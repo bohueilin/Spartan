@@ -1,8 +1,12 @@
 package com.spartan.ui.screens
 
 import android.os.Build
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,26 +23,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,21 +48,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.spartan.BuildConfig
 import com.spartan.R
+import com.spartan.data.profile.ProfileCrop
 import com.spartan.domain.engine.GoalPreset
 import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.PlanConstraints
-import com.spartan.domain.engine.ReferenceRanges
 import com.spartan.domain.engine.SexAtBirth
 import com.spartan.domain.engine.StressPatterns
 import com.spartan.ui.components.DetailPage
@@ -81,8 +85,8 @@ import java.util.Locale
  * You: who Spartan is coaching, then five groups in a fixed order — Your plan, Data and devices,
  * Display, Privacy, About. The goal is row one: with no goal yet it opens [GoalWizardSheet] (a
  * custom goal still opens [GoalSetupSheet]); with an active or paused goal it goes to Progress.
- * Plan settings edit only the plan's constraints and never touch the goal. High-pressure windows
- * and Healthy ranges each say in their subtitle what they do, so no row is unexplained. About is
+ * Plan settings edit only the plan's constraints and never touch the goal. The window row
+ * explains its reminder timing. About is
  * one row: the version, the full disclaimer and licences live on [AboutScreen], not in this list.
  */
 @Composable
@@ -103,12 +107,20 @@ fun YouScreen(
     onSavePlanConstraints: (PlanConstraints) -> Unit = {},
     onSetCalmerTheme: (Boolean) -> Unit = {},
     onSetWallpaperColours: (Boolean) -> Unit = {},
+    onPickProfilePhoto: (Uri) -> Unit = {},
+    onSaveProfilePhotoCrop: (ProfileCrop) -> Unit = {},
+    onCancelProfilePhotoCrop: () -> Unit = {},
+    onRemoveProfilePhoto: () -> Unit = {},
 ) {
     // Saveable, so a sheet open mid-edit survives rotation and process recreation.
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showGoalSheet by rememberSaveable { mutableStateOf(false) }
     var showWizard by rememberSaveable { mutableStateOf(false) }
     var showPlanSettings by rememberSaveable { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        // Cancellation is a no-op; the URI is consumed immediately by the private-copy operation.
+        if (uri != null) onPickProfilePhoto(uri)
+    }
     val rows = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.xs)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -117,7 +129,13 @@ fun YouScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item { ScreenTitle(stringResource(R.string.you_title)) }
-            item { ProfileHeader(state) { showProfileSheet = true } }
+            item {
+                ProfileHeader(state,
+                    onEdit = { showProfileSheet = true },
+                    onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onRemovePhoto = onRemoveProfilePhoto,
+                )
+            }
 
             item { GroupHeader(stringResource(R.string.you_section_plan)) }
             item {
@@ -128,8 +146,8 @@ fun YouScreen(
                         Icons.Outlined.Flag,
                         stringResource(R.string.you_goal),
                         when {
-                            activeGoal != null -> state.goalProgress?.summary ?: goalTitle(activeGoal)
-                            pausedGoal != null -> stringResource(R.string.wizard_goal_paused, goalTitle(pausedGoal))
+                            activeGoal != null -> profileGoalName(activeGoal.type)
+                            pausedGoal != null -> stringResource(R.string.profile_photo_paused_goal, profileGoalName(pausedGoal.type))
                             else -> stringResource(R.string.you_goal_none)
                         },
                         onClick = { if (activeGoal != null || pausedGoal != null) onOpenProgress() else showWizard = true },
@@ -161,10 +179,7 @@ fun YouScreen(
             item { GroupHeader(stringResource(R.string.you_section_data)) }
             item {
                 SpartanCard(contentPadding = rows) {
-                    ListRow(Icons.Outlined.Link, stringResource(R.string.settings_connections), stringResource(R.string.settings_connections_subtitle), onOpenConnections)
-                    // The same cohort the page names, so the row is true with or without age and sex ("adults").
-                    val cohort = ReferenceRanges.cohortPhrase(state.userAgeYears, state.userSexAtBirth)
-                    ListRow(Icons.Outlined.Tune, stringResource(R.string.you_ranges), stringResource(R.string.you_ranges_subtitle, cohort), onOpenRanges, showDivider = false)
+                    ListRow(Icons.Outlined.Link, stringResource(R.string.settings_connections), stringResource(R.string.settings_connections_subtitle), onOpenConnections, showDivider = false)
                 }
             }
 
@@ -218,6 +233,9 @@ fun YouScreen(
             }
         }
     }
+    state.profilePhoto.cropSource?.let { source ->
+        ProfilePhotoCropDialog(source, state.profilePhoto.isWorking, onSaveProfilePhotoCrop, onCancelProfilePhotoCrop)
+    }
     if (showProfileSheet) {
         ProfileSheet(state, onSave = { age, sex -> onSaveDemographics(age, sex); showProfileSheet = false }, onDismiss = { showProfileSheet = false })
     }
@@ -253,55 +271,62 @@ fun YouScreen(
 /** Tags the Privacy group's card, so a test can see that release builds leave no divider in it. */
 internal const val YOU_PRIVACY_CARD_TAG = "you-privacy-card"
 
-/**
- * The profile header: avatar initial, name, and the two facts that tune Spartan's ranges and picks
- * (or the hint to add whichever is missing). A header on the page, not another card, and the whole
- * row edits. Before onboarding gave a name it reads "Your profile", never a second "You" under the
- * title. The avatar is decorative: TalkBack reads the name, the details and the edit action only.
- */
+/** Profile identity only: large private photo/initials, name and the user's selected goal. */
 @Composable
-private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit) {
+private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
     val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
-    val sex = when (state.userSexAtBirth) {
-        SexAtBirth.FEMALE -> stringResource(R.string.coach_sex_female)
-        SexAtBirth.MALE -> stringResource(R.string.coach_sex_male)
-        SexAtBirth.UNSPECIFIED -> null
-    }
-    val details = when {
-        state.userAgeYears != null && sex != null -> stringResource(R.string.you_profile_details, state.userAgeYears, sex)
-        state.userAgeYears != null -> stringResource(R.string.you_profile_age_only, state.userAgeYears)
-        sex != null -> stringResource(R.string.you_profile_sex_only, sex)
-        else -> stringResource(R.string.you_profile_hint)
-    }
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.card))
-            .clickable(onClickLabel = stringResource(R.string.you_profile_a11y), role = Role.Button, onClick = onEdit)
-            .heightIn(min = MinTouchTarget)
-            .padding(vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+    val photo = state.profilePhoto
+    val goal = state.activeGoal ?: state.pausedGoal
+    val editLabel = stringResource(R.string.you_profile_a11y)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Box(
-            Modifier.size(64.dp).clip(CircleShape).background(colors.primaryContainer).clearAndSetSemantics {},
+            Modifier.size(112.dp).clip(CircleShape).background(colors.primaryContainer).clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
-            if (name != null) {
-                Text(name.take(1).uppercase(Locale.getDefault()), style = MaterialTheme.typography.titleLarge, color = colors.onPrimaryContainer)
+            if (photo.photo != null && !photo.hasError) {
+                Image(photo.photo.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                Icon(Icons.Outlined.Person, contentDescription = null, tint = colors.onPrimaryContainer)
+                Text(profileInitials(name), style = MaterialTheme.typography.headlineLarge, color = colors.onPrimaryContainer)
             }
         }
-        Spacer(Modifier.width(Spacing.lg))
-        Column(Modifier.weight(1f)) {
-            Text(name ?: stringResource(R.string.you_profile_unnamed), style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-            Text(details, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        Text(name ?: stringResource(R.string.you_profile_unnamed), style = MaterialTheme.typography.titleLarge,
+            color = colors.onSurface, textAlign = TextAlign.Center)
+        Text(
+            if (goal == null) stringResource(R.string.profile_photo_goal_prompt)
+            else if (state.activeGoal == null) stringResource(R.string.profile_photo_paused_goal, profileGoalName(goal.type))
+            else profileGoalName(goal.type),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        TextButton(onClick = onPickPhoto, enabled = !photo.isWorking, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+            Text(stringResource(if (photo.hasSavedPhoto) R.string.profile_photo_change else R.string.profile_photo_add))
         }
-        Spacer(Modifier.width(Spacing.md))
-        Icon(Icons.Outlined.Edit, contentDescription = null, tint = colors.onSurfaceVariant)
+        if (photo.hasSavedPhoto) {
+            TextButton(onClick = onRemovePhoto, enabled = !photo.isWorking, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                Text(stringResource(R.string.profile_photo_remove))
+            }
+        }
+        TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = MinTouchTarget)
+            .semantics { this.onClick(label = editLabel, action = null) }) {
+            Text(stringResource(R.string.profile_photo_edit_profile))
+        }
+        Text(stringResource(when {
+            photo.isWorking -> R.string.profile_photo_working
+            photo.hasError -> R.string.profile_photo_error
+            else -> R.string.profile_photo_local
+        }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
+
+internal fun profileInitials(name: String?): String = name?.trim()?.takeIf { it.isNotEmpty() }
+    ?.split(Regex("\\s+"))?.take(2)?.joinToString("") { it.take(1) }?.uppercase(Locale.getDefault()) ?: "SP"
+
+private fun profileGoalName(type: GoalType): String = GoalPreset.forGoalType(type)?.label ?: "Manage weight"
 
 /** A group's label: quieter than the screen title and the rows under it, and a TalkBack heading. */
 @Composable
