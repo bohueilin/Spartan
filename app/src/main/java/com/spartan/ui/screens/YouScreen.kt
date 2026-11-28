@@ -1,6 +1,11 @@
 package com.spartan.ui.screens
 
 import android.os.Build
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,21 +25,20 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,34 +48,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.spartan.BuildConfig
 import com.spartan.R
+import com.spartan.data.profile.ProfileCrop
 import com.spartan.domain.engine.GoalPreset
 import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.PlanConstraints
 import com.spartan.domain.engine.SexAtBirth
+import com.spartan.domain.engine.StressPatterns
+import com.spartan.ui.components.DetailPage
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.ListRow
 import com.spartan.ui.components.PageGutter
 import com.spartan.ui.components.ScreenTitle
-import com.spartan.ui.components.SectionHeader
 import com.spartan.ui.components.SpartanCard
 import com.spartan.ui.components.WellnessFooter
+import com.spartan.ui.theme.MinTouchTarget
+import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 import java.util.Locale
 
 /**
- * You: who Spartan is coaching, the plan settings you set once and revisit rarely, your data
- * connections, and every privacy control — the profile tab of a travel app, for your health.
- * With no goal yet, the goal row opens [GoalWizardSheet] (a custom goal still opens
- * [GoalSetupSheet]); with an active or paused goal it goes to Progress. Plan settings edit only
- * the plan's constraints, through the wizard's constraints step, and never touch the goal.
- * Display holds the calmer theme and, on Android 12+, wallpaper colours; About ends with the
- * wellness disclaimer and its clinician prompt.
+ * You: who Spartan is coaching, then five groups in a fixed order — Your plan, Data and devices,
+ * Display, Privacy, About. The goal is row one: with no goal yet it opens [GoalWizardSheet] (a
+ * custom goal still opens [GoalSetupSheet]); with an active or paused goal it goes to Progress.
+ * Plan settings edit only the plan's constraints and never touch the goal. The window row
+ * explains its reminder timing. About is
+ * one row: the version, the full disclaimer and licences live on [AboutScreen], not in this list.
  */
 @Composable
 fun YouScreen(
@@ -86,16 +102,25 @@ fun YouScreen(
     onOpenReminders: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenDiagnostics: (() -> Unit)?,
+    onOpenAbout: () -> Unit,
     onStartGoalPlan: (GoalPreset, Double, Int, PlanConstraints) -> Unit = { _, _, _, _ -> },
     onSavePlanConstraints: (PlanConstraints) -> Unit = {},
     onSetCalmerTheme: (Boolean) -> Unit = {},
     onSetWallpaperColours: (Boolean) -> Unit = {},
+    onPickProfilePhoto: (Uri) -> Unit = {},
+    onSaveProfilePhotoCrop: (ProfileCrop) -> Unit = {},
+    onCancelProfilePhotoCrop: () -> Unit = {},
+    onRemoveProfilePhoto: () -> Unit = {},
 ) {
     // Saveable, so a sheet open mid-edit survives rotation and process recreation.
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showGoalSheet by rememberSaveable { mutableStateOf(false) }
     var showWizard by rememberSaveable { mutableStateOf(false) }
     var showPlanSettings by rememberSaveable { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        // Cancellation is a no-op; the URI is consumed immediately by the private-copy operation.
+        if (uri != null) onPickProfilePhoto(uri)
+    }
     val rows = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.xs)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -104,9 +129,15 @@ fun YouScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item { ScreenTitle(stringResource(R.string.you_title)) }
-            item { ProfileCard(state) { showProfileSheet = true } }
+            item {
+                ProfileHeader(state,
+                    onEdit = { showProfileSheet = true },
+                    onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onRemovePhoto = onRemoveProfilePhoto,
+                )
+            }
 
-            item { SectionHeader(stringResource(R.string.you_section_plan)) }
+            item { GroupHeader(stringResource(R.string.you_section_plan)) }
             item {
                 SpartanCard(contentPadding = rows) {
                     val activeGoal = state.activeGoal
@@ -115,8 +146,8 @@ fun YouScreen(
                         Icons.Outlined.Flag,
                         stringResource(R.string.you_goal),
                         when {
-                            activeGoal != null -> state.goalProgress?.summary ?: goalTitle(activeGoal)
-                            pausedGoal != null -> stringResource(R.string.wizard_goal_paused, goalTitle(pausedGoal))
+                            activeGoal != null -> profileGoalName(activeGoal.type)
+                            pausedGoal != null -> stringResource(R.string.profile_photo_paused_goal, profileGoalName(pausedGoal.type))
                             else -> stringResource(R.string.you_goal_none)
                         },
                         onClick = { if (activeGoal != null || pausedGoal != null) onOpenProgress() else showWizard = true },
@@ -128,26 +159,31 @@ fun YouScreen(
                         stringResource(R.string.wizard_plan_settings_subtitle),
                         onClick = { showPlanSettings = true },
                     )
+                    ListRow(Icons.Outlined.Notifications, stringResource(R.string.settings_reminders), stringResource(R.string.settings_reminders_subtitle), onOpenReminders)
+                    // The subtitle states exactly what fires and when: a notification a few minutes before
+                    // the window, on days the app is opened (MainViewModel arms it; the 04:00 worker does not).
+                    val leadMinutes = StressPatterns.PRE_WINDOW_LEAD_MINUTES
+                    val lead = pluralStringResource(R.plurals.you_windows_lead, leadMinutes, leadMinutes)
+                    val windows = state.pressureWindows.size
                     ListRow(
                         Icons.Outlined.Schedule,
                         stringResource(R.string.you_windows),
-                        if (state.pressureWindows.isEmpty()) stringResource(R.string.you_windows_none)
-                        else stringResource(R.string.you_windows_count, state.pressureWindows.size),
+                        if (windows == 0) stringResource(R.string.you_windows_none, lead)
+                        else pluralStringResource(R.plurals.you_windows_set, windows, windows, lead),
                         onOpenWindows,
+                        showDivider = false,
                     )
-                    ListRow(Icons.Outlined.Tune, stringResource(R.string.you_ranges), stringResource(R.string.you_ranges_subtitle), onOpenRanges, showDivider = false)
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.you_section_data)) }
+            item { GroupHeader(stringResource(R.string.you_section_data)) }
             item {
                 SpartanCard(contentPadding = rows) {
-                    ListRow(Icons.Outlined.Link, stringResource(R.string.settings_connections), stringResource(R.string.settings_connections_subtitle), onOpenConnections)
-                    ListRow(Icons.Outlined.Notifications, stringResource(R.string.settings_reminders), stringResource(R.string.settings_reminders_subtitle), onOpenReminders, showDivider = false)
+                    ListRow(Icons.Outlined.Link, stringResource(R.string.settings_connections), stringResource(R.string.settings_connections_subtitle), onOpenConnections, showDivider = false)
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.more_section_display)) }
+            item { GroupHeader(stringResource(R.string.more_section_display)) }
             item {
                 // Dynamic colour needs Android 12 (API 31); below that the row would do nothing.
                 val wallpaperAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -162,7 +198,7 @@ fun YouScreen(
                     )
                     if (wallpaperAvailable) {
                         SwitchRow(
-                            Icons.Outlined.Wallpaper,
+                            Icons.Outlined.Palette,
                             stringResource(R.string.more_wallpaper_colours),
                             stringResource(R.string.more_wallpaper_colours_body),
                             checked = state.wallpaperColours,
@@ -173,9 +209,9 @@ fun YouScreen(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.you_section_privacy)) }
+            item { GroupHeader(stringResource(R.string.you_section_privacy)) }
             item {
-                SpartanCard(contentPadding = rows) {
+                SpartanCard(Modifier.testTag(YOU_PRIVACY_CARD_TAG), contentPadding = rows) {
                     ListRow(Icons.Outlined.PrivacyTip, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), onOpenPrivacy, showDivider = onOpenDiagnostics != null)
                     onOpenDiagnostics?.let {
                         ListRow(Icons.Outlined.BugReport, stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_subtitle), it, showDivider = false)
@@ -183,17 +219,22 @@ fun YouScreen(
                 }
             }
 
+            item { GroupHeader(stringResource(R.string.you_section_about)) }
             item {
-                Column(Modifier.padding(top = Spacing.section)) {
-                    Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.settings_disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
-                    Text(stringResource(R.string.you_licenses), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
-                    // What Spartan is and isn't, and when to talk to a qualified clinician.
-                    WellnessFooter()
+                SpartanCard(contentPadding = rows) {
+                    ListRow(
+                        Icons.Outlined.Info,
+                        stringResource(R.string.settings_about),
+                        stringResource(R.string.you_about_subtitle),
+                        onOpenAbout,
+                        showDivider = false,
+                    )
                 }
             }
         }
+    }
+    state.profilePhoto.cropSource?.let { source ->
+        ProfilePhotoCropDialog(source, state.profilePhoto.isWorking, onSaveProfilePhotoCrop, onCancelProfilePhotoCrop)
     }
     if (showProfileSheet) {
         ProfileSheet(state, onSave = { age, sex -> onSaveDemographics(age, sex); showProfileSheet = false }, onDismiss = { showProfileSheet = false })
@@ -227,33 +268,75 @@ fun YouScreen(
     }
 }
 
-/** Avatar initial, name, and the two facts that tune Spartan's ranges and picks. */
+/** Tags the Privacy group's card, so a test can see that release builds leave no divider in it. */
+internal const val YOU_PRIVACY_CARD_TAG = "you-privacy-card"
+
+/** Profile identity only: large private photo/initials, name and the user's selected goal. */
 @Composable
-private fun ProfileCard(state: MainUiState, onEdit: () -> Unit) {
-    val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: stringResource(R.string.you_title)
-    val sex = when (state.userSexAtBirth) {
-        SexAtBirth.FEMALE -> stringResource(R.string.coach_sex_female)
-        SexAtBirth.MALE -> stringResource(R.string.coach_sex_male)
-        SexAtBirth.UNSPECIFIED -> null
-    }
-    val details = when {
-        state.userAgeYears != null && sex != null -> stringResource(R.string.you_profile_details, state.userAgeYears, sex)
-        state.userAgeYears != null -> stringResource(R.string.you_profile_age_only, state.userAgeYears)
-        else -> stringResource(R.string.you_profile_hint)
-    }
-    SpartanCard(onClick = onEdit, onClickLabel = stringResource(R.string.you_profile_a11y)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Text(name.take(1).uppercase(Locale.getDefault()), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
+    val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
+    val colors = MaterialTheme.colorScheme
+    val photo = state.profilePhoto
+    val goal = state.activeGoal ?: state.pausedGoal
+    val editLabel = stringResource(R.string.you_profile_a11y)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Box(
+            Modifier.size(112.dp).clip(CircleShape).background(colors.primaryContainer).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            if (photo.photo != null && !photo.hasError) {
+                Image(photo.photo.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Text(profileInitials(name), style = MaterialTheme.typography.headlineLarge, color = colors.onPrimaryContainer)
             }
-            Spacer(Modifier.width(Spacing.lg))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Text(name ?: stringResource(R.string.you_profile_unnamed), style = MaterialTheme.typography.titleLarge,
+            color = colors.onSurface, textAlign = TextAlign.Center)
+        Text(
+            if (goal == null) stringResource(R.string.profile_photo_goal_prompt)
+            else if (state.activeGoal == null) stringResource(R.string.profile_photo_paused_goal, profileGoalName(goal.type))
+            else profileGoalName(goal.type),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        TextButton(onClick = onPickPhoto, enabled = !photo.isWorking, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+            Text(stringResource(if (photo.hasSavedPhoto) R.string.profile_photo_change else R.string.profile_photo_add))
+        }
+        if (photo.hasSavedPhoto) {
+            TextButton(onClick = onRemovePhoto, enabled = !photo.isWorking, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                Text(stringResource(R.string.profile_photo_remove))
+            }
+        }
+        TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = MinTouchTarget)
+            .semantics { this.onClick(label = editLabel, action = null) }) {
+            Text(stringResource(R.string.profile_photo_edit_profile))
+        }
+        Text(stringResource(when {
+            photo.isWorking -> R.string.profile_photo_working
+            photo.hasError -> R.string.profile_photo_error
+            else -> R.string.profile_photo_local
+        }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
     }
+}
+
+internal fun profileInitials(name: String?): String = name?.trim()?.takeIf { it.isNotEmpty() }
+    ?.split(Regex("\\s+"))?.take(2)?.joinToString("") { it.take(1) }?.uppercase(Locale.getDefault()) ?: "SP"
+
+private fun profileGoalName(type: GoalType): String = GoalPreset.forGoalType(type)?.label ?: "Manage weight"
+
+/** A group's label: quieter than the screen title and the rows under it, and a TalkBack heading. */
+@Composable
+private fun GroupHeader(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.xl, start = Spacing.xs).semantics { heading() },
+    )
 }
 
 /**
@@ -298,3 +381,26 @@ private fun SwitchRow(
  */
 internal fun calmerThemeBodyRes(wallpaperAvailable: Boolean, wallpaperColours: Boolean): Int =
     if (wallpaperAvailable && wallpaperColours) R.string.more_calmer_theme_body_wallpaper else R.string.more_calmer_theme_body
+
+/**
+ * About, pushed from You's single About row: the version (its only place in the app), the full
+ * wellness disclaimer — the one place it appears — then Today's in-context line, so About never says
+ * less than Today ("not medical advice", and when to stop and seek care), where your data lives,
+ * and the font licence.
+ */
+@Composable
+fun AboutScreen(onBack: () -> Unit) {
+    DetailPage(stringResource(R.string.settings_about), onBack) {
+        Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        WellnessFooter()
+        Text(stringResource(R.string.today_in_context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.about_privacy_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.about_licences_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = Spacing.xl).semantics { heading() },
+        )
+        Text(stringResource(R.string.you_licenses), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

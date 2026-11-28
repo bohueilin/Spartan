@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,12 +19,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import com.spartan.R
+import com.spartan.BuildConfig
 import com.spartan.ui.components.DetailPage
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SecondaryButton
@@ -68,8 +70,10 @@ fun ConnectionsScreen(
             title = stringResource(R.string.connections_whoop_title),
             connected = state.whoopConnected,
             isSample = state.whoopIsMock,
-            body = stringResource(R.string.connections_whoop_body),
-            scopes = listOf(
+            body = stringResource(if (BuildConfig.USE_MOCK_WHOOP) R.string.connections_whoop_import_body else R.string.connections_whoop_body),
+            scopes = if (BuildConfig.USE_MOCK_WHOOP) listOf(
+                stringResource(R.string.connections_import_data_summary),
+            ) else listOf(
                 stringResource(R.string.connections_whoop_scope_recovery),
                 stringResource(R.string.connections_whoop_scope_cycles),
                 stringResource(R.string.connections_whoop_scope_profile),
@@ -96,8 +100,10 @@ fun ConnectionsScreen(
             title = stringResource(R.string.connections_calendar_title),
             connected = state.calendarConnected,
             isSample = state.calendarIsStub,
-            body = stringResource(R.string.connections_calendar_body),
-            scopes = listOf(
+            body = stringResource(if (BuildConfig.USE_MOCK_CALENDAR) R.string.connections_calendar_sample_body else R.string.connections_calendar_body),
+            scopes = if (BuildConfig.USE_MOCK_CALENDAR) listOf(
+                stringResource(R.string.connections_sample_availability),
+            ) else listOf(
                 stringResource(R.string.connections_calendar_scope_freebusy),
                 stringResource(R.string.connections_calendar_scope_events),
             ),
@@ -108,7 +114,8 @@ fun ConnectionsScreen(
         )
 
         Text(
-            stringResource(R.string.connections_phase_note),
+            stringResource(if (BuildConfig.USE_MOCK_WHOOP && BuildConfig.USE_MOCK_CALENDAR)
+                R.string.connections_import_note else R.string.connections_phase_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -197,9 +204,12 @@ private fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> U
                     Text(
                         stringResource(R.string.connections_import_in_progress),
                         style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                        },
                     )
-                    // Visible progress: a multi-second import must not be indistinguishable from a hang.
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(CircleShape))
+                    // The status is announced without a continuously looping animation.
                 }
                 import.failed -> {
                     Text(
