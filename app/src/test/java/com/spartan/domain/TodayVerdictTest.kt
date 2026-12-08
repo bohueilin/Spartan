@@ -422,10 +422,11 @@ class TodayVerdictTest {
     }
 
     @Test
-    fun whyToday_noDataInvitesAConnection() {
+    fun whyToday_noDataInvitesAnImport() {
+        // Import is the real-data path in every build; live WHOOP sign-in is off in this version.
         val why = WhyTodayEngine.explain(null, VerdictEngine.verdict(null, null), null, emptyList(), null, null)
         assertEquals("No WHOOP data yet.", why.summary)
-        assertEquals(listOf("Connect WHOOP or import your WHOOP export to get a morning verdict."), why.reasons)
+        assertEquals(listOf("Import your WHOOP export to get a morning verdict."), why.reasons)
         assertEquals("Until then, here's a gentle holding plan.", why.conclusion)
         assertSafe(why)
     }

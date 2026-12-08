@@ -1,0 +1,85 @@
+# Spartan v2 — wellness and store readiness
+
+Review date: 2026-10-26. Local preparation only; no Console declarations, publication, or approval are implied. This checklist supersedes older release-document claims about clinical presentation, SDKs, and Data safety.
+
+## Decision
+
+Position Spartan as an independent, founder-led general-wellness app for turning exported wearable data into a daily activity plan. Show recorded values and changes against the user's own history. Do not present clinical classifications, population reference bands, predicted health outcomes, or medication/supplement advice. Existing internal clinical models are legacy implementation details, not a user-facing interpretation service.
+
+The visible disclaimer in About and onboarding, and the full store description, must say: Spartan is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Consult a healthcare professional for medical advice, diagnosis, or treatment.
+
+## Submission gates
+
+| Gate | Current evidence / required action |
+| --- | --- |
+| Health apps declaration | **Not submitted/verified.** Complete the declaration for the actual health and fitness features in the candidate artifact. Select the current Console categories that accurately describe activity planning, sleep, and wearable-data use. |
+| Public privacy policy | **Blocked.** No public Spartan policy URL exists in the repository/configuration reviewed. `SPARTAN_PRIVACY_POLICY_URL` defaults to blank. Supply an owner-approved, active HTTPS HTML URL available without login or geofencing, readable without downloads and not editable by visitors. Set it in the release configuration and Console; verify the in-app link on a device. Do not substitute a repository Markdown path or an invented URL. |
+| Developer/contact identity | **Blocked.** A real monitored support/privacy contact has not been supplied. The old `support@spartan.app` address was a placeholder, not verified contact information. Confirm the developer identity shown in Console and policy. |
+| Data safety | **Not submitted/verified.** Review every runtime SDK and the exact release flags. Do not infer “no collection” from “no Spartan server.” Third-party transmission counts even if the developer receives nothing; Google's definitions include specific exceptions that must be assessed per flow. |
+| Wearable disclosure | Describe WHOOP data export as the current real-data source. A WHOOP device/account is needed to obtain the user's own WHOOP export; sample mode requires neither. The phone does not measure recovery, HRV, sleep, or lab values. No affiliation or endorsement is claimed. |
+| Health Connect | Adapter dependency exists; default `USE_HEALTH_CONNECT=false`, no health permissions. Keep off in this candidate. Any activation needs separate permissions, consent, disclosure, feature validation and declaration review. |
+| Live integrations | WHOOP and Calendar adapters are flag-gated; default mock/stub flags are true. Do not advertise live sync or real Calendar availability as enabled in this candidate. A release with changed flags requires another data-flow review. |
+| Privacy controls | Verify import consent, disconnect, export destination notice, local delete, private-photo removal, and backup/transfer exclusions on the final release build. User-created exports and provider-held data remain under the user's control outside Spartan. |
+| Device and accessibility checks | Recorded emulator evidence covers 48dp controls, large fonts, Reduce Motion, photo lifecycle/restart and offline flow; see the implementation and follow-up device acceptance reports. Human TalkBack spoken-output review, physical-device picker feedback and Accessibility Scanner remain open. |
+
+## SDK and data-flow inventory
+
+Source: `app/build.gradle.kts`, `MainActivity`, integration adapters, export formatter and manifest. Version numbers below are directly declared, not a complete transitive dependency bill of materials. Capture `:app:dependencies --configuration releaseRuntimeClasspath` for the final candidate and review changed/transitive dependencies before answering Console forms.
+
+| Runtime libraries / direct versions | Purpose and data handling to verify |
+| --- | --- |
+| Compose BOM 2024.12.01: Material 3, adaptive navigation/adaptive, icons, UI, preview; Activity Compose 1.9.3; Core KTX 1.15.0; Splashscreen 1.0.1 | Local UI and Android lifecycle. No app analytics or remote media added. Photo Picker is a user-directed OS selection flow, not whole-library access. |
+| Lifecycle runtime/viewmodel Compose 2.8.7; Navigation Compose 2.8.5 | Local state/navigation. |
+| Room KTX 2.6.1; DataStore Preferences 1.1.1 | On-device readings, profile, plans, preferences and journal/reflection records. |
+| WorkManager runtime KTX 2.10.0; Hilt Android 2.52; Hilt Work 1.2.0; Hilt Navigation Compose 1.2.0 | Local work scheduling and dependency injection. Review merged scheduling permissions. |
+| Glance AppWidget 1.1.1 | Local home-screen widget; user-selected surface can reveal an activity title. |
+| Lottie Compose 6.6.2 | Bundled local animation JSON. No remote animations or tracking. |
+| Security Crypto 1.1.0 | Keystore-backed OAuth token storage. Hardware backing depends on the device; do not promise it universally. |
+| Kotlinx Serialization JSON 1.7.3; OkHttp 4.12.0; Retrofit and serialization converter 2.11.0; AppAuth 0.11.1 | Optional provider API/OAuth traffic. Default mock/stub mode does not invoke provider sync. Tokens are sent to the relevant provider for authentication only when enabled and consented. |
+| Health Connect client 1.1.0 | Present but disabled. No permission grant or health access in this candidate. |
+| Google Play Review KTX 2.0.2 | Used by `MainActivity` at a completion milestone. Google handles ratings and review text; public reviews appear on Play, closed-track feedback can be visible to the developer. The user can delete reviews via Play/Google. Include the SDK in the form assessment; do not claim all SDKs stay offline. |
+| AndroidX ExifInterface 1.3.7 | Reads orientation for the user-selected image before creating the metadata-free private copy. Photo is local-only and omitted from text exports. |
+| Compiler/test/debug-only dependencies | Room/Hilt KSP, JUnit, Robolectric, test core, WorkManager testing, Espresso, Compose test/tooling and instrumentation runner are not release app collection SDKs. Confirm release resolution. |
+
+There is no declared analytics, advertising, crash-reporting, or cloud backend SDK. This is a dependency/source audit, not proof of all runtime network behavior.
+
+Explicit user actions also cross app boundaries: opening a YouTube video, opening the public policy, sharing an export, and submitting Play feedback. These must be described accurately. A URI for a video carries its public video ID, not health values; the destination still applies its own privacy practices.
+
+## Permission audit
+
+The app source declares `POST_NOTIFICATIONS` (optional local reminders) and `INTERNET` (flag-gated integrations; do not treat it as consent). The merged artifact also contains WorkManager's `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, and AndroidX's app-scoped dynamic-receiver signature permission. These support local workers/restoration. No camera, location, contacts, media-library/storage, body-sensor, or Health Connect permission is required for this version.
+
+`FOREGROUND_SERVICE` came from WorkManager but no `setForeground`, `ForegroundInfo`, or foreground service invocation exists in app code. The source manifest removes that unused merged permission. Reinspect the newly built merged release manifest, then run scheduled-reminder/device smoke checks. Future long-running work must separately justify its permission and service type.
+
+## Official references checked on 2026-10-26
+
+- [Health Content and Services](https://support.google.com/googleplay/android-developer/answer/16679511?hl=en): health declaration, complete disclaimer, healthcare-professional reminder, required hardware transparency, minimum permissions, public policy requirements.
+- [User Data](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en): handling disclosures, developer contact, retention/deletion, policy access, SDK responsibility.
+- [Data safety form definitions](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en): on-device processing, third-party SDK traffic, user-directed sharing exceptions, testing-track requirements.
+- [Google Play In-App Reviews data handling](https://developer.android.com/guide/playcore/in-app-review?hl=en): ratings/review-text flow and deletion. Developer remains responsible for form answers.
+
+These policy checks inform release preparation. Store approval and regulatory status are not established by source review or by a disclaimer.
+
+## Recommendation
+
+Finish the private v2 validation and keep store submission blocked until the public policy, contact, exact SDK/flag inventory, and device evidence are ready.
+
+## Top risks + mitigations
+
+- Stale clinical copy can reappear through legacy routes: test the rendered routes and keep clinical engine output out of UI/export interpretation.
+- Local-first can be overstated: disclose user-directed external flows and Play Review, and verify the exact candidate rather than assuming every build has the same flags.
+- Documentation can precede implementation: keep unperformed Console/device actions unchecked and verify the fresh merged manifest and resolved dependencies.
+
+## Next 3 actions
+
+1. Supply the real support contact and an approved hosted policy URL; configure and exercise the in-app link.
+2. Review the final release dependency tree/manifest and complete Health apps and Data safety declarations for that artifact.
+3. Record release-device, accessibility, photo lifecycle, motion, privacy-control and offline acceptance results before submission.
+
+## Local validation evidence
+
+- `WellnessPresentationTest`: 3 rendered-UI tests passed in the combined targeted run on 2026-10-26. They cover the restored legacy history route without population bands, blank policy-link behavior, and opening only the configured URL after a tap.
+- `PrivacyPolicyLinkTest` covers malformed/non-HTTPS/credential-bearing destinations and preserved explicit HTTPS destinations; include it in the final unit-test run.
+- All `strings*.xml` resources parse; prepared store title/short/full copy lengths are 28/77/2330 characters (limits 30/80/4000).
+- The newly merged debug manifest contains no `FOREGROUND_SERVICE` permission. Fresh release permissions and the resolved runtime dependency tree were captured; debug/release assembly and both 734-test suites pass, and lint has 0 errors / 86 warnings. Detailed evidence and remaining device gates are recorded in [V2_IMPLEMENTATION_REPORT.md](V2_IMPLEMENTATION_REPORT.md).
+- These checks do not establish Play approval, public-policy reachability or device acceptance. No publish/submit action was taken.

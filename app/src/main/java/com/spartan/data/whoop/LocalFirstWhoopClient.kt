@@ -3,12 +3,13 @@ package com.spartan.data.whoop
 import com.spartan.data.local.WhoopCycleDao
 import com.spartan.data.whoop.csv.toWhoopSnapshot
 import com.spartan.domain.model.WhoopSnapshot
+import kotlinx.coroutines.CancellationException
 
 /**
- * Serves the user's imported WHOOP data (CSV export in `whoop_cycles`) when any exists, and
- * falls back to [delegate] (the mock, or the real OAuth client when configured) otherwise.
- * This is what turns a CSV import into "the app now runs on my real data" without touching
- * the sync path: DailyPlanSync keeps calling the same [WhoopClient] seam.
+ * Picks the freshest real source behind the one [WhoopClient] seam DailyPlanSync calls: a live
+ * [delegate] (signed-in WHOOP) first, then the user's imported WHOOP data (CSV export in
+ * `whoop_cycles`) when live fails or has nothing yet, and sample data (a mock [delegate]) only
+ * when nothing was imported — sample data never beats the user's own import.
  *
  * Disconnecting WHOOP clears `whoop_cycles`, which automatically reverts this client to the
  * delegate on the next sync.
@@ -30,9 +31,16 @@ class LocalFirstWhoopClient(
         get() = if (lastServedImported) false else delegate.isMock
 
     override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> {
+        val live = if (delegate.isMock) null else runCatching { delegate.fetchRecentDays(days) }
+        live?.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        live?.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
+            lastServedImported = false
+            return it
+        }
         val imported = cycleDao.latestCycles(days.coerceAtLeast(1))
         lastServedImported = imported.isNotEmpty()
-        if (imported.isEmpty()) return delegate.fetchRecentDays(days)
-        return imported.sortedBy { it.dateEpochDay }.map { it.toWhoopSnapshot() }
+        if (imported.isNotEmpty()) return imported.sortedBy { it.dateEpochDay }.map { it.toWhoopSnapshot() }
+        // Nothing imported: a live result (or its failure) stands as it was, without a second call.
+        return live?.getOrThrow() ?: delegate.fetchRecentDays(days)
     }
 }

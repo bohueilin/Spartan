@@ -3,10 +3,12 @@
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="file" path="datastore/spartan_preferences.preferences_pb" />
+        <exclude domain="file" path="profile/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="file" path="datastore/spartan_preferences.preferences_pb" />
+        <exclude domain="file" path="profile/" />
     </device-transfer>
 </data-extraction-rules>

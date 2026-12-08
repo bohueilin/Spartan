@@ -4,15 +4,15 @@
     <!-- Check-in -->
     <string name="checkin_completed">Completed</string>
     <string name="checkin_connect_prompt_body_real">Connect WHOOP to personalize your plan.</string>
-    <string name="checkin_connect_prompt_body_sample">You\'re viewing sample data. Connect to personalize your plan with your real recovery, sleep, and strain.</string>
-    <string name="checkin_connect_whoop">Connect WHOOP</string>
-    <string name="checkin_empty_plan">Nothing scheduled yet. Connect WHOOP or pull the latest data to generate today\'s plan.</string>
+    <string name="checkin_connect_prompt_body_sample">You\'re viewing sample data. Import your WHOOP data export to use your own recorded recovery, sleep, and strain.</string>
+    <string name="checkin_connect_whoop">Your WHOOP data</string>
+    <string name="checkin_empty_plan">Nothing scheduled yet. Import your WHOOP data export or explore with sample data to build a daily plan.</string>
     <string name="checkin_find_time">Find a time</string>
-    <string name="checkin_improves_detail">%1$s — improves %2$s. Tap to track it.</string>
+    <string name="checkin_improves_detail">%1$s — supports your %2$s routine. Tap to track it.</string>
     <string name="checkin_open_metric">Open %1$s details</string>
     <string name="checkin_urgency_due">Due today</string>
     <string name="checkin_urgency_overdue">Overdue</string>
-    <string name="wellness_disclaimer">Spartan is a general-wellness planner. It shows trends from your WHOOP data and suggests daily actions. It is not a medical device and does not diagnose, treat or prevent any condition. Talk to a qualified clinician about symptoms, persistent changes, or before starting a new intense training program.</string>
+    <string name="wellness_disclaimer">Spartan is a general-wellness planner. It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Consult a healthcare professional for medical advice, diagnosis, or treatment. Do not use Spartan to make medical decisions or override professional guidance. Stop any activity that causes pain.</string>
     <string name="checkin_minutes_time_of_day">~%1$d min · %2$s</string>
     <string name="checkin_not_completed">Not completed</string>
     <string name="checkin_progress_a11y">%1$d of %2$d activities done</string>
@@ -40,8 +40,6 @@
     <string name="checkin_good_evening">Good evening</string>
     <string name="checkin_consistency_label">Last 7 days</string>
     <string name="checkin_consistency_a11y">Active on %1$d of the last 7 days</string>
-    <string name="checkin_day_complete">Day complete.</string>
-    <string name="checkin_day_complete_sub">Recovery earned. See where this takes you in Review.</string>
 
     <!-- Coach hub -->
     <string name="coach_goal_section">YOUR GOAL</string>
@@ -60,19 +58,22 @@
     <string name="coach_goal_behind">Keep going</string>
     <!-- Pre-cased fallback label for an unnamed window (locale-safe: no runtime lowercase). -->
     <string name="coach_windows_section_lower">high-pressure windows</string>
-    <string name="coach_windows_intro">Tell Spartan when your week gets tense — recurring meetings, reviews. It schedules a five-minute breathing reset just before each one.</string>
+    <!-- %1$s = you_windows_lead ("5 minutes", from StressPatterns.PRE_WINDOW_LEAD_MINUTES). Only the
+         app arms these (MainViewModel on refresh or adding a window; DailyPlanRefreshWorker does not),
+         and ReminderScheduler skips past times, quiet hours and denied notifications. -->
+    <string name="coach_windows_intro">Tell Spartan when your week gets tense — recurring meetings, reviews. On days you open Spartan, a notification %1$s before each window starts suggests a short breathing reset. Spartan sets them up when you open it, so one whose time has already passed is skipped. It needs notifications on, and stays silent during overnight quiet hours.</string>
     <string name="coach_window_add">Add window</string>
     <string name="coach_window_label">Label (e.g. Standup)</string>
     <string name="coach_window_start">Start hour (0–23)</string>
     <string name="coach_window_end">End hour (1–24)</string>
     <string name="coach_window_remove">Remove</string>
-    <string name="coach_ranges_intro">Typical ranges for %1$s, next to your numbers. Your own baseline beats any table.</string>
-    <string name="coach_ranges_profile_cta">Add age and sex for tighter ranges</string>
+    <string name="coach_ranges_intro">Your recorded values and changes against your own recent history. These comparisons are not health assessments.</string>
+    <string name="coach_ranges_profile_cta">Edit your profile</string>
     <string name="coach_ranges_edit">Edit profile</string>
-    <string name="coach_range_typical">Typical %1$s</string>
+    <string name="coach_range_typical">Your usual %1$s</string>
     <string name="coach_range_yours">You: %1$s</string>
     <string name="coach_profile_sheet_title">About you</string>
-    <string name="coach_profile_sheet_body">Optional and on-device only: age and sex at birth tune the reference ranges and video picks. Spartan deliberately never asks your race — published reference data doesn\'t support race-based ranges, and your own baseline is the standard that matters.</string>
+    <string name="coach_profile_sheet_body">These details are optional and stored on this device. Age can help tailor training-video suggestions. Your readings are compared with your own history.</string>
     <string name="coach_profile_age">Age</string>
     <string name="coach_profile_save">Save</string>
     <string name="coach_sex_female">Female</string>
@@ -90,7 +91,7 @@
     <string name="checkin_priority_required_label">Required</string>
     <string name="checkin_open_activity">Open %1$s</string>
     <string name="checkin_why_this_matters_title">Why this matters</string>
-    <string name="checkin_what_improves_title">What it improves</string>
+    <string name="checkin_what_improves_title">What it supports</string>
     <string name="checkin_how_to">How to do it</string>
     <string name="checkin_see_metric">See your %1$s</string>
     <string name="checkin_mark_done">Mark as done</string>
@@ -102,11 +103,11 @@
 
     <!-- Metric detail (redesign) -->
     <string name="detail_trend_title">Last %1$d readings</string>
-    <string name="detail_band_legend">The shaded band is your normal — the middle half of your recent days.</string>
+    <string name="detail_band_legend">The shaded band is your usual — the middle half of your recent days.</string>
     <string name="detail_meaning">What this means for you</string>
     <string name="detail_no_reading">No reading yet. Add one to see where it sits.</string>
     <string name="detail_improve">How to improve it</string>
-    <string name="detail_clinician_first">This is a clinician-first marker. Bring the result to your next appointment and decide next steps together.</string>
+    <string name="detail_clinician_first">For questions about your readings, speak with a healthcare professional.</string>
     <string name="detail_about">About %1$s</string>
     <string name="detail_add_entry">Add entry</string>
     <string name="detail_add_to_today">Add to today</string>
@@ -114,11 +115,11 @@
     <!-- Progress (replaces Weekly review) -->
     <string name="progress_title">Progress</string>
     <string name="progress_subtitle">This week · %1$s</string>
-    <string name="progress_this_week">This week</string>
+    <string name="progress_at_a_glance">At a glance</string>
     <string name="progress_active_days">Active days</string>
     <string name="progress_of_seven">%1$d of 7</string>
     <string name="progress_avg_recovery">Avg recovery</string>
-    <string name="progress_avg_sleep">Avg sleep</string>
+    <string name="progress_avg_sleep">Avg sleep performance</string>
     <string name="progress_avg_hrv">Avg HRV</string>
     <string name="progress_next_week">NEXT WEEK\'S FOCUS</string>
     <string name="progress_review_empty">Check off a session on Today and your weekly review starts filling in here — what improved, what needs attention, and next week\'s focus.</string>
@@ -128,20 +129,22 @@
 
     <!-- You (profile, plan settings, data, privacy) -->
     <string name="you_title">You</string>
-    <string name="you_profile_hint">Add age and sex for tighter ranges and better video picks</string>
+    <string name="you_profile_hint">Optional profile details for training-video suggestions</string>
     <string name="you_profile_details">Age %1$d · %2$s</string>
     <string name="you_profile_age_only">Age %1$d</string>
     <string name="you_profile_a11y">Edit your profile</string>
-    <string name="you_section_plan">Your plan</string>
-    <string name="you_section_data">Data and devices</string>
+    <string name="you_section_plan">Plan</string>
+    <string name="you_section_data">Data</string>
     <string name="you_section_privacy">Privacy</string>
     <string name="you_goal">Goal</string>
-    <string name="you_goal_none">Not set — pick one focused goal</string>
+    <string name="you_goal_none">Not set · pick one focused goal</string>
     <string name="you_windows">High-pressure windows</string>
-    <string name="you_windows_count">%1$d set · a breathing reset before each</string>
-    <string name="you_windows_none">None yet · get a breathing reset before tense moments</string>
-    <string name="you_ranges">Healthy ranges</string>
-    <string name="you_ranges_subtitle">Typical ranges for your age and sex, next to your numbers</string>
+    <!-- %1$s = you_windows_lead ("5 minutes"). Says exactly what fires and when: a notification before
+         the start, on days the app is opened (only the app arms it, never the background worker). -->
+    <string name="you_windows_none">None set · on days you open Spartan, a breathing-reset nudge %1$s before a tense moment</string>
+    <string name="you_ranges">Your recent history</string>
+    <!-- Legacy route label; only personal recorded history is presented. -->
+    <string name="you_ranges_subtitle">Recorded values and changes against your own history</string>
     <string name="you_training_subtitle">Your weekly template of Zone 2, strength, and recovery</string>
     <string name="you_licenses">Set in Inter, used under the SIL Open Font License.</string>
 
@@ -151,7 +154,7 @@
     <string name="insights_signals">Your signals</string>
     <string name="insights_patterns">Patterns in your week</string>
     <string name="insights_labs">Lab results</string>
-    <string name="insights_labs_empty">Add a lab result, like ApoB or fasting glucose, to see it next to its clinical range and your trend.</string>
+    <string name="insights_labs_empty">Add a result to keep a record of its value and changes over time.</string>
     <string name="insights_add_result">Add a result</string>
     <string name="insights_try">TRY</string>
     <string name="insights_minutes">%1$d min</string>
@@ -160,21 +163,21 @@
     <string name="insights_in_plan">In today\'s plan</string>
     <string name="insights_read_more">Read more</string>
     <string name="insights_show_less">Show less</string>
-    <string name="insights_footer">Your usual ranges come from your own recent history; general references are labelled. None of this is a diagnosis.</string>
-    <string name="signal_learning">Learning your normal</string>
-    <string name="signal_within">Your normal</string>
-    <string name="signal_better">Better than usual</string>
-    <string name="signal_higher">Higher than usual</string>
-    <string name="signal_lower">Lower than usual</string>
+    <string name="insights_usual_note">Your usual is the middle half of your own recent daily readings (up to 30), so one odd night barely moves it.</string>
+    <!-- A signal's position against the user's own usual: "In your usual range" only when inside it, else the direction -->
+    <string name="signal_learning">Learning your usual</string>
+    <string name="signal_within">In your usual range</string>
+    <string name="signal_above">Above your usual</string>
+    <string name="signal_below">Below your usual</string>
     <!-- Quantity: %2$d, the days behind the range -->
     <plurals name="signal_normal_range">
-        <item quantity="one">Your normal %1$s · %2$d day</item>
-        <item quantity="other">Your normal %1$s · %2$d days</item>
+        <item quantity="one">Your usual %1$s · %2$d day</item>
+        <item quantity="other">Your usual %1$s · %2$d days</item>
     </plurals>
-    <!-- Quantity: %2$d, the days needed to learn a normal -->
+    <!-- Quantity: %2$d, the days needed to learn a usual -->
     <plurals name="signal_learning_days">
-        <item quantity="one">%1$d of %2$d day to learn your normal</item>
-        <item quantity="other">%1$d of %2$d days to learn your normal</item>
+        <item quantity="one">%1$d of %2$d day to learn your usual</item>
+        <item quantity="other">%1$d of %2$d days to learn your usual</item>
     </plurals>
 
     <!-- Common -->
@@ -207,9 +210,9 @@
     <string name="connections_import_success_title">Your WHOOP data is in</string>
     <string name="connections_import_whoop_csv">Import WHOOP export (.csv)</string>
     <string name="connections_intro">Spartan treats your health, activity, and calendar data as sensitive. Data stays on your device, is used only to build your plan, and is never sold or used for ads.</string>
-    <string name="connections_phase_note">Phase note: without a connection Spartan runs on clearly-labeled sample data. Import your WHOOP CSV export for real data with no credentials, or connect the OAuth flows once WHOOP/Google credentials are configured. You can disconnect or delete your data anytime.</string>
+    <string name="connections_phase_note">Import your WHOOP data export or use an available sign-in option. Each live connection requires your consent. You can disconnect or delete your local data anytime.</string>
     <string name="connections_privacy_button">Privacy, export &amp; delete data</string>
-    <string name="connections_requests_label">What Spartan requests:</string>
+    <string name="connections_requests_label">Data used for your plan:</string>
     <string name="connections_title">Connections</string>
     <string name="connections_use_sample_calendar">Use sample calendar</string>
     <string name="connections_use_sample_data">Use sample data</string>
@@ -237,12 +240,12 @@
     <string name="explainer_how_used">How Spartan uses it</string>
     <string name="explainer_what_moves_it">What moves it</string>
 
-    <!-- Metric status badges -->
-    <string name="status_above_range">Above range</string>
-    <string name="status_below_range">Below range</string>
-    <string name="status_clinical_normal">Clinical normal</string>
+    <!-- Legacy status resources are intentionally neutral; clinical models are not presented. -->
+    <string name="status_above_range">Recorded</string>
+    <string name="status_below_range">Recorded</string>
+    <string name="status_clinical_normal">Recorded</string>
     <string name="status_pending">Pending</string>
-    <string name="status_reference_hidden">Reference hidden</string>
+    <string name="status_reference_hidden">Recorded</string>
     <string name="target_above">Above personal target</string>
     <string name="target_below">Below personal target</string>
     <string name="target_meets">Meets personal target</string>
@@ -272,12 +275,12 @@
 
     <!-- Onboarding -->
     <string name="onboarding_begin">Begin</string>
-    <string name="onboarding_disclaimer">Wellness and fitness guidance, not medical advice. You control your data and can delete it anytime.</string>
+    <string name="onboarding_disclaimer">Spartan is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Consult a healthcare professional for medical advice, diagnosis, or treatment.</string>
     <string name="onboarding_age_label">Age (optional — tailors video picks)</string>
     <string name="onboarding_height_label">Height in cm (optional)</string>
-    <string name="onboarding_intro">Connect WHOOP and get one simple, disciplined plan each day to improve recovery, sleep, and fitness — with the reasons behind every action.</string>
+    <string name="onboarding_intro">An independent general-wellness planner. Explore with sample data, or import your WHOOP data export to plan everyday movement and rest. Your records stay on this device.</string>
     <string name="onboarding_name_label">What should we call you?</string>
-    <string name="onboarding_tagline">Your daily readiness, decided.</string>
+    <string name="onboarding_tagline">A plan for your day.</string>
 
     <!-- Plan -->
     <string name="plan_log">Log</string>
@@ -286,10 +289,10 @@
     <string name="plan_title">Weekly plan</string>
 
     <!-- Privacy -->
-    <string name="privacy_body">Your data is stored on this device. Spartan has no cloud backend, no accounts, and no analytics, telemetry, or advertising SDKs. The only network connections are the WHOOP and Google Calendar syncs you explicitly connect — in sample-data mode, the app makes no network calls at all.</string>
+    <string name="privacy_body">Your health records and profile are stored on this device. Spartan has no cloud backend, account, analytics, advertising, or crash-reporting SDK. Optional integrations require your consent and are disabled in sample mode. Sharing an export or opening an external link involves the destination app. Google Play handles any rating or review you choose to submit.</string>
     <string name="privacy_delete">Delete</string>
     <string name="privacy_delete_data">Delete local data</string>
-    <string name="privacy_delete_dialog_text">This deletes local health data on this device. This action cannot be undone.</string>
+    <string name="privacy_delete_dialog_text">This deletes the health records, settings, and private profile photo held by Spartan. It does not delete gallery originals, shared exports, or provider records. This action cannot be undone.</string>
     <string name="privacy_delete_dialog_title">Delete local data?</string>
     <string name="privacy_export_preview">Local export preview</string>
     <plurals name="privacy_export_more">
@@ -331,7 +334,7 @@
 
     <!-- Review -->
     <string name="review_needs_attention">Needs attention</string>
-    <string name="review_strength">Strength</string>
+    <string name="review_strength">Strength sessions</string>
     <string name="review_what_improved">What improved</string>
 
     <!-- Sample-data provenance -->
@@ -355,14 +358,14 @@
     <!-- Settings -->
     <string name="settings_about">About Spartan</string>
     <string name="settings_connections">Connections</string>
-    <string name="settings_connections_subtitle">Connect WHOOP and Google Calendar.</string>
+    <string name="settings_connections_subtitle">Import wearable data and manage connections</string>
     <string name="settings_diagnostics">Diagnostics</string>
-    <string name="settings_diagnostics_subtitle">Debug builds only: operational log.</string>
-    <string name="settings_disclaimer">Spartan offers wellness and fitness guidance, not medical advice, and is not a medical device. Your data stays on this device. See Privacy for export and deletion.</string>
+    <string name="settings_diagnostics_subtitle">Debug builds only: operational log</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_subtitle">Export or delete local data.</string>
+    <string name="settings_privacy_subtitle">Export or delete your data on this device</string>
     <string name="settings_reminders">Reminders</string>
-    <string name="settings_reminders_subtitle">Activity and logging notifications.</string>
+    <!-- The two editors on the Reminders page: exercise and health logging, each off until turned on. -->
+    <string name="settings_reminders_subtitle">A movement and a health-logging reminder, at times you pick</string>
     <string name="settings_version">Version %1$s</string>
 
     <!-- Trajectory -->

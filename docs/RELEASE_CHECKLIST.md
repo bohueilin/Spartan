@@ -1,5 +1,7 @@
 # Spartan — Google Play release checklist
 
+> **2026-10-26 v2 update:** [V2_STORE_READINESS.md](V2_STORE_READINESS.md) is the current wellness/store gate and SDK inventory. Older version numbers, legal conclusions, SDK omissions, and prefilled Data safety answers below are historical, not release evidence. Public policy URL and real support contact remain blocked; no submission is authorized by this document.
+
 The engineer's step-by-step path from this repo to a live Play listing.
 
 Scope: **Spartan 1.0.0** (`com.spartan`, `minSdk 26`, `targetSdk 35`). Companion documents:

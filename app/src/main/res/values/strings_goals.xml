@@ -18,7 +18,7 @@
     <string name="wizard_smart_title">Make it specific</string>
     <string name="wizard_smart_anchored">This starts from your own recent average, not an ideal. Nudge it until it feels doable.</string>
     <!-- Sample-data build: the anchor is the sample series' average, never "your own" -->
-    <string name="wizard_smart_anchored_sample">This starts from the sample data\'s recent average, not yours. Connect WHOOP to start from your own. Nudge it until it feels doable.</string>
+    <string name="wizard_smart_anchored_sample">This starts from the sample data\'s recent average, not yours. Import your WHOOP data export to start from your own. Nudge it until it feels doable.</string>
     <string name="wizard_smart_learning">Spartan is still learning your usual, so this starts from a typical default. Nudge it until it feels doable.</string>
     <string name="wizard_smart_sleep_note">Sleep performance is how much of the sleep you need you actually got. WHOOP estimates that need for you each night, so the target is yours, not a fixed number of hours.</string>
     <string name="wizard_target_label">Target</string>
