@@ -232,7 +232,10 @@ data class MainUiState(
      * recent ([REFLECTION_PREFILL_DAYS]); null before the first one or after a longer gap.
      */
     val lastReflectionMood: ReflectionMood? = null,
-)
+) {
+    /** Sample numbers are on screen (a sample verdict or sample signals): never label an empty state. */
+    val showsSampleData: Boolean get() = whoopIsMock && (verdict is MorningVerdict.Ready || signals.isNotEmpty())
+}
 
 /** Days of check-off history behind [MainUiState.streakFlags]: two weeks of runs; the strip shows the last 7. */
 internal const val STREAK_WINDOW_DAYS = 14

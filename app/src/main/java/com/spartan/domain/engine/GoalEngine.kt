@@ -67,7 +67,8 @@ data class GoalProgress(
     val fraction: Double,
     /** 0..1 fraction of the goal period elapsed. */
     val timeFraction: Double,
-    val onTrack: Boolean,
+    /** Null while there is nothing to measure: no reading means no status, on track or behind. */
+    val onTrack: Boolean?,
     val summary: String,
     /**
      * Habit goals (STRESS_RESILIENCE, FITNESS, RECOVERY): the sessions done this week, uncapped —
@@ -228,8 +229,9 @@ object GoalEngine {
         val current = trailingAverage(readings, metricFor(goal.type), todayEpochDay)
         if (baseline == null || current == null) {
             return GoalProgress(
-                fraction = 0.0, timeFraction = timeFraction, onTrack = timeFraction < 0.25,
-                summary = "Log ${metricFor(goal.type).label.lowercase()} entries to track this goal.",
+                fraction = 0.0, timeFraction = timeFraction, onTrack = null,
+                // Weight is entered by hand; sleep performance arrives only in a WHOOP export.
+                summary = if (goal.type == GoalType.WEIGHT_LOSS) "Log weight entries to track this goal." else "Import a recent WHOOP export to track this goal.",
             )
         }
         val achieved = when (goal.type) {

@@ -296,7 +296,8 @@ object WhyTodayEngine {
         )
         PendingReason.NO_DATA -> WhyToday(
             summary = "No WHOOP data yet.",
-            reasons = listOf("Connect WHOOP or import your WHOOP export to get a morning verdict."),
+            // Import is the real-data path in every build; live WHOOP sign-in is off in this version.
+            reasons = listOf("Import your WHOOP export to get a morning verdict."),
             conclusion = "Until then, here's a gentle holding plan.",
         )
         // A connected user whose refresh failed: no "connect WHOOP", and no promise of a plan.

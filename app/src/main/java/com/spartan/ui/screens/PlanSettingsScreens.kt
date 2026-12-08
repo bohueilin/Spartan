@@ -460,7 +460,7 @@ internal fun GoalWizardSheet(
                         modifier = Modifier.weight(1f),
                     )
                     // The sheet covers the screen's own chip: its averages are sample data until WHOOP connects.
-                    if (state.whoopIsMock) SampleDataChip()
+                    if (state.showsSampleData) SampleDataChip()
                 }
                 if (draft == null) {
                     WizardPickStep(selected = null, onSelect = { preset = it }, onCustomGoal = onCustomGoal)

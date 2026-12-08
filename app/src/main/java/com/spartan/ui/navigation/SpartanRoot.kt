@@ -285,7 +285,6 @@ fun SpartanRoot(
                                     bedtime = bedtime,
                                     onAddAction = viewModel::addAction,
                                     onMorningRevealPlayed = viewModel::markMorningRevealPlayed,
-                                    onOpenProgress = { navController.navigate("progress") },
                                     onSavePlanConstraints = viewModel::savePlanConstraints,
                                 )
                             }

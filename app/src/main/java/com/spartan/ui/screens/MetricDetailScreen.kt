@@ -127,7 +127,7 @@ fun MetricDetailScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconTile(metricIcon(type), accent, size = 52.dp)
                     Spacer(Modifier.weight(1f))
-                    if (state.whoopIsMock && type in WEARABLE_DETAIL) SampleDataChip()
+                    if (state.showsSampleData && type in WEARABLE_DETAIL) SampleDataChip()
                 }
                 // Human language before numbers: the one sentence leads, even before the first reading.
                 glossary?.let {

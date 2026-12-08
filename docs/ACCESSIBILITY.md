@@ -142,9 +142,10 @@ Setup: Settings → Accessibility → TalkBack ON. Fresh install of the release 
 
 1. **Onboarding.** Swipe through: wordmark → headline → description → name field → height field →
    Begin. Verify each field announces its label; Begin announces as a button.
-2. **Today first-open.** Verify focus order: "Today" title → greeting and date → SAMPLE DATA chip →
-   the hero (announces headline, "Recovery <zone>, NN percent", comparison, targets, freshness) →
-   the primary action ("Start today's plan with <title>") → progress → plan cards.
+2. **Today first-open.** Verify focus order: date ("Today · <date>", read as text, not a button) →
+   greeting → SAMPLE DATA chip (only while sample numbers are on screen) → the hero (announces
+   headline, "Recovery <zone>, NN percent", comparison, targets, freshness) → the primary action
+   ("Start: <title>. Opens its steps") → progress → plan cards.
 3. **Expand a card.** Double-tap an activity card: verify the expand action is announced
    ("Expand <title>") and the why/steps content is readable in order.
 4. **Check off an activity.** Focus the checkbox: verify it announces the activity title +

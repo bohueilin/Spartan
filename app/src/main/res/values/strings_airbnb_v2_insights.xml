@@ -11,7 +11,7 @@
     <string name="v2_insights_one_reading">A trend will appear when more readings are available.</string>
     <string name="v2_insights_previous">Previous signal</string>
     <string name="v2_insights_next">Next signal</string>
-    <string name="v2_insights_page">%1$d of %2$d signals</string>
+    <string name="v2_insights_page">%1$d of %2$d · %3$s</string>
     <string name="v2_healthcare_prompt">For questions about your health, speak with a healthcare professional.</string>
     <string name="v2_history_learning">More entries will help show your own trend.</string>
     <string name="v2_history_up">Up from your previous entry of %1$s.</string>

@@ -9,10 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -366,6 +368,19 @@ class InsightsScreenTest {
             val line = shown(MetricType.SLEEP_DEBT, SIGNAL_LINE).single()
             assertEquals("${signal.position}: $line", withTip, line.endsWith(tip))
         }
+    }
+
+    @Test
+    fun signalPager_sitsAboveTheCard_andAnnouncesEachSignalByName() {
+        show(realData)
+        val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        // Above the card, so "1 of 4" shows without scrolling past a card taller than the screen.
+        val page = composeRule.onNodeWithText("1 of 4 · Recovery").assert(polite).getUnclippedBoundsInRoot()
+        val firstCard = composeRule.onNodeWithTag(signalCardTag(MetricType.RECOVERY_SCORE, SIGNAL_VALUE), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$page / $firstCard", page.bottom <= firstCard.top)
+        // TalkBack hears which signal arrived, not silence.
+        composeRule.onNodeWithContentDescription("Next signal").performClick()
+        composeRule.onNodeWithText("2 of 4 · HRV").assert(polite)
     }
 
     // --- Where "your usual" comes from ---

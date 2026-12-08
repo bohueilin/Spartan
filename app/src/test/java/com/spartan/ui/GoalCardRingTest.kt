@@ -225,6 +225,16 @@ class GoalCardRingTest {
     }
 
     @Test
+    fun outcomeGoal_withNoReadings_claimsNoStatus_andSaysHowToGetData() {
+        val sleep = Goal("g", GoalType.SLEEP_RECOVERY, targetValue = 10.0, baselineValue = null, startEpochDay = today, targetEpochDay = today + 28)
+        showGoalCard(MainUiState(activeGoal = sleep, goalProgress = GoalEngine.progress(sleep, emptyList(), today)))
+
+        composeRule.onNodeWithText("On track").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("Import a recent WHOOP export to track this goal.").assertExists()
+    }
+
+    @Test
     fun noGoal_theHeroHoldsExactlyOnePrimaryButton_thatOpensTheWizard() {
         val opened = mutableListOf<GoalPreset?>()
         showGoalCard(MainUiState(), onOpenWizard = { opened += it })

@@ -150,7 +150,14 @@ class CoachEnginesTest {
         val g = goal(GoalType.SLEEP_RECOVERY, target = 10.0, weeks = 3, baseline = 70.0)
         val p = GoalEngine.progress(g, readings, today)
         assertEquals(1.0, p.fraction, 0.01) // 70→77 = +10%
-        assertTrue(p.onTrack)
+        assertEquals(true, p.onTrack)
+    }
+
+    @Test
+    fun sleepProgress_withoutReadings_hasNoStatus_andAsksForAnImport() {
+        val p = GoalEngine.progress(goal(GoalType.SLEEP_RECOVERY, target = 10.0, weeks = 3), emptyList(), 20014L)
+        assertNull(p.onTrack) // nothing measured: neither on track nor behind
+        assertEquals("Import a recent WHOOP export to track this goal.", p.summary)
     }
 
     @Test

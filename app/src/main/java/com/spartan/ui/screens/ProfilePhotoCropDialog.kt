@@ -27,7 +27,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,10 +88,19 @@ internal fun ProfilePhotoCropDialog(
                     drawImage(image, srcOffset = IntOffset(bounds.left, bounds.top),
                         srcSize = IntSize(bounds.width(), bounds.height()),
                         dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+                    // Dim what the round avatar cuts off, so the preview shows the circle the profile will.
+                    clipPath(Path().apply { addOval(Rect(Offset.Zero, size)) }, ClipOp.Difference) {
+                        drawRect(Color.Black.copy(alpha = 0.45f))
+                    }
+                    drawCircle(Color.White, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
                 }
+                // At this zoom the square may already span a side of the photo: then that slider moves nothing.
+                val side = minOf(source.width, source.height) / zoom
                 CropControl(stringResource(R.string.profile_photo_zoom), zoom, 1f..3f, !busy) { zoom = it }
-                CropControl(stringResource(R.string.profile_photo_horizontal), horizontal, 0f..1f, !busy) { horizontal = it }
-                CropControl(stringResource(R.string.profile_photo_vertical), vertical, 0f..1f, !busy) { vertical = it }
+                CropControl(stringResource(R.string.profile_photo_horizontal), horizontal, 0f..1f, !busy && source.width - side >= 1f,
+                    stringResource(R.string.profile_photo_zoom_to_move_horizontal)) { horizontal = it }
+                CropControl(stringResource(R.string.profile_photo_vertical), vertical, 0f..1f, !busy && source.height - side >= 1f,
+                    stringResource(R.string.profile_photo_zoom_to_move_vertical)) { vertical = it }
                 // Stack action labels naturally at larger font scales; each owns a 48dp target.
                 Button(onClick = { onSave(crop) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)) {
@@ -99,10 +115,20 @@ internal fun ProfilePhotoCropDialog(
 }
 
 @Composable
-private fun CropControl(label: String, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean, onChange: (Float) -> Unit) {
+private fun CropControl(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    enabled: Boolean,
+    disabledHint: String? = null,
+    onChange: (Float) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Slider(value = value, onValueChange = onChange, valueRange = range, enabled = enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).semantics { contentDescription = label })
+        if (!enabled && disabledHint != null) {
+            Text(disabledHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

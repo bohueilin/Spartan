@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -225,6 +226,8 @@ fun TrendChart(
     val bandFill = color.copy(alpha = 0.14f * progress.value.coerceIn(0f, 1f))
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface)
+    // Larger text gets a taller plot (up to 1.5×), so the label's lane never squashes the line.
+    val plotHeight = chartHeight * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = listOfNotNull(summary, axisDescription).joinToString(". ") }) {
         if (usualLabel != null && usualLow != null && usualHigh != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -237,15 +240,22 @@ fun TrendChart(
                 Text(usualLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
-        Canvas(Modifier.fillMaxWidth().padding(top = Spacing.sm).height(chartHeight)) {
+        Canvas(Modifier.fillMaxWidth().padding(top = Spacing.sm).height(plotHeight)) {
             val dot = 6.dp.toPx()
             val padY = 8.dp.toPx()
             val all = values + listOfNotNull(usualLow, usualHigh)
             val min = all.min()
             val max = all.max()
             val span = (max - min).takeIf { it > 0.0 } ?: 1.0
-            val plotH = size.height - padY * 2
-            fun y(v: Double) = padY + (plotH - ((v - min) / span).toFloat() * plotH)
+            // The latest value's label gets its own lane on the side the last step does not come from
+            // (under the point after a fall, above it otherwise), so it never covers that step.
+            val label = measurer.measure(latestLabel, labelStyle)
+            val gap = dot + 2.dp.toPx()
+            val lane = label.size.height + gap
+            val labelBelow = values.last() < values[values.lastIndex - 1]
+            val padTop = if (labelBelow) padY else lane
+            val plotH = size.height - padY - lane
+            fun y(v: Double) = padTop + (plotH - ((v - min) / span).toFloat() * plotH)
             fun x(i: Int) = dot + (size.width - dot * 2) * i / values.lastIndex
 
             if (usualLow != null && usualHigh != null) {
@@ -282,15 +292,13 @@ fun TrendChart(
                 val last = points.last()
                 drawCircle(colors.surface.copy(alpha = reveal), radius = dot, center = last)
                 drawCircle(color.copy(alpha = reveal), radius = 4.dp.toPx(), center = last)
-                val text = measurer.measure(latestLabel, labelStyle)
                 val pad = 4.dp.toPx()
-                val w = text.size.width + pad * 2
-                val h = text.size.height.toFloat()
-                val left = (last.x - dot - Spacing.xs.toPx() - w).coerceAtLeast(0f)
-                val above = last.y - dot - h
-                val top = if (above >= 0f) above else (last.y + dot).coerceAtMost(size.height - h).coerceAtLeast(0f)
+                val w = label.size.width + pad * 2
+                val h = label.size.height.toFloat()
+                val left = (size.width - w).coerceAtLeast(0f)
+                val top = if (labelBelow) last.y + gap else last.y - gap - h
                 drawRoundRect(colors.surface.copy(alpha = 0.92f * reveal), Offset(left, top), Size(w, h), CornerRadius(pad, pad))
-                drawText(text, topLeft = Offset(left + pad, top), alpha = reveal)
+                drawText(label, topLeft = Offset(left + pad, top), alpha = reveal)
             }
         }
         DayLabels(dayLabels, inset = 6.dp, modifier = Modifier.padding(top = Spacing.xs))

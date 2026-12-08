@@ -60,8 +60,6 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -262,8 +260,8 @@ internal fun tonightShowsWindDown(plan: BedtimePlan?, nowMinuteOfDay: Int, plann
     plan == null || planned || !SleepPlanner.isPastLightsOut(plan, nowMinuteOfDay)
 
 /**
- * What the one primary action under the hero opens: the next open action's sheet — "Start today's
- * plan" while nothing is resolved ([first]), else "Next: <title>". [lightsOutPassed] marks the sleep
+ * What the one primary action under the hero opens: the next open action's sheet — "Start: <title>"
+ * while nothing is resolved ([first]), else "Next: <title>". [lightsOutPassed] marks the sleep
  * anchor ("In bed by 10:40 PM") once its time has gone, so the button says "Next: Lights out soon"
  * rather than a time already past.
  */
@@ -316,7 +314,6 @@ fun CheckInScreen(
     onAddAction: (SuggestedAction, MetricType) -> Unit = { _, _ -> },
     onMorningRevealPlayed: (Long) -> Unit = {},
     onSavePlanConstraints: (PlanConstraints) -> Unit = {},
-    onOpenProgress: () -> Unit = {},
 ) {
     // Device-local minute of day, re-read each minute so an untouched plan escalates live.
     val nowMinuteOfDay by produceState(initialValue = LocalTime.now().let { it.hour * 60 + it.minute }) {
@@ -368,7 +365,7 @@ fun CheckInScreen(
     // One list state for both layouts, so a window resize across the breakpoint keeps the scroll.
     val listState = rememberLazyListState()
     val listContent: LazyListScope.() -> Unit = {
-        item(key = "header") { TodayTitle(state, nowMinuteOfDay, onOpenProgress) }
+        item(key = "header") { TodayTitle(state, nowMinuteOfDay) }
         // The verdict is never fabricated: Ready, Pending, or (before the first sync settles) the
         // shared loading skeleton below, which stands in for the whole tab.
         when {
@@ -529,34 +526,27 @@ private fun LazyItemScope.animatedItem(reducedMotion: Boolean): Modifier = Modif
 )
 
 /**
- * The screen's one headline ("Today"), with the time-aware greeting and the date as its supporting
- * line and the sample-data chip trailing. Everything below it — the verdict included — is smaller.
+ * The date as a quiet label (Today has no other day to pick), then the screen's one headline, the
+ * time-aware greeting, with the sample-data chip trailing. Everything below it is smaller.
  */
 @Composable
-private fun TodayTitle(state: MainUiState, nowMinuteOfDay: Int, onOpenProgress: () -> Unit) {
+private fun TodayTitle(state: MainUiState, nowMinuteOfDay: Int) {
     val base = stringResource(greetingRes(nowMinuteOfDay))
     val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
     val greeting = if (name != null) stringResource(R.string.today_greeting_named, base, name) else base
     val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
-    var choosePeriod by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
-        Box(Modifier.align(Alignment.CenterHorizontally)) {
-            FilledTonalButton(
-                onClick = { choosePeriod = true },
-                shape = CircleShape,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            ) {
-                Text("Today · $date", style = MaterialTheme.typography.labelLarge)
-                Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = Spacing.sm))
-            }
-            DropdownMenu(expanded = choosePeriod, onDismissRequest = { choosePeriod = false }) {
-                DropdownMenuItem(text = { Text("Today's plan") }, onClick = { choosePeriod = false }, modifier = Modifier.heightIn(min = MinTouchTarget))
-                DropdownMenuItem(text = { Text("This week's progress") }, onClick = { choosePeriod = false; onOpenProgress() }, modifier = Modifier.heightIn(min = MinTouchTarget))
-            }
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(
+                stringResource(R.string.today_date_pill, date),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.md),
+            )
         }
         ScreenTitle(
             title = greeting,
-            trailing = if (state.whoopIsMock) { { SampleDataChip() } } else null,
+            trailing = if (state.showsSampleData) { { SampleDataChip() } } else null,
         )
     }
 }
@@ -813,13 +803,13 @@ internal const val TODAY_PRIMARY_TAG = "today-primary"
 
 /**
  * The one primary action, directly under the hero, full width — shown only while an action is
- * open: "Start today's plan" (nothing resolved yet) or "Next: <title>", opening that action's
+ * open: "Start: <title>" (nothing resolved yet) or "Next: <title>", opening that action's
  * sheet. Its TalkBack label starts with the visible text and says what the tap does.
  */
 @Composable
 private fun TodayPrimaryAction(step: TodayNextStep, onOpenAction: (String) -> Unit, modifier: Modifier = Modifier) {
     val title = if (step.lightsOutPassed) stringResource(R.string.tonight_title_late) else step.title
-    val text = if (step.first) stringResource(R.string.today_primary_start) else stringResource(R.string.today_primary_next, title)
+    val text = if (step.first) stringResource(R.string.today_primary_start, title) else stringResource(R.string.today_primary_next, title)
     val description = if (step.first) {
         stringResource(R.string.today_primary_start_a11y, title)
     } else {

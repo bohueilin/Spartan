@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -370,6 +371,21 @@ class TodayScreenTest {
     }
 
     @Test
+    fun sampleChip_isHidden_whenThereIsNoDataToLabel() {
+        // Sample mode after "Delete local data": nothing on screen is sample data, so nothing says so.
+        show(MainUiState(verdict = MorningVerdict.Pending(PendingReason.NO_DATA), whoopIsMock = true))
+
+        composeRule.onAllNodesWithText(string(R.string.checkin_sample_data), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun datePill_isALabel_notAControl() {
+        show(ready(revealPlayedForDay = today))
+
+        composeRule.onNodeWithText("Today · ", substring = true).assertHasNoClickAction()
+    }
+
+    @Test
     fun readyVerdict_alreadyRevealedToday_showsTheFinalRing() {
         val played = mutableListOf<Long>()
         show(ready(revealPlayedForDay = today), onRevealPlayed = { played += it })
@@ -428,8 +444,9 @@ class TodayScreenTest {
 
         composeRule.onAllNodes(sheetHeading("Box breathing"), useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
-            .assert(hasText(string(R.string.today_primary_start)))
-            .assert(hasContentDescription(string(R.string.today_primary_start_a11y, "Box breathing")))
+            // The button names the first action, so the next step is visible without scrolling.
+            .assert(hasText("Start: Box breathing"))
+            .assert(hasContentDescription("Start: Box breathing. Opens its steps"))
             .performClick()
         // The first action's own sheet, not just any sheet.
         composeRule.onNode(sheetHeading("Box breathing"), useUnmergedTree = true).assertExists()
@@ -438,7 +455,7 @@ class TodayScreenTest {
         // Done from the sheet: it closes, and the same button names — and opens — the next action.
         composeRule.onNodeWithText(string(R.string.checkin_mark_done)).performClick()
         composeRule.onAllNodes(sheetHeading("Box breathing"), useUnmergedTree = true).assertCountEquals(0)
-        composeRule.onAllNodesWithText(string(R.string.today_primary_start)).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Start: Box breathing").assertCountEquals(0)
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
             .assert(hasText(string(R.string.today_primary_next, "Easy walk")))
             .assert(hasContentDescription(string(R.string.today_primary_next_a11y, "Easy walk")))

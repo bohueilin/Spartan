@@ -8,11 +8,14 @@
     <string name="profile_photo_error">Couldn’t use this photo. Try another image.</string>
     <string name="profile_photo_working">Preparing your photo…</string>
     <string name="profile_photo_crop_title">Choose your crop</string>
-    <string name="profile_photo_crop_body">Adjust the square using the controls below. Your profile shows it in a circle.</string>
-    <string name="profile_photo_crop_preview">Square crop preview</string>
+    <string name="profile_photo_crop_body">Adjust the photo using the controls below. The circle shows what your profile will show.</string>
+    <string name="profile_photo_crop_preview">Circular crop preview</string>
     <string name="profile_photo_zoom">Zoom</string>
     <string name="profile_photo_horizontal">Move left or right</string>
     <string name="profile_photo_vertical">Move up or down</string>
+    <!-- Under a move slider that has nothing to move at this zoom. -->
+    <string name="profile_photo_zoom_to_move_horizontal">Zoom in to move left or right</string>
+    <string name="profile_photo_zoom_to_move_vertical">Zoom in to move up or down</string>
     <string name="profile_photo_save">Save photo</string>
     <string name="profile_photo_cancel">Cancel</string>
     <string name="profile_photo_paused_goal">%1$s · paused</string>

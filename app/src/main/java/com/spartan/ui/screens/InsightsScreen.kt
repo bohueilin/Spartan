@@ -50,8 +50,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.spartan.R
@@ -145,7 +147,7 @@ fun InsightsScreen(
                 ScreenTitle(
                     stringResource(R.string.insights_title),
                     stringResource(R.string.insights_subtitle),
-                    trailing = { if (state.whoopIsMock) SampleDataChip() },
+                    trailing = { if (state.showsSampleData) SampleDataChip() },
                 )
             }
             state.whoopImportInfo?.let { info -> item(key = "import") { WhoopImportBanner(info) } }
@@ -183,6 +185,25 @@ fun InsightsScreen(
                         val reducedMotion = rememberReducedMotion()
                         LaunchedEffect(period, category) { pager.scrollToPage(0) }
                         Column {
+                            // Above the card (often taller than the screen), so the count is seen first;
+                            // the label names the signal and is announced, so paging is never silent.
+                            if (selected.size > 1) {
+                                val shown = selected[pager.currentPage.coerceIn(0, selected.lastIndex)].metric
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                    IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage - 1) else pager.animateScrollToPage(pager.currentPage - 1) } }, enabled = pager.currentPage > 0, modifier = Modifier.size(MinTouchTarget)) {
+                                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.v2_insights_previous))
+                                    }
+                                    Text(
+                                        stringResource(R.string.v2_insights_page, pager.currentPage + 1, selected.size, MetricGlossary.entry(shown)?.name ?: shown.label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                    IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage + 1) else pager.animateScrollToPage(pager.currentPage + 1) } }, enabled = pager.currentPage < selected.lastIndex, modifier = Modifier.size(MinTouchTarget)) {
+                                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.v2_insights_next))
+                                    }
+                                }
+                            }
                             HorizontalPager(
                                 state = pager,
                                 modifier = Modifier.fillMaxWidth().testTag("insights-carousel"),
@@ -192,17 +213,6 @@ fun InsightsScreen(
                             ) { page ->
                                 val signal = selected[page]
                                 SignalCard(signal, state, actions[signal.metric], onOpenMetric, onAddAction, period, today)
-                            }
-                            if (selected.size > 1) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                    IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage - 1) else pager.animateScrollToPage(pager.currentPage - 1) } }, enabled = pager.currentPage > 0, modifier = Modifier.size(MinTouchTarget)) {
-                                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.v2_insights_previous))
-                                    }
-                                    Text(stringResource(R.string.v2_insights_page, pager.currentPage + 1, selected.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage + 1) else pager.animateScrollToPage(pager.currentPage + 1) } }, enabled = pager.currentPage < selected.lastIndex, modifier = Modifier.size(MinTouchTarget)) {
-                                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.v2_insights_next))
-                                    }
-                                }
                             }
                         }
                     }

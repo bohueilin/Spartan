@@ -651,7 +651,7 @@ class GoalPlanningTest {
         val noBaseline = goal(GoalType.FITNESS, 3.0, weeks = 4, start = today - 7)
         val plain = GoalEngine.progress(noBaseline, emptyList(), today, trainingSessionsThisWeek = 2)
         assertEquals(2.0 / 3.0, plain.fraction, 0.0001)
-        assertTrue(plain.onTrack)
+        assertEquals(true, plain.onTrack)
         assertEquals("2 of 3 training sessions this week", plain.summary)
 
         val withBaseline = noBaseline.copy(baselineValue = 62.0)
@@ -667,7 +667,7 @@ class GoalPlanningTest {
         // Other habits' counts never leak into this goal.
         val none = GoalEngine.progress(noBaseline, emptyList(), today, breathworkThisWeek = 5, recoverySessionsThisWeek = 5)
         assertEquals(0.0, none.fraction, 0.0)
-        assertFalse(none.onTrack) // a quarter of the way in with nothing logged yet
+        assertEquals(false, none.onTrack) // a quarter of the way in with nothing logged yet
         assertEquals("0 of 3 training sessions this week", none.summary)
         assertSafe(down.summary)
         // A one-session week is singular.
@@ -679,7 +679,7 @@ class GoalPlanningTest {
         val g = goal(GoalType.RECOVERY, 4.0, weeks = 3, baseline = 55.0)
         val p = GoalEngine.progress(g, week(MetricType.RECOVERY_SCORE, 60.0), today, recoverySessionsThisWeek = 3)
         assertEquals(0.75, p.fraction, 0.0001)
-        assertTrue(p.onTrack)
+        assertEquals(true, p.onTrack)
         assertEquals("3 of 4 recovery sessions this week · recovery +5.0% since your goal started", p.summary)
         assertSafe(p.summary)
         assertEquals(1.0, GoalEngine.progress(g, emptyList(), today, recoverySessionsThisWeek = 6).fraction, 0.0)

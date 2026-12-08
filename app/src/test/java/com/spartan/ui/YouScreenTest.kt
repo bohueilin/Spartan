@@ -13,6 +13,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
@@ -306,6 +308,37 @@ class YouScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithText("Save photo").performClick()
         assertEquals(ProfileCrop(2f, 1f, 0f), crop)
+    }
+
+    @Test
+    fun cropDialog_landscapeAtFullSize_cannotMoveUpOrDown_untilZoomedIn() {
+        composeRule.setContent {
+            SpartanTheme { ProfilePhotoCropDialog(Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888), false, onSave = {}, onCancel = {}) }
+        }
+        // At 1× the square already spans the photo's full height, so there is nothing to move up or down.
+        composeRule.onNodeWithContentDescription("Move up or down").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Move left or right").assertIsEnabled()
+        composeRule.onNodeWithText("Zoom in to move up or down").assertExists()
+
+        composeRule.onNodeWithContentDescription("Zoom").performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        composeRule.onNodeWithContentDescription("Move up or down").assertIsEnabled()
+        composeRule.onNodeWithText("Zoom in to move up or down").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels
+    fun cropPreview_dimsWhatTheRoundAvatarCutsOff() {
+        val white = Bitmap.createBitmap(60, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+        composeRule.setContent { SpartanTheme { ProfilePhotoCropDialog(white, false, onSave = {}, onCancel = {}) } }
+        composeRule.waitForIdle()
+        val preview = composeRule.onNodeWithContentDescription("Circular crop preview").fetchSemanticsNode().boundsInWindow
+        val window = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        val image = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+            .also { window.draw(android.graphics.Canvas(it)) }
+        val corner = image.getPixel(preview.left.toInt() + 4, preview.top.toInt() + 4)
+        val centre = image.getPixel(preview.center.x.toInt(), preview.center.y.toInt())
+        assertTrue("corner outside the circle is dimmed", android.graphics.Color.red(corner) < 200)
+        assertTrue("centre inside the circle is untouched", android.graphics.Color.red(centre) > 240)
     }
 
     @Test

@@ -151,7 +151,7 @@ fun ProgressScreen(
                 ScreenTitle(
                     stringResource(R.string.progress_title),
                     stringResource(R.string.progress_subtitle, range),
-                    trailing = { if (state.whoopIsMock) SampleDataChip() },
+                    trailing = { if (state.showsSampleData) SampleDataChip() },
                 )
             }
             if (state.profile == null && !state.syncFailed) {
@@ -625,10 +625,11 @@ private fun GoalHeroHeading(goal: Goal, progress: GoalProgress?) {
         color = hero.content,
         modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
     )
-    progress?.let { p ->
+    // Before there is a reading there is no status at all, never "On track" about nothing.
+    progress?.onTrack?.let { onTrack ->
         Surface(shape = MaterialTheme.shapes.small, color = hero.content.copy(alpha = 0.14f), contentColor = hero.content, modifier = Modifier.padding(top = Spacing.sm)) {
             Text(
-                stringResource(if (p.onTrack) R.string.coach_goal_on_track else R.string.coach_goal_behind),
+                stringResource(if (onTrack) R.string.coach_goal_on_track else R.string.coach_goal_behind),
                 style = MaterialTheme.typography.labelLarge,
                 color = hero.content,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
