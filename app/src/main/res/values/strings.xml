@@ -37,9 +37,6 @@
     <string name="checkin_snoozed_until">Snoozed until %1$s</string>
     <string name="checkin_sync_failed">Couldn’t refresh WHOOP just now. Pull down on Today to try again.</string>
     <string name="checkin_todays_plan">Today\'s plan</string>
-    <string name="checkin_good_morning">Good morning</string>
-    <string name="checkin_good_afternoon">Good afternoon</string>
-    <string name="checkin_good_evening">Good evening</string>
     <string name="checkin_consistency_label">Last 7 days</string>
     <string name="checkin_consistency_a11y">Active on %1$d of the last 7 days</string>
 
@@ -86,7 +83,6 @@
     <string name="driver_rhr">Resting HR</string>
     <string name="driver_sleep">Sleep</string>
     <string name="driver_strain">Strain</string>
-    <string name="checkin_plan_summary">%1$d of %2$d · ~%3$d min</string>
     <string name="checkin_priority_required_label">Required</string>
     <string name="checkin_open_activity">Open %1$s</string>
     <string name="checkin_why_this_matters_title">Why this matters</string>
@@ -147,8 +143,6 @@
 
     <!-- Insights: every signal against your own normal, and what to do about it -->
     <string name="insights_title">Insights</string>
-    <string name="insights_subtitle">How your body is trending, and what to do about it</string>
-    <string name="insights_signals">Your signals</string>
     <string name="insights_patterns">Patterns in your week</string>
     <string name="insights_labs">Lab results</string>
     <string name="insights_labs_empty">Add a result to keep a record of its value and changes over time.</string>
@@ -299,12 +293,15 @@
     <string name="metrics_value_pending_label">Value; leave blank if pending</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_begin">Begin</string>
-    <string name="onboarding_age_label">Age (optional — tailors video picks)</string>
+    <string name="onboarding_import">Import my WHOOP export</string>
+    <string name="onboarding_sample">Explore a sample day</string>
+    <string name="onboarding_skip">Continue without data</string>
     <string name="onboarding_height_label">Height in cm (optional)</string>
-    <string name="onboarding_intro">An independent general-wellness planner. Turn your WHOOP data into a daily plan for movement and rest. Your records stay on this device.</string>
+    <string name="onboarding_intro">Turn your WHOOP export into a daily plan for movement and rest. Choose the unzipped CSV files to import on this device. No Spartan account needed.</string>
     <string name="onboarding_name_label">What should we call you?</string>
-    <string name="onboarding_tagline">A plan for your day.</string>
+    <string name="onboarding_tagline">A plan for the day ahead.</string>
+    <string name="profile_height_error">Enter a positive height in centimeters or leave it blank.</string>
+    <string name="profile_age_error">Enter an age from 13 to 100 or leave it blank.</string>
 
     <!-- Plan -->
     <string name="plan_log">Log</string>
@@ -381,11 +378,8 @@
 
     <!-- Settings -->
     <string name="settings_about">About Spartan</string>
-    <string name="settings_connections">Connections</string>
-    <string name="settings_connections_subtitle">Import wearable data and manage connections</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_subtitle">Debug builds only: operational log</string>
-    <string name="settings_privacy">Privacy</string>
     <string name="settings_privacy_subtitle">Export or delete your data on this device</string>
     <string name="settings_reminders">Reminders</string>
     <!-- The two editors on the Reminders page: exercise and health logging, each off until turned on. -->

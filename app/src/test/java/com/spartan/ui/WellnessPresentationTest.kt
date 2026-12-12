@@ -20,6 +20,12 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import com.spartan.ui.screens.ProfileSheet
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import com.spartan.ui.screens.OnboardingScreen
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.screens.HealthyRangesScreen
@@ -63,6 +69,58 @@ class WellnessPresentationTest {
                 ConnectionsScreen(state, {}, { onDisconnect() }, {}, {}, {}, {}, {}, {})
             }
         }
+    }
+
+    @Test
+    fun welcomeKeepsFileSelectionSeparateFromSampleConsentEvenAtDoubleTextSize() {
+        var imports = 0
+        var choice: Boolean? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                SpartanTheme {
+                    OnboardingScreen(MainUiState(), { imports++ }, {}) { choice = it }
+                }
+            }
+        }
+        compose.onNodeWithText("What should we call you?").assertDoesNotExist()
+        compose.onNodeWithText("Import my WHOOP export").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, imports)
+        assertEquals(null, choice)
+        compose.onNodeWithText("Explore a sample day").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(true, choice)
+        compose.onNodeWithText("Continue without data").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(false, choice)
+    }
+
+    @Test
+    fun profileAcceptsOptionalDetailsLaterAndRejectsInvalidNumbers() {
+        var saved = ""
+        compose.setContent {
+            SpartanTheme {
+                ProfileSheet(MainUiState(), { name, height, age, _ -> saved = "$name/$height/$age" }, {})
+            }
+        }
+        compose.onNodeWithText("What should we call you?").performTextReplacement("  Alex  ")
+        compose.onNodeWithText("Height in cm (optional)").performTextReplacement("NaN")
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithText("Height in cm (optional)").performTextReplacement("171,5")
+        compose.onNodeWithText("Age").performTextReplacement("999")
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithText("Age").performTextReplacement("31")
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        assertEquals("Alex/171.5/31", saved)
+    }
+
+    @Test
+    fun welcomePreventsSourceChangesWhileSavingAnImport() {
+        compose.setContent {
+            SpartanTheme {
+                OnboardingScreen(MainUiState(whoopImport = WhoopImportUiState(inProgress = true)), {}, {}, {})
+            }
+        }
+        compose.onNodeWithText("Import my WHOOP export").assertIsNotEnabled()
+        compose.onNodeWithText("Explore a sample day").assertIsNotEnabled()
+        compose.onNodeWithText("Continue without data").assertIsNotEnabled()
     }
 
     @Test

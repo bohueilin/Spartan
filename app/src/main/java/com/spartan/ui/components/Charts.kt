@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,19 +33,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -189,6 +189,13 @@ fun rememberChartDayLabels(dates: List<LocalDate>, today: LocalDate = LocalDate.
     }
 }
 
+/** Relative calendar positions. Without dates, preserve reading order and leave dates unknown. */
+internal fun chartPositions(dates: List<LocalDate>, axis: List<LocalDate>, count: Int): List<Float> {
+    val span = if (axis.isEmpty()) 0L else axis.last().toEpochDay() - axis.first().toEpochDay()
+    if (span <= 0 || dates.size != count) return List(count) { it.toFloat() / (count - 1).coerceAtLeast(1) }
+    return dates.map { (it.toEpochDay() - axis.first().toEpochDay()).toFloat() / span }
+}
+
 /**
  * A metric's recent days as one chart: the user's usual range as a shaded band labelled with its
  * numbers ([usualLabel], e.g. "Your usual 49–78%"), the line drawn oldest → newest in [color],
@@ -196,8 +203,10 @@ fun rememberChartDayLabels(dates: List<LocalDate>, today: LocalDate = LocalDate.
  * the whole chart as [summary] — the value, the usual and the trend in one sentence — never the
  * marks. With [drawKey] the line draws in once per app session (Motion.measure, no overshoot);
  * reduce-motion and the calmer theme show it whole and still use the draw-in up, so it never plays
- * on a later ordinary visit. Fewer than two values draws nothing.
+ * on a later ordinary visit. Fewer than two values draws nothing. Daily signals use [readingDates]
+ * to leave gaps, with [axisDates] also including the days on which nothing was recorded.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrendChart(
     values: List<Double>,
@@ -212,6 +221,9 @@ fun TrendChart(
     drawKey: String? = null,
     chartHeight: Dp = 96.dp,
     axisCaptions: List<String> = emptyList(),
+    readingDates: List<LocalDate> = emptyList(),
+    axisDates: List<LocalDate> = readingDates,
+    tickLabel: ((Double) -> String)? = null,
 ) {
     if (values.size < 2) return
     val reducedMotion = rememberReducedMotion()
@@ -223,86 +235,108 @@ fun TrendChart(
     }
 
     val colors = MaterialTheme.colorScheme
-    val bandFill = color.copy(alpha = 0.14f * progress.value.coerceIn(0f, 1f))
+    val shown = if (reducedMotion) 1f else progress.value.coerceIn(0f, 1f)
+    val bandFill = color.copy(alpha = 0.14f * shown)
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface)
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.onPrimary)
+    val tickStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
+    val all = values + listOfNotNull(usualLow, usualHigh)
+    val min = all.min()
+    val max = all.max()
+    val ticks = if (tickLabel == null || LocalDensity.current.fontScale > 1.4f) emptyList() else {
+        // Prefer the endpoints when a midpoint would display the same rounded label.
+        listOf(min, max, (min + max) / 2).distinctBy(tickLabel).map { it to measurer.measure(tickLabel(it), tickStyle) }
+    }
+    val tickWidth = with(LocalDensity.current) { ticks.maxOfOrNull { it.second.size.width }?.toDp()?.plus(Spacing.sm) ?: 0.dp }
+    val positions = chartPositions(readingDates, axisDates, values.size)
+    val labelPositions = chartPositions(axisDates, axisDates, dayLabels.size)
     // Larger text gets a taller plot (up to 1.5×), so the label's lane never squashes the line.
     val plotHeight = chartHeight * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }) {
-        if (usualLabel != null && usualLow != null && usualHigh != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(width = 16.dp, height = 10.dp)
-                        .background(bandFill, RoundedCornerShape(2.dp))
-                        .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(2.dp)),
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                Text(usualLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (usualLabel != null && usualLow != null && usualHigh != null) {
+                Row(Modifier.padding(end = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(width = 16.dp, height = 10.dp)
+                            .background(bandFill, RoundedCornerShape(2.dp))
+                            .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(2.dp)),
+                    )
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text(usualLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            if (tickLabel != null && axisCaptions.size == 2) {
+                Text(axisCaptions.last(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
         Canvas(Modifier.fillMaxWidth().padding(top = Spacing.sm).height(plotHeight)) {
             val dot = 6.dp.toPx()
-            val padY = 8.dp.toPx()
-            val all = values + listOfNotNull(usualLow, usualHigh)
-            val min = all.min()
-            val max = all.max()
-            val span = (max - min).takeIf { it > 0.0 } ?: 1.0
-            // The latest value's label gets its own lane on the side the last step does not come from
-            // (under the point after a fall, above it otherwise), so it never covers that step.
+            val start = tickWidth.toPx()
             val label = measurer.measure(latestLabel, labelStyle)
+            val pad = 5.dp.toPx()
+            val labelWidth = label.size.width + pad * 2
+            val labelHeight = label.size.height + 2.dp.toPx()
             val gap = dot + 2.dp.toPx()
-            val lane = label.size.height + gap
+            val padY = 10.dp.toPx()
+            val lane = labelHeight + gap
             val labelBelow = values.last() < values[values.lastIndex - 1]
             val padTop = if (labelBelow) padY else lane
             val plotH = size.height - padY - lane
-            fun y(v: Double) = padTop + (plotH - ((v - min) / span).toFloat() * plotH)
-            fun x(i: Int) = dot + (size.width - dot * 2) * i / values.lastIndex
+            fun y(v: Double) = padTop + plotH * if (max == min) 0.5f else ((max - v) / (max - min)).toFloat()
+            fun x(i: Int) = start + dot + (size.width - start - dot * 2) * positions[i]
 
+            ticks.forEach { (value, text) ->
+                val height = y(value)
+                drawLine(colors.outlineVariant, Offset(start, height), Offset(size.width, height), strokeWidth = 1.dp.toPx())
+                drawText(text, topLeft = Offset(0f, height - text.size.height / 2f))
+            }
             if (usualLow != null && usualHigh != null) {
                 val top = y(usualHigh)
                 val bottom = y(usualLow)
-                drawRect(bandFill, topLeft = Offset(0f, top), size = Size(size.width, bottom - top))
-                val edge = color.copy(alpha = 0.35f * progress.value.coerceIn(0f, 1f))
-                drawLine(edge, Offset(0f, top), Offset(size.width, top), strokeWidth = 1.dp.toPx())
-                drawLine(edge, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
+                drawRoundRect(
+                    bandFill, topLeft = Offset(start, top), size = Size(size.width - start, bottom - top),
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                )
+                if (usualHigh == usualLow) {
+                    drawLine(color.copy(alpha = 0.45f * shown), Offset(start, top), Offset(size.width, top), strokeWidth = 2.dp.toPx())
+                }
             }
 
+            // Reveal by x coordinate. Interpolation across missing days would invent observations.
             val points = values.mapIndexed { i, v -> Offset(x(i), y(v)) }
-            val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
-            val shown = progress.value.coerceIn(0f, 1f)
-            val drawn = if (shown >= 1f) {
-                line
-            } else {
-                Path().also { segment -> PathMeasure().apply { setPath(line, false) }.let { it.getSegment(0f, it.length * shown, segment, true) } }
+            clipRect(right = start + (size.width - start) * shown) {
+                points.forEachIndexed { i, point ->
+                    if (i > 0 && (readingDates.size != values.size || readingDates[i - 1].plusDays(1) == readingDates[i])) {
+                        drawLine(color, points[i - 1], point, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    drawCircle(color, radius = if (points.size > 10) 2.dp.toPx() else 3.dp.toPx(), center = point)
+                }
             }
-            // The area under the line follows the line in, so nothing fills ahead of the data.
-            val reach = points.first().x + (points.last().x - points.first().x) * shown
-            val area = Path().apply {
-                addPath(drawn)
-                lineTo(reach, size.height)
-                lineTo(points.first().x, size.height)
-                close()
-            }
-            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.18f), color.copy(alpha = 0f))))
-            drawPath(drawn, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // The latest point and its value arrive with the end of the line.
+            // The label has its own clear lane. Anchor it to the actual latest point even when
+            // the selected period ends with missing days.
             val reveal = ((shown - 0.85f) / 0.15f).coerceIn(0f, 1f)
             if (reveal > 0f) {
                 val last = points.last()
                 drawCircle(colors.surface.copy(alpha = reveal), radius = dot, center = last)
                 drawCircle(color.copy(alpha = reveal), radius = 4.dp.toPx(), center = last)
-                val pad = 4.dp.toPx()
-                val w = label.size.width + pad * 2
-                val h = label.size.height.toFloat()
-                val left = (size.width - w).coerceAtLeast(0f)
-                val top = if (labelBelow) last.y + gap else last.y - gap - h
-                drawRoundRect(colors.surface.copy(alpha = 0.92f * reveal), Offset(left, top), Size(w, h), CornerRadius(pad, pad))
-                drawText(label, topLeft = Offset(left + pad, top), alpha = reveal)
+                val left = (last.x - labelWidth / 2).coerceIn(start, (size.width - labelWidth).coerceAtLeast(start))
+                // Keep the label close to its point while clearing nearby peaks and dips.
+                val nearby = points.filter { it.x >= left - gap }
+                val top = if (labelBelow) nearby.maxOf { it.y } + gap else nearby.minOf { it.y } - gap - labelHeight
+                drawRoundRect(
+                    colors.primary.copy(alpha = reveal), Offset(left, top), Size(labelWidth, labelHeight),
+                    CornerRadius(labelHeight / 2),
+                )
+                drawText(label, topLeft = Offset(left + pad, top + 1.dp.toPx()), alpha = reveal)
             }
         }
-        DayLabels(dayLabels, inset = 6.dp, modifier = Modifier.padding(top = Spacing.xs))
-        if (axisCaptions.isNotEmpty()) {
+        DayLabels(dayLabels, labelPositions, inset = 6.dp, modifier = Modifier.padding(start = tickWidth, top = Spacing.xs))
+        if (tickLabel != null && axisCaptions.size == 2) {
+            Text(
+                axisCaptions.first(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+        } else if (axisCaptions.isNotEmpty()) {
             Column(Modifier.padding(top = Spacing.sm)) {
                 axisCaptions.forEach { caption ->
                     Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -318,7 +352,7 @@ fun TrendChart(
  * so the newest day always shows and large text never overlaps.
  */
 @Composable
-private fun DayLabels(labels: List<String>, inset: Dp, modifier: Modifier = Modifier) {
+private fun DayLabels(labels: List<String>, positions: List<Float>, inset: Dp, modifier: Modifier = Modifier) {
     if (labels.size < 2) return
     val gapDp = Spacing.sm
     Layout(
@@ -332,7 +366,7 @@ private fun DayLabels(labels: List<String>, inset: Dp, modifier: Modifier = Modi
         val placeables = measurables.map { it.measure(Constraints()) }
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeables.sumOf { it.width }
         val start = inset.toPx()
-        val centers = placeables.indices.map { start + (width - start * 2) * it / placeables.lastIndex }
+        val centers = positions.map { start + (width - start * 2) * it }
         val keep = visibleLabelIndices(centers, placeables.map { it.width }, width, gapDp.roundToPx())
         val height = placeables.maxOf { it.height }
         layout(width, height) {

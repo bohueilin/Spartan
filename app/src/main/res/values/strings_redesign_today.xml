@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Today redesign (CheckInScreen): one hero, one primary action, a bedtime card that always acts. -->
 <resources>
-    <!-- Title block: the screen's one headline is the tab name; the greeting and date support it. -->
-    <string name="today_greeting_named">%1$s, %2$s</string>
-    <!-- The date above the greeting: a label, not a control. %1$s is a short date ("Mon, Oct 26"). -->
+    <!-- The date opens recovery history only when dated observations are available. -->
     <string name="today_date_pill">Today · %1$s</string>
 
     <!-- Hero: one primary state. A finished plan is the headline; a pending verdict's note stays a
@@ -22,16 +20,9 @@
     <string name="today_ring_value">%1$d%%</string>
     <string name="today_recovery_details">Recovery details</string>
 
-    <!-- The one primary action under the hero, shown only while an action is open; once every action
-         is resolved there is none, and the Tonight card owns the night. Both name the action, so the
-         next step shows without scrolling. Each TalkBack label starts with the visible text and
-         says what the tap does. -->
+    <!-- A safety adjustment takes precedence over a training prompt. -->
     <string name="today_primary_guidance">Review today’s guidance</string>
     <string name="today_primary_guidance_a11y">Review today’s guidance. %1$s</string>
-    <string name="today_primary_start">Start: %1$s</string>
-    <string name="today_primary_start_a11y">Start: %1$s. Opens its steps</string>
-    <string name="today_primary_next">Next: %1$s</string>
-    <string name="today_primary_next_a11y">Next: %1$s. Opens its steps</string>
 
     <!-- Instruction pager in the action sheet. -->
     <string name="today_step_count">Step %1$d of %2$d</string>

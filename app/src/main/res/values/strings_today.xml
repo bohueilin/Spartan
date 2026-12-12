@@ -17,11 +17,8 @@
 
     <!-- Ready verdict: one headline per band, then colour + word + number. A plan holding back for a
          pain flag or a check-in prompt gets the gentle headline whatever the band. -->
-    <string name="today_verdict_primed">Ready for a big day</string>
     <string name="today_verdict_balanced">A steady day</string>
     <string name="today_verdict_easy">Take it a bit easier</string>
-    <string name="today_verdict_rest">Recovery day — rest is the plan</string>
-    <string name="today_verdict_gentle">Take it gently today</string>
     <string name="today_recovery_zone">Recovery · %1$s</string>
     <string name="today_zone_a11y">Recovery %1$s, %2$d percent</string>
     <string name="today_vs_up">Up from %1$d%% yesterday</string>
@@ -32,18 +29,11 @@
     <string name="today_strain_under">Strain target under %1$d · %2$s</string>
     <string name="today_strain_under_a11y">Strain target under %1$d, %2$s</string>
 
-    <!-- Pending verdict: no colour, no number, never a guess. -->
-    <string name="today_pending_title">Plan pending</string>
-    <string name="today_pending_fallback">No verdict yet — Spartan waits for a completed WHOOP cycle rather than guessing.</string>
-    <string name="today_pending_cycle_rule">A WHOOP cycle runs from sleep to sleep, so today\'s recovery is scored after you wake.</string>
-
     <!-- Today's plan -->
-    <string name="today_plan_next">Next up</string>
     <string name="today_plan_show_more">Show %1$d more</string>
     <string name="today_plan_show_less">Show less</string>
 
     <!-- Why today? -->
-    <string name="today_why_title">Why today?</string>
     <string name="today_why_expand">Show why</string>
     <string name="today_why_collapse">Hide why</string>
     <string name="today_why_expanded">Expanded</string>

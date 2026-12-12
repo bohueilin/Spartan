@@ -4,7 +4,7 @@
 
 The engineer's step-by-step path from this repo to a live Play listing.
 
-Scope: **Spartan 1.0.0** (`com.spartan`, `minSdk 26`, `targetSdk 35`). Companion documents:
+Scope: **Spartan 1.1.0** (`com.spartan`, `minSdk 26`, `targetSdk 36`). Companion documents:
 [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) (store copy + data safety mapping),
 [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (must be hosted at a public URL),
 [SECURITY_PRIVACY_CHECKLIST.md](SECURITY_PRIVACY_CHECKLIST.md) (per-release security gate).
@@ -238,9 +238,10 @@ requires a separate security, privacy and provider review before release.
 
 ### 6.3 Physical-device smoke test (run on the release build, every upload)
 
-1. [ ] Fresh install → onboarding → Today screen renders a labeled **sample** daily plan with no
-       credentials and no network.
-2. [ ] Check off an activity → progress updates ("1 of N · x/y min") → force-stop the app →
+1. [ ] On a fresh install, select **Explore a sample day**. Confirm that Today shows
+       a labeled example without credentials or network access. On separate clean launches,
+       test import cancellation, retry and **Continue without data**.
+2. [ ] Check off an activity → progress updates ("1 of N · x min") → force-stop the app →
        relaunch → state persisted.
 3. [ ] **Notification tap:** wait for (or trigger) the daily check-in notification; tapping it
        opens the Today screen directly.

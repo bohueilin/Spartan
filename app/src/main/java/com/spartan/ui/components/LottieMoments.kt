@@ -133,13 +133,16 @@ private val DoneCardRadius = Radius.extraLarge
 /**
  * The visual inside an action row's 48dp check target. The caller keeps the toggleable 48dp box
  * (Role.Checkbox) and its state description; this adds no semantics beyond [OneShotKey]. Unchecked
- * is an outline circle in onSurfaceVariant — the role M3's Checkbox uses for its unchecked border,
- * 7.77:1 light / 7.90:1 dark on the row's surface (WCAG 1.4.11 asks 3:1 for the only cue of the
- * control). Done is a filled zone-green circle ([completionGreen], 5.33:1 light / 8.98:1 dark) with
+ * is an outline in onSurfaceVariant, or onPrimary on the highlighted action.
+ * Done is a filled teal circle ([completionGreen]) with
  * its check mark ([onCompletionGreen]); checking it while shown pops the filled check in once.
  */
 @Composable
-fun CompletionCheck(done: Boolean, modifier: Modifier = Modifier) {
+fun CompletionCheck(
+    done: Boolean,
+    modifier: Modifier = Modifier,
+    uncheckedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     val playback = rememberOneShot(done)
     val resources = LocalContext.current.resources
     val json = remember(resources) {
@@ -151,7 +154,6 @@ fun CompletionCheck(done: Boolean, modifier: Modifier = Modifier) {
         isPlaying = playback == OneShot.PLAY_ONCE,
         iterations = 1,
     )
-    val colors = MaterialTheme.colorScheme
     val recolour = rememberLottieDynamicProperties(
         // The row's own card does the corner and tint half of the morph (rememberCompletionMorph).
         rememberLottieDynamicProperty(LottieProperty.COLOR, completionGreen().toArgb(), "check-circle", "circle", "**"),
@@ -162,7 +164,7 @@ fun CompletionCheck(done: Boolean, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         if (playback == OneShot.SHOW_START) {
-            Box(Modifier.size(CheckCircle).border(2.dp, colors.onSurfaceVariant, CircleShape))
+            Box(Modifier.size(CheckCircle).border(2.dp, uncheckedColor, CircleShape))
         } else if (composition == null) {
             // A parse/load failure must never make a checked action look unchecked.
             Box(Modifier.size(CheckCircle).background(completionGreen(), CircleShape), contentAlignment = Alignment.Center) {

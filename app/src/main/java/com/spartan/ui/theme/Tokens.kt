@@ -58,6 +58,16 @@ object Radius {
 /** Every action row and icon button is at least this tall and wide, even when its icon is smaller. */
 val MinTouchTarget = 48.dp
 
+/** Solid sky behind text. The artwork starts below it and never carries a reading. */
+object Daybreak {
+    val dawn = Color(0xFFE1F4ED)
+    val dusk = Color(0xFFE8EDF7)
+    val dawnDark = Color(0xFF103630)
+    val duskDark = Color(0xFF162C41)
+    val maxLandscapeHeight = 188.dp
+    val compactLandscapeHeight = 92.dp
+}
+
 /**
  * Motion is spring-based and only answers a state change — checking an action, revealing the
  * verdict, drawing a chart. Nothing loops, and every caller checks [rememberReducedMotion] first and

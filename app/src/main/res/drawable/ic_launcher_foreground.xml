@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <!-- Transparent negative space preserves the three silhouettes in themed icons. -->
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.87" android:scaleY="0.87">
+        <path android:fillColor="#FFBD71"
+            android:pathData="M184,209 A80,80 0,1 1,341 193 Q303,230 229,216 Q204,211 184,209 Z" />
+        <path android:fillColor="#85CBB6"
+            android:pathData="M87,264 Q126,217 182,229 Q285,253 323,224 Q380,188 425,220 Q376,222 332,249 Q304,266 243,268 Q148,248 87,264 Z" />
+        <path android:fillColor="#ECF9E9"
+            android:pathData="M399,246 C331,289 265,273 215,290 C196,296 212,304 249,309 L298,317 C377,332 351,385 175,400 C293,368 311,355 261,347 L200,338 C114,324 121,282 219,276 C270,274 328,281 399,246 Z" />
+    </group>
+</vector>

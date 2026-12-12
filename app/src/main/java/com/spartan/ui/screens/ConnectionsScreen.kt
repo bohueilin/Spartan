@@ -238,7 +238,7 @@ private fun IntegrationCard(
 
 /** Outcome of a WHOOP CSV import: progress, a summary of what landed, or a gentle failure. */
 @Composable
-private fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> Unit) {
+internal fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> Unit) {
     SpartanCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             when {

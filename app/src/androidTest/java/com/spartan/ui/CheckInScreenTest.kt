@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.unit.dp
 import com.spartan.MainActivity
@@ -44,7 +43,7 @@ class CheckInScreenTest {
     private fun awaitEntryScreen() {
         composeRule.waitUntil(20_000) {
             runCatching {
-                composeRule.onAllNodes(hasText("Begin") or hasText("SAMPLE DATA")).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodes(hasText("Explore a sample day") or hasText("SAMPLE DATA")).fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
     }
@@ -75,11 +74,11 @@ class CheckInScreenTest {
     private fun completeOnboardingIfShown() {
         awaitEntryScreen()
         // Fresh installs land on onboarding; subsequent runs land on the check-in.
-        val onboarding = composeRule.onAllNodesWithText("Begin").fetchSemanticsNodes()
+        val onboarding = composeRule.onAllNodesWithText("Explore a sample day").fetchSemanticsNodes()
         if (onboarding.isNotEmpty()) {
-            composeRule.onNodeWithText("What should we call you?").performScrollTo().performTextInput("Tester")
-            // The onboarding form scrolls; Begin can sit below the fold on shorter screens.
-            composeRule.onNodeWithText("Begin").performScrollTo().performClick()
+            composeRule.onNodeWithText("What should we call you?").assertDoesNotExist()
+            composeRule.onNodeWithText("Import my WHOOP export").performScrollTo().assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithText("Explore a sample day").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         }
     }
 

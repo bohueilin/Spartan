@@ -78,6 +78,7 @@ import com.spartan.ui.screens.TODAY_PRIMARY_TAG
 import com.spartan.ui.screens.WhoopImportInfo
 import com.spartan.ui.theme.SpartanTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -88,6 +89,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -99,7 +101,7 @@ import java.util.Locale
  * primary state (a finished holding plan is never also "Day complete", nor "Plan pending"), the
  * zone as word + number with the ring's one sweep (and no ring at all while pending), "Sample data"
  * once on screen, a primary action only while an action is open, a bedtime card that always acts
- * and owns the night (so nothing is offered twice), a "Why today?" that never repeats the hero,
+ * and owns the night (so nothing is offered twice), a "Why this plan?" that never repeats the hero,
  * done rows without strikethrough, and the short in-context line in place of the full disclaimer. A plain Application keeps app
  * start-up out of UI tests.
  */
@@ -283,7 +285,7 @@ class TodayScreenTest {
             // The note already names the newest day; the freshness line does not repeat it.
             .assert(!hasText(string(R.string.today_fresh_through_date, newest)))
         // The pending title and the "here's a holding plan" offer give way to the one finished state.
-        composeRule.onAllNodesWithText(string(R.string.today_pending_title)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.daybreak_today_no_score)).assertCountEquals(0)
         composeRule.onAllNodesWithText(state.whyToday!!.conclusion).assertCountEquals(0)
         // Nothing is left open: no primary button; the Tonight card carries the one bedtime action.
         composeRule.onAllNodes(hasTestTag(TODAY_PRIMARY_TAG)).assertCountEquals(0)
@@ -346,7 +348,10 @@ class TodayScreenTest {
         )
 
         val hero = composeRule.onNodeWithTag(TODAY_HERO_TAG)
-        hero.assert(hasText(string(R.string.today_pending_title)))
+        hero.assert(hasText(string(R.string.daybreak_today_no_score)))
+        composeRule.onNodeWithText(string(R.string.daybreak_today_why)).performClick()
+        composeRule.onNodeWithText("A WHOOP cycle runs", substring = true).assertExists()
+        composeRule.onNodeWithText("Here's a gentle holding plan", substring = true).assertExists()
         // No ring — the plan rows' checks carry OneShotKey too, so only the hero's descendants count.
         val inHero = hasAnyAncestor(hasTestTag(TODAY_HERO_TAG))
         composeRule.onAllNodes(inHero and SemanticsMatcher.keyIsDefined(OneShotKey), useUnmergedTree = true).assertCountEquals(0)
@@ -370,8 +375,7 @@ class TodayScreenTest {
         composeRule.onNodeWithTag(TODAY_HERO_TAG)
             .assert(hasText("Recovery · Yellow"))
             .assert(hasText("64%"))
-            .assert(hasText("Recovery details"))
-            .assert(hasText("Strain target", substring = true))
+            .assert(hasContentDescription("Strain target", substring = true))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .assert(hasText(string(R.string.today_verdict_balanced)))
             // One TalkBack stop: headline, zone word and number, and where the numbers come from.
@@ -404,9 +408,10 @@ class TodayScreenTest {
         val lightsOut = clockLabel(plan.lightsOutMinute)
         composeRule.onNodeWithTag(TODAY_HERO_TAG)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(expected)))
-            .assert(hasText(string(R.string.today_strain_range, strain.low, strain.high, strain.label)))
-            // Lights-out lives in the Tonight card, not on the hero.
             .assert(!hasText(lightsOut, substring = true))
+        // Keep the overview short. The visible details belong in the expandable explanation.
+        composeRule.onNodeWithText(string(R.string.daybreak_today_why)).performClick()
+        composeRule.onNodeWithText(string(R.string.today_strain_range, strain.low, strain.high, strain.label)).assertExists()
         scrollTo(hasText(string(R.string.tonight_title, lightsOut)))
     }
 
@@ -419,7 +424,7 @@ class TodayScreenTest {
         composeRule.onAllNodes(inHero and hasText(string(R.string.today_fresh_sample), substring = true), useUnmergedTree = true)
             .assertCountEquals(0)
         composeRule.onNodeWithTag(TODAY_HERO_TAG)
-            .assert(hasText(string(R.string.today_fresh_through_today)))
+            .assert(hasContentDescription(string(R.string.today_fresh_through_today), substring = true))
             .assert(hasContentDescription(string(R.string.today_fresh_sample), substring = true))
     }
 
@@ -497,7 +502,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun datePill_isALabel_notAControl() {
+    fun datePill_isALabel_withoutDatedHistory() {
         show(ready(revealPlayedForDay = today))
 
         composeRule.onNodeWithText("Today · ", substring = true).assertHasNoClickAction()
@@ -561,22 +566,23 @@ class TodayScreenTest {
         }
 
         composeRule.onAllNodes(sheetHeading("Box breathing"), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Box breathing", useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
-            // The button names the first action, so the next step is visible without scrolling.
-            .assert(hasText("Start: Box breathing"))
-            .assert(hasContentDescription("Start: Box breathing. Opens its steps"))
+            .assert(hasText("Box breathing"))
+            .assert(hasContentDescription("First step. Box breathing.", substring = true))
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             .performClick()
         // The first action's own sheet, not just any sheet.
         composeRule.onNode(sheetHeading("Box breathing"), useUnmergedTree = true).assertExists()
         composeRule.onAllNodes(sheetHeading("Easy walk"), useUnmergedTree = true).assertCountEquals(0)
 
-        // Done from the sheet: it closes, and the same button names — and opens — the next action.
+        // Done from the sheet moves the highlight to the next action.
         composeRule.onNodeWithText(string(R.string.checkin_mark_done)).performClick()
         composeRule.onAllNodes(sheetHeading("Box breathing"), useUnmergedTree = true).assertCountEquals(0)
-        composeRule.onAllNodesWithText("Start: Box breathing").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Box breathing", useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
-            .assert(hasText(string(R.string.today_primary_next, "Easy walk")))
-            .assert(hasContentDescription(string(R.string.today_primary_next_a11y, "Easy walk")))
+            .assert(hasText("Easy walk"))
+            .assert(hasContentDescription("Next up. Easy walk.", substring = true))
             .performClick()
         composeRule.onNode(sheetHeading("Easy walk"), useUnmergedTree = true).assertExists()
         composeRule.onAllNodes(sheetHeading("Box breathing"), useUnmergedTree = true).assertCountEquals(0)
@@ -738,7 +744,7 @@ class TodayScreenTest {
         composeRule.onAllNodes(addWindDown).assertCountEquals(0)
         composeRule.onNodeWithText(string(R.string.insights_in_plan)).assertExists()
         scrollTo(hasTestTag(TODAY_PRIMARY_TAG))
-        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText(string(R.string.today_primary_next, windDown.title)))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText(windDown.title))
     }
 
     @Test
@@ -777,7 +783,7 @@ class TodayScreenTest {
         val anchor = activity("bed", title).copy(ruleId = RuleIds.SLEEP_ANCHOR, category = ActivityCategory.SLEEP)
         show(ready(revealPlayedForDay = today, activities = listOf(anchor)), bedtime = plan)
 
-        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Start: $title"))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText(title))
         scrollTo(hasText(string(R.string.tonight_eyebrow)))
         composeRule.onNode(isHeading() and hasText(title)).assertExists()
     }
@@ -837,7 +843,7 @@ class TodayScreenTest {
         composeRule.onAllNodes(addWindDown).assertCountEquals(0)
     }
 
-    // --- Why today? ---
+    // --- Why this plan? ---
 
     /** A Ready day up from 58% yesterday, explained by the real engine (its summary repeats the hero). */
     private fun readyUpFromYesterday(): MainUiState {
@@ -854,18 +860,16 @@ class TodayScreenTest {
         assertTrue(why.summary.contains("up from 58% yesterday"))
         show(state)
 
-        composeRule.onNodeWithTag(TODAY_HERO_TAG).assert(hasText(string(R.string.today_vs_up, 58)))
-        scrollTo(hasText(string(R.string.today_why_title)))
-        composeRule.onNode(hasText(string(R.string.today_why_title)) and hasClickAction())
-            .assert(hasText(why.reasons.first()))
+        val comparison = string(R.string.today_vs_up, 58)
+        composeRule.onNodeWithTag(TODAY_HERO_TAG).assert(hasContentDescription(comparison, substring = true))
+        composeRule.onNode(hasText(string(R.string.daybreak_today_why)) and hasClickAction())
+            .assert(hasText(comparison))
             .assert(!hasText("Yellow · 64%", substring = true))
-            .assert(!hasText("from 58% yesterday", substring = true, ignoreCase = true))
-        // The comparison is said once on the whole screen: in the hero.
-        composeRule.onAllNodes(hasText("from 58% yesterday", substring = true, ignoreCase = true) and !hasTestTag(TODAY_HERO_TAG))
-            .assertCountEquals(0)
+        composeRule.onAllNodesWithText(comparison, useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText(why.reasons.first()).assertCountEquals(0)
         composeRule.onAllNodesWithText(why.reasons[1]).assertCountEquals(0)
         composeRule.onAllNodesWithText(why.conclusion).assertCountEquals(0)
-        composeRule.onNode(hasText(string(R.string.today_why_title)) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(string(R.string.daybreak_today_why)) and hasClickAction()).performClick()
         composeRule.onAllNodesWithText(why.reasons.first(), useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithText(why.reasons[1]).assertExists()
         composeRule.onNodeWithText(why.conclusion).assertExists()
@@ -875,9 +879,9 @@ class TodayScreenTest {
     fun whyToday_withoutObservations_showsThePlansConclusionOnce() {
         val why = WhyToday("Yellow · 64%", emptyList(), "So today keeps things steady.")
         show(ready(revealPlayedForDay = today).copy(whyToday = why))
-        scrollTo(hasText(string(R.string.today_why_title)))
-        composeRule.onNode(hasText(string(R.string.today_why_title)) and hasClickAction())
-            .assert(hasText(why.conclusion))
+        scrollTo(hasText(string(R.string.daybreak_today_why)))
+        composeRule.onNode(hasText(string(R.string.daybreak_today_why)) and hasClickAction())
+            .assert(!hasText(why.conclusion))
             .performClick()
         composeRule.onAllNodesWithText(why.conclusion, useUnmergedTree = true).assertCountEquals(1)
     }
@@ -889,11 +893,10 @@ class TodayScreenTest {
         val why = requireNotNull(state.whyToday)
         show(state)
 
-        composeRule.onNodeWithTag(TODAY_HERO_TAG).assert(hasText(string(R.string.today_vs_up, 58)))
+        composeRule.onNodeWithTag(TODAY_HERO_TAG).assert(hasContentDescription(string(R.string.today_vs_up, 58), substring = true))
         why.reasons.forEach { composeRule.onAllNodesWithText(it, useUnmergedTree = true).assertCountEquals(1) }
         composeRule.onNodeWithText(why.conclusion).assertExists()
-        composeRule.onAllNodes(hasText("from 58% yesterday", substring = true, ignoreCase = true) and !hasTestTag(TODAY_HERO_TAG))
-            .assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.today_vs_up, 58), useUnmergedTree = true).assertCountEquals(1)
     }
 
     // --- Action rows ---
@@ -968,4 +971,92 @@ class TodayScreenTest {
         assertTrue(description, description.contains("Your usual 42–46%"))
     }
 
+
+    @Test
+    fun dateHistoryKeepsMissingNightsBlankAndExcludesFutureReadings() {
+        val date = LocalDate.ofEpochDay(today)
+        val values = listOf(-2L to 53.0, 0L to 64.0, 1L to 99.0).mapIndexed { index, (offset, score) ->
+            com.spartan.domain.model.MetricReading(MetricType.RECOVERY_SCORE, score, date.plusDays(offset), id = index.toLong())
+        }
+        show(ready().copy(signals = com.spartan.domain.engine.SignalEngine.signals(values)))
+        composeRule.onNodeWithText("Today · ", substring = true).assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText(string(R.string.daybreak_today_history)).assertExists()
+        composeRule.onNodeWithText("Yellow · 53%").assertExists()
+        composeRule.onAllNodesWithText(string(R.string.daybreak_today_no_reading), useUnmergedTree = true).assertCountEquals(5)
+        composeRule.onNodeWithText("99%", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("0%", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun checkingThePrimaryRowAndUndoingDoNotOpenItsSteps() {
+        val plan = listOf(activity("a", "Box breathing"), activity("b", "Easy walk"))
+        var state by mutableStateOf(ready(revealPlayedForDay = today, activities = plan))
+        composeRule.setContent {
+            SpartanTheme {
+                CheckInScreen(
+                    state,
+                    { id -> state = state.copy(todayActivities = plan.map { if (it.id == id) it.copy(status = ActivityStatus.DONE) else it }) },
+                    { state = state.copy(todayActivities = plan) },
+                    {}, {}, {}, {},
+                )
+            }
+        }
+        val checkbox = composeRule.onNodeWithContentDescription("Box breathing")
+        checkbox.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        composeRule.onNode(sheetHeading("Box breathing")).assertDoesNotExist()
+        composeRule.onNodeWithText("1 of 2 · 20 min").assertExists()
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Easy walk"))
+        checkbox.performClick()
+        composeRule.onNodeWithText("0 of 2 · 20 min").assertExists()
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Box breathing"))
+    }
+
+    @Test
+    fun aGreenScoreKeepsItsNumberAndDefersToAnAdjustedPlan() {
+        val base = ready(activities = listOf(activity("gentle", "Gentle option").copy(ruleId = RuleIds.PAIN_DELOAD)))
+        val verdict = (base.verdict as MorningVerdict.Ready).copy(
+            recoveryScore = 80, zone = RecoveryZone.GREEN, band = ReadinessBand.PRIMED,
+        )
+        show(base.copy(verdict = verdict))
+        composeRule.onNodeWithTag(TODAY_HERO_TAG)
+            .assert(hasText("80%")).assert(hasText("Recovery · Green"))
+            .assert(hasText(string(R.string.daybreak_today_rest)))
+        composeRule.onNodeWithText(string(R.string.daybreak_today_adjusted)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h690dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Measure Inter with Android's text shaping and line breaks.
+    fun narrowPhoneAtDoubleTextFitsAFullScoreAndSeparateActionTargets() {
+        val title = "Hydration and evening check-in"
+        val base = ready(revealPlayedForDay = today, activities = listOf(activity("a", title)))
+        val scored = (base.verdict as MorningVerdict.Ready).copy(
+            recoveryScore = 100, zone = RecoveryZone.GREEN, band = ReadinessBand.PRIMED,
+        )
+        val state = base.copy(verdict = scored, whoopIsMock = true)
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                SpartanTheme { CheckInScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        fun assertFits(text: String) {
+            val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            requireNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(results)
+            val result = results.single()
+            assertFalse(
+                "$text exceeded ${result.size} in ${result.layoutInput.constraints}",
+                result.hasVisualOverflow,
+            )
+        }
+        assertFits("100%")
+        assertFits("Recovery · Green")
+        assertFits(string(R.string.daybreak_today_move))
+        scrollTo(hasTestTag(TODAY_PRIMARY_TAG))
+        assertFits(title)
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithContentDescription(title).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+    }
 }

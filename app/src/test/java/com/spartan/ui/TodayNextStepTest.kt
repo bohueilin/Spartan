@@ -14,9 +14,9 @@ import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.TodayNextStep
-import com.spartan.ui.screens.greetingRes
 import com.spartan.ui.screens.heroRingBeside
 import com.spartan.ui.screens.heroRingSize
+import com.spartan.ui.screens.planRowTitle
 import com.spartan.ui.screens.planFinished
 import com.spartan.ui.screens.todayNextStep
 import com.spartan.ui.screens.tonightNoTargetBody
@@ -33,9 +33,16 @@ import org.junit.Test
  * every action is resolved, so it never repeats the Tonight card's bedtime or wind-down; never a
  * button that only scrolls, never a time already gone, never an invented plan for tomorrow), when
  * the Tonight card offers its wind-down, the hero ring's size and whether the verdict text fits
- * beside it at large font sizes, the greeting, and the bedtime card's copy.
+ * beside it at large font sizes, and the bedtime card's copy.
  */
 class TodayNextStepTest {
+    @Test
+    fun condenseOnlyMinutesThatAreAlsoInTheSubtitle() {
+        assertEquals("Strength session", planRowTitle("35-minute strength session", 35))
+        assertEquals("Morning daylight", planRowTitle("10 minutes of morning daylight", 10))
+        assertEquals("35-minute strength session", planRowTitle("35-minute strength session", 20))
+        assertEquals("In bed by 9 PM", planRowTitle("In bed by 9 PM", 1))
+    }
 
     private fun activity(id: String, status: ActivityStatus = ActivityStatus.PLANNED) = DailyActivity(
         id = id,
@@ -64,7 +71,7 @@ class TodayNextStepTest {
         val before = todayNextStep(plan, bedtime, 22 * 60)!!
         assertFalse(before.lightsOutPassed)
         val after = todayNextStep(plan, bedtime, 22 * 60 + 58)!!
-        assertTrue("past 10:40 PM the button says lights out soon", after.lightsOutPassed)
+        assertTrue("past 10:40 PM the highlighted row says lights out soon", after.lightsOutPassed)
         // Any other action keeps its own title, whatever the hour.
         val other = todayNextStep(listOf(activity("x")), bedtime, 23 * 60)!!
         assertFalse(other.lightsOutPassed)
@@ -167,41 +174,26 @@ class TodayNextStepTest {
 
     @Test
     fun heroRing_growsWithTheFont_neverShrinks() {
-        assertEquals(112.dp, heroRingSize(1f))
-        assertEquals(112.dp, heroRingSize(0.85f))
-        assertEquals(168.dp, heroRingSize(1.5f))
+        assertEquals(96.dp, heroRingSize(1f))
+        assertEquals(96.dp, heroRingSize(0.85f))
+        assertEquals(144.dp, heroRingSize(1.5f))
         // Capped: at 200% the ring is 1.8× its default.
         assertEquals(heroRingSize(1.8f), heroRingSize(2f))
     }
 
     @Test
     fun heroText_sitsBesideTheRingWhenItFits_elseDropsBelow() {
-        // A 360dp phone: 360 − 2×24 gutter − 2×24 hero padding = 264dp inside the hero.
-        assertTrue(heroRingBeside(264.dp, heroRingSize(1f), 1f))
-        assertFalse(heroRingBeside(264.dp, heroRingSize(1.3f), 1.3f))
-        assertFalse(heroRingBeside(264.dp, heroRingSize(2f), 2f))
+        // A 360dp phone: 360 − 2×16 gutter − 2×20 hero padding = 288dp inside the hero.
+        assertTrue(heroRingBeside(288.dp, heroRingSize(1f), 1f))
+        assertFalse(heroRingBeside(288.dp, heroRingSize(1.3f), 1.3f))
+        assertFalse(heroRingBeside(288.dp, heroRingSize(2f), 2f))
         // A narrow 320dp phone stacks even at the default size.
-        assertFalse(heroRingBeside(224.dp, heroRingSize(1f), 1f))
+        assertFalse(heroRingBeside(248.dp, heroRingSize(1f), 1f))
         // The 600dp reading column keeps the ring beside the text at 200%.
-        assertTrue(heroRingBeside(552.dp, heroRingSize(2f), 2f))
+        assertTrue(heroRingBeside(528.dp, heroRingSize(2f), 2f))
     }
 
     // --- Copy ---
-
-    @Test
-    fun greeting_followsTheDeviceClock() {
-        // Late at night it is still evening, never "Good morning" at 1 AM.
-        assertEquals(R.string.checkin_good_evening, greetingRes(0))
-        assertEquals(R.string.checkin_good_evening, greetingRes(1 * 60 + 30))
-        assertEquals(R.string.checkin_good_evening, greetingRes(4 * 60 + 59))
-        assertEquals(R.string.checkin_good_morning, greetingRes(5 * 60))
-        assertEquals(R.string.checkin_good_morning, greetingRes(8 * 60))
-        assertEquals(R.string.checkin_good_morning, greetingRes(11 * 60 + 59))
-        assertEquals(R.string.checkin_good_afternoon, greetingRes(12 * 60))
-        assertEquals(R.string.checkin_good_afternoon, greetingRes(16 * 60 + 59))
-        assertEquals(R.string.checkin_good_evening, greetingRes(17 * 60))
-        assertEquals(R.string.checkin_good_evening, greetingRes(23 * 60 + 59))
-    }
 
     @Test
     fun tonightWithoutATarget_saysWhatToDo() {

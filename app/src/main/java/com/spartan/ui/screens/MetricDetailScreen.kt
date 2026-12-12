@@ -175,6 +175,7 @@ fun MetricDetailScreen(
                     TrendChart(
                         values = series.values,
                         dayLabels = rememberDetailDayLabels(series.dates),
+                        readingDates = if (signal != null) series.dates else emptyList(),
                         color = accent,
                         summary = stringResource(
                             R.string.v2_chart_detail_summary, detailChartSummary(title, series.values, type, signal), axes.spokenDates,

@@ -1,13 +1,8 @@
 package com.spartan.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +48,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,16 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spartan.R
@@ -85,157 +78,91 @@ import com.spartan.domain.model.PlannedWorkout
 import com.spartan.domain.model.TargetStatus
 import com.spartan.domain.model.WorkoutType
 import com.spartan.ui.components.DetailPage
+import com.spartan.ui.components.DaybreakHero
+import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SpartanCard
-import com.spartan.ui.theme.Motion
 import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.SpartanBands
-import com.spartan.ui.theme.rememberReducedMotion
 import java.util.Locale
 import java.net.URI
 import kotlin.math.roundToInt
 
 @Composable
-fun OnboardingScreen(onComplete: (String, Double?, Int?) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var height by rememberSaveable { mutableStateOf("") }
-    var age by rememberSaveable { mutableStateOf("") }
-    // A Surface, not a background modifier: this screen renders outside the Scaffold, so nothing
-    // else provides LocalContentColor here and unstyled text would fall back to plain black —
-    // invisible against the dark theme's background (verified on-device).
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-    Column(
-        // Paints its own insets too (the window can show the wallpaper through on some devices).
-        modifier = Modifier.fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
-        OnboardingHero()
-        Spacer(Modifier.height(Spacing.xxl))
-        Text(
-            stringResource(R.string.common_brand).uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 3.sp,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            stringResource(R.string.onboarding_tagline),
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            stringResource(R.string.onboarding_intro),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Spacer(Modifier.height(32.dp))
-        OutlinedTextField(
-            name, { name = it },
-            label = { Text(stringResource(R.string.onboarding_name_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            height,
-            { height = it },
-            label = { Text(stringResource(R.string.onboarding_height_label)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        // Optional: tailors follow-along video picks toward age-appropriate, joint-friendly sessions.
-        OutlinedTextField(
-            age,
-            { age = it.filter(Char::isDigit).take(3) },
-            label = { Text(stringResource(R.string.onboarding_age_label)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        PrimaryButton(
-            stringResource(R.string.onboarding_begin),
-            { onComplete(name, height.toDoubleOrNull(), age.toIntOrNull()?.takeIf { it in 13..100 }) },
-            Modifier.fillMaxWidth().padding(top = Spacing.xl),
-        )
-        Text(
-            stringResource(R.string.wellness_disclaimer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 20.dp),
-        )
-        }
-    }
-    }
-}
-
-
-/**
- * The first thing a new user sees: three concentric arcs sweeping in, in the readiness palette.
- *
- * Deliberately abstract — no number, no percentage. A ring with a score on it would read as a
- * health reading, and at this point in the flow Spartan has no data about this person; the
- * provenance rules forbid anything that could be mistaken for one.
- */
-@Composable
-private fun OnboardingHero() {
-    val reduced = rememberReducedMotion()
-    val primed = if (isSystemInDarkTheme()) SpartanBands.primedDark else SpartanBands.primedLight
-    val easy = if (isSystemInDarkTheme()) SpartanBands.easyDark else SpartanBands.easyLight
-    val accent = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.outline
-
-    var started by rememberSaveable { mutableStateOf(false) }
-    val sweep by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = if (reduced) snap() else Motion.measure(),
-        label = "heroSweep",
-    )
-    LaunchedEffect(Unit) { started = true }
-
-    Box(
-        Modifier.fillMaxWidth().height(104.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(104.dp)) {
-            val stroke = 10.dp.toPx()
-            val rings = listOf(
-                Triple(accent, 0.72f, 0f),
-                Triple(primed, 0.48f, 1f),
-                Triple(easy, 0.30f, 2f),
-            )
-            rings.forEach { (ringColor, fraction, step) ->
-                val inset = stroke * 1.9f * step
-                val diameter = size.minDimension - inset * 2 - stroke
-                val topLeft = Offset(inset + stroke / 2, inset + stroke / 2)
-                val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
-                drawArc(
-                    color = track,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+fun OnboardingScreen(
+    state: MainUiState,
+    onImport: () -> Unit,
+    onDismissImport: () -> Unit,
+    onContinue: (sample: Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val importing = state.whoopImport?.inProgress == true
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg, vertical = Spacing.xxl),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
+                DaybreakHero {
+                    Text(
+                        stringResource(R.string.common_brand).uppercase(),
+                        color = colors.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelMedium,
+                        letterSpacing = 2.sp,
+                    )
+                    Text(
+                        stringResource(R.string.onboarding_tagline),
+                        style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier.padding(top = Spacing.sm).semantics { heading() },
+                    )
+                }
+                Spacer(Modifier.height(Spacing.xxl))
+                Text(
+                    stringResource(R.string.onboarding_intro),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * fraction * sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                Spacer(Modifier.height(Spacing.lg))
+                state.whoopImport?.let {
+                    WhoopImportResultCard(it, onDismissImport)
+                    Spacer(Modifier.height(Spacing.md))
+                }
+                PrimaryButton(
+                    stringResource(R.string.onboarding_import),
+                    onImport,
+                    Modifier.fillMaxWidth(),
+                    enabled = !importing,
+                )
+                // The personal debug build has a real provider instead of the sample source.
+                if (!state.whoopSignInAvailable) {
+                    FilledTonalButton(
+                        onClick = { onContinue(true) },
+                        enabled = !importing,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ),
+                        modifier = Modifier.padding(top = Spacing.md).fillMaxWidth().heightIn(min = 52.dp),
+                    ) {
+                        Text(stringResource(R.string.onboarding_sample), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    }
+                }
+                TextButton(
+                    onClick = { onContinue(false) },
+                    enabled = !importing,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                ) {
+                    Text(stringResource(R.string.onboarding_skip), textAlign = TextAlign.Center)
+                }
+                Text(
+                    stringResource(R.string.wellness_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.lg),
                 )
             }
         }

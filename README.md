@@ -34,6 +34,10 @@ your plan. Complete it, move it or skip it. The default calendar is a simulation
 
 ## What the Android app does
 
+Daybreak is the Android interface. On first launch, choose a WHOOP CSV export,
+explore a labeled sample day or continue without data. Set a goal from Progress.
+Name, height and age are optional in **You → Edit profile**.
+
 | Destination | What to expect |
 | --- | --- |
 | Today | A recovery verdict or a pending state, a short checkable plan, a reason for the day and optional activity steps |
@@ -57,7 +61,7 @@ See the [privacy policy draft](docs/PRIVACY_POLICY.md) and [store readiness chec
 
 | Surface | Status |
 |---|---|
-| Android app (Kotlin · Compose · Hilt · Room) | See the [Android build report](docs/ANDROID_BUILD_REPORT.md) for the tested variants, emulator evidence and remaining Pixel checks. |
+| Android app (Kotlin · Compose · Hilt · Room) | See the [Daybreak build report](docs/DAYBREAK_BUILD.md) for this UI and the [Android build report](docs/ANDROID_BUILD_REPORT.md) for earlier sync and reminder validation. |
 | iOS core (`ios/SpartanKit`) | Run `swift run SpartanChecks` from `ios/SpartanKit` for separate iOS evidence. Android presentation and integration changes do not establish iOS parity. |
 | Coaching quality | Scenario tests exercise plan invariants and edge cases. Check each platform’s results separately. |
 | Domain metrics & rewards | A **[CoachingGym](docs/COACH_GYM.md)** grades every plan on readiness alignment, hard-gated safety, and coaching quality (0.35/0.25/0.40 weighted reward) across 600+ scripted scenarios. It is scenario-driven invariant/regression testing of safety and consistency, not evidence of health outcomes — and the eval/RL seam any future AI recommendation source is measured against |
@@ -91,7 +95,7 @@ Full walkthrough — emulator or device, CLI or Studio, plus a tour of what to i
 ## Status
 
 Android 1.1.0 is a local test build. Play submission remains blocked.
-The default real-data path is **You → Connections → Import WHOOP export**.
+After first launch, use **You → Data → Import WHOOP export** to update your readings.
 [Personal WHOOP sign-in](docs/ANDROID_PERSONAL_SYNC.md) requires a separately configured debug build.
 WHOOP automatic sync is disabled in release. The iOS shell has a separate validation path.
 

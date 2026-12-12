@@ -1352,7 +1352,16 @@ class MainViewModel @Inject constructor(
             }
             result
                 .onSuccess { summary ->
-                    if (summary.days > 0) refreshAfterSourceChange(generation)
+                    // A first import starts the same daily flow as other welcome choices.
+                    // Until the selected files are saved, cancellation and errors stay on welcome.
+                    if (!preferencesStore.onboardingComplete.first()) {
+                        repository.writeUnlessErasedSince(generation) {
+                            finishWelcome(sample = false)
+                        } ?: return@launch
+                        loadToday()
+                    } else if (summary.days > 0) {
+                        refreshAfterSourceChange(generation)
+                    }
                     // Erased meanwhile: the summary would describe data that no longer exists.
                     whoopImportState.value =
                         if (repository.erasureGeneration == generation) WhoopImportUiState(summary = summary) else null
@@ -1527,35 +1536,53 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Optional demographics for reference-range education; stored on-device only. */
     fun updateDemographics(ageYears: Int?, sexAtBirth: SexAtBirth) {
-        viewModelScope.launch {
-            val current = repository.profile.first() ?: UserProfileEntity()
-            repository.upsertProfile(
-                current.copy(
-                    birthYear = ageYears?.takeIf { it in 13..100 }
-                        ?.let { java.time.Year.now().value - it } ?: current.birthYear,
-                    sexAtBirth = when (sexAtBirth) {
-                        SexAtBirth.UNSPECIFIED -> null
-                        else -> sexAtBirth.name
-                    },
-                ),
+        editProfile { current ->
+            current.copy(
+                birthYear = ageYears?.takeIf { it in 13..100 }?.let { java.time.Year.now().value - it }
+                    ?: current.birthYear,
+                sexAtBirth = sexAtBirth.takeUnless { it == SexAtBirth.UNSPECIFIED }?.name,
             )
         }
     }
 
-    fun completeOnboarding(name: String, heightCm: Double?, ageYears: Int?) {
+    fun updateProfile(name: String, heightCm: Double?, ageYears: Int?, sexAtBirth: SexAtBirth) {
+        editProfile { current ->
+            current.copy(
+                displayName = name.trim().ifEmpty { "You" },
+                heightCm = heightCm?.takeIf { it.isFinite() && it > 0.0 },
+                birthYear = ageYears?.takeIf { it in 13..100 }?.let { java.time.Year.now().value - it },
+                sexAtBirth = sexAtBirth.takeUnless { it == SexAtBirth.UNSPECIFIED }?.name,
+                updatedAtMillis = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    private fun editProfile(change: (UserProfileEntity) -> UserProfileEntity) {
         if (erasing) return
         val generation = repository.erasureGeneration
         viewModelScope.launch {
             repository.writeUnlessErasedSince(generation) {
-                val birthYear = ageYears?.let { java.time.Year.now().value - it }
-                repository.upsertProfile(
-                    UserProfileEntity(displayName = name.ifBlank { "You" }, heightCm = heightCm, birthYear = birthYear),
-                )
-                preferencesStore.setFirstOpenMillis(System.currentTimeMillis())
-                preferencesStore.setOnboardingComplete(true)
+                val current = repository.profile.first() ?: UserProfileEntity()
+                repository.upsertProfile(change(current))
+            }
+        }
+    }
+
+    /** Called under the repository's erasure guard. Leave previously saved details intact. */
+    private suspend fun finishWelcome(sample: Boolean) {
+        if (repository.profile.first() == null) repository.upsertProfile(UserProfileEntity())
+        preferencesStore.finishWelcome(sample, System.currentTimeMillis())
+    }
+
+    fun completeOnboarding(sample: Boolean) {
+        if (erasing || importJob?.isActive == true || (sample && whoopAuthManager.isAvailable)) return
+        val generation = repository.erasureGeneration
+        viewModelScope.launch {
+            repository.writeUnlessErasedSince(generation) {
+                finishWelcome(sample)
             } ?: return@launch
+            whoopImportState.value = null
             loadToday()
         }
     }

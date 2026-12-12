@@ -18,7 +18,7 @@ ksp {
 
 android {
     namespace = "com.spartan"
-    compileSdk = 36 // Health Connect 1.1.0 requires it; targetSdk (runtime behavior) stays 35
+    compileSdk = 36
 
     // Secrets/config are read from local.properties (gitignored) or the environment. They default
     // to blank + mock mode, so Spartan builds and runs with NO credentials committed. See .env.example.
@@ -31,7 +31,7 @@ android {
     defaultConfig {
         applicationId = "com.spartan"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 2
         versionName = "1.1.0"
 

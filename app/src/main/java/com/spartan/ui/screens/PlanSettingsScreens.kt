@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -314,21 +317,51 @@ internal fun GoalSetupSheet(onSave: (GoalType, Double, Int) -> Unit, onDismiss: 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun ProfileSheet(state: MainUiState, onSave: (Int?, SexAtBirth) -> Unit, onDismiss: () -> Unit) {
-    var age by remember { mutableStateOf(state.userAgeYears?.toString() ?: "") }
-    var sex by remember { mutableStateOf(state.userSexAtBirth) }
+internal fun ProfileSheet(
+    state: MainUiState,
+    onSave: (String, Double?, Int?, SexAtBirth) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(state.profile?.displayName?.takeUnless { it == "You" }.orEmpty()) }
+    var height by rememberSaveable { mutableStateOf(state.profile?.heightCm?.toString().orEmpty()) }
+    var age by rememberSaveable { mutableStateOf(state.userAgeYears?.toString().orEmpty()) }
+    var sex by rememberSaveable { mutableStateOf(state.userSexAtBirth) }
+    val heightCm = height.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+    val ageYears = age.toIntOrNull()?.takeIf { it in 13..100 }
+    val heightError = height.isNotBlank() && heightCm == null
+    val ageError = age.isNotBlank() && ageYears == null
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.padding(horizontal = PageGutter).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(
+            Modifier.imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = PageGutter).padding(bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
             Text(stringResource(R.string.coach_profile_sheet_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.coach_profile_sheet_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
+                value = name, onValueChange = { name = it },
+                label = { Text(stringResource(R.string.onboarding_name_label)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            OutlinedTextField(
+                value = height, onValueChange = { height = it },
+                label = { Text(stringResource(R.string.onboarding_height_label)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = heightError,
+                supportingText = if (heightError) { { Text(stringResource(R.string.profile_height_error)) } } else null,
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            OutlinedTextField(
                 value = age,
-                onValueChange = { age = it.filter(Char::isDigit).take(3) },
+                onValueChange = { age = it },
                 label = { Text(stringResource(R.string.coach_profile_age)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = ageError,
+                supportingText = if (ageError) { { Text(stringResource(R.string.profile_age_error)) } } else null,
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -337,7 +370,12 @@ internal fun ProfileSheet(state: MainUiState, onSave: (Int?, SexAtBirth) -> Unit
                 CheckFilterChip(stringResource(R.string.coach_sex_unspecified), sex == SexAtBirth.UNSPECIFIED, onClick = { sex = SexAtBirth.UNSPECIFIED })
             }
             Spacer(Modifier.width(Spacing.xs))
-            PrimaryButton(stringResource(R.string.coach_profile_save), { onSave(age.toIntOrNull(), sex) }, Modifier.fillMaxWidth())
+            PrimaryButton(
+                stringResource(R.string.coach_profile_save),
+                { onSave(name.trim(), heightCm, ageYears, sex) },
+                Modifier.fillMaxWidth(),
+                enabled = !ageError && !heightError,
+            )
         }
     }
 }

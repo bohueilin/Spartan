@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Flag
@@ -34,10 +36,14 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
@@ -56,12 +62,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.spartan.BuildConfig
 import com.spartan.R
@@ -75,11 +83,9 @@ import com.spartan.ui.components.DetailPage
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.ListRow
 import com.spartan.ui.components.PageGutter
-import com.spartan.ui.components.ScreenTitle
 import com.spartan.ui.components.SpartanCard
 import com.spartan.ui.components.WellnessFooter
 import com.spartan.ui.theme.MinTouchTarget
-import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 import java.util.Locale
 
@@ -113,6 +119,7 @@ fun YouScreen(
     onSaveProfilePhotoCrop: (ProfileCrop) -> Unit = {},
     onCancelProfilePhotoCrop: () -> Unit = {},
     onRemoveProfilePhoto: () -> Unit = {},
+    onSaveProfile: ((String, Double?, Int?, SexAtBirth) -> Unit)? = null,
 ) {
     // Saveable, so a sheet open mid-edit survives rotation and process recreation.
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
@@ -123,24 +130,39 @@ fun YouScreen(
         // Cancellation is a no-op; the URI is consumed immediately by the private-copy operation.
         if (uri != null) onPickProfilePhoto(uri)
     }
-    val rows = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.xs)
+    var planExpanded by rememberSaveable { mutableStateOf(false) }
+    var displayExpanded by rememberSaveable { mutableStateOf(false) }
+    val rows = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
+    val openGoal = {
+        if (state.activeGoal != null || state.pausedGoal != null) onOpenProgress() else showWizard = true
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 600.dp).fillMaxSize(),
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = Spacing.section),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            item { ScreenTitle(stringResource(R.string.you_title)) }
+            item {
+                DaybreakHeader(stringResource(R.string.you_title), showSample = state.showsSampleData)
+            }
             item {
                 ProfileHeader(state,
+                    onGoal = openGoal,
                     onEdit = { showProfileSheet = true },
                     onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onRemovePhoto = onRemoveProfilePhoto,
                 )
             }
 
-            item { GroupHeader(stringResource(R.string.you_section_plan)) }
             item {
+                ProfileGroup(
+                    Icons.Outlined.Flag,
+                    stringResource(R.string.you_section_plan),
+                    stringResource(R.string.daybreak_plan_summary),
+                    expanded = planExpanded,
+                    onClick = { planExpanded = !planExpanded },
+                )
+            }
+            if (planExpanded) item {
                 SpartanCard(contentPadding = rows) {
                     val activeGoal = state.activeGoal
                     val pausedGoal = state.pausedGoal
@@ -152,7 +174,7 @@ fun YouScreen(
                             pausedGoal != null -> stringResource(R.string.profile_photo_paused_goal, profileGoalName(pausedGoal.type))
                             else -> stringResource(R.string.you_goal_none)
                         },
-                        onClick = { if (activeGoal != null || pausedGoal != null) onOpenProgress() else showWizard = true },
+                        onClick = openGoal,
                     )
                     ListRow(Icons.AutoMirrored.Outlined.EventNote, stringResource(R.string.plan_title), stringResource(R.string.you_training_subtitle), onOpenTraining)
                     ListRow(
@@ -178,15 +200,22 @@ fun YouScreen(
                 }
             }
 
-            item { GroupHeader(stringResource(R.string.you_section_data)) }
             item {
-                SpartanCard(contentPadding = rows) {
-                    ListRow(Icons.Outlined.Link, stringResource(R.string.settings_connections), stringResource(R.string.settings_connections_subtitle), onOpenConnections, showDivider = false)
-                }
+                ProfileGroup(
+                    Icons.Outlined.Link,
+                    stringResource(R.string.you_section_data),
+                    stringResource(if (state.showsSampleData) R.string.daybreak_sample_summary else R.string.daybreak_data_summary),
+                    onClick = onOpenConnections,
+                )
+                ProfileGroup(
+                    Icons.Outlined.Contrast,
+                    stringResource(R.string.more_section_display),
+                    stringResource(R.string.daybreak_display_summary),
+                    expanded = displayExpanded,
+                    onClick = { displayExpanded = !displayExpanded },
+                )
             }
-
-            item { GroupHeader(stringResource(R.string.more_section_display)) }
-            item {
+            if (displayExpanded) item {
                 // Dynamic colour needs Android 12 (API 31); below that the row would do nothing.
                 val wallpaperAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 SpartanCard(contentPadding = rows) {
@@ -211,27 +240,36 @@ fun YouScreen(
                 }
             }
 
-            item { GroupHeader(stringResource(R.string.you_section_privacy)) }
             item {
-                SpartanCard(Modifier.testTag(YOU_PRIVACY_CARD_TAG), contentPadding = rows) {
-                    ListRow(Icons.Outlined.PrivacyTip, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), onOpenPrivacy, showDivider = onOpenDiagnostics != null)
-                    onOpenDiagnostics?.let {
-                        ListRow(Icons.Outlined.BugReport, stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_subtitle), it, showDivider = false)
+                Column(Modifier.testTag(YOU_PRIVACY_CARD_TAG).padding(vertical = Spacing.xs)) {
+                    ProfileGroup(
+                        Icons.Outlined.PrivacyTip,
+                        stringResource(R.string.you_section_privacy),
+                        stringResource(R.string.settings_privacy_subtitle),
+                        showDivider = onOpenDiagnostics != null,
+                        onClick = onOpenPrivacy,
+                    )
+                    onOpenDiagnostics?.let { openDiagnostics ->
+                        ProfileGroup(
+                            Icons.Outlined.BugReport,
+                            stringResource(R.string.settings_diagnostics),
+                            stringResource(R.string.settings_diagnostics_subtitle),
+                            showDivider = false,
+                            isHeading = false,
+                            onClick = openDiagnostics,
+                        )
                     }
                 }
             }
-
-            item { GroupHeader(stringResource(R.string.you_section_about)) }
             item {
-                SpartanCard(contentPadding = rows) {
-                    ListRow(
-                        Icons.Outlined.Info,
-                        stringResource(R.string.settings_about),
-                        stringResource(R.string.you_about_subtitle),
-                        onOpenAbout,
-                        showDivider = false,
-                    )
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ProfileGroup(
+                    Icons.Outlined.Info,
+                    stringResource(R.string.you_section_about),
+                    stringResource(R.string.you_about_subtitle),
+                    showDivider = false,
+                    onClick = onOpenAbout,
+                )
             }
         }
     }
@@ -239,7 +277,10 @@ fun YouScreen(
         ProfilePhotoCropDialog(source, state.profilePhoto.isWorking, onSaveProfilePhotoCrop, onCancelProfilePhotoCrop)
     }
     if (showProfileSheet) {
-        ProfileSheet(state, onSave = { age, sex -> onSaveDemographics(age, sex); showProfileSheet = false }, onDismiss = { showProfileSheet = false })
+        ProfileSheet(state, onSave = { name, height, age, sex ->
+            if (onSaveProfile != null) onSaveProfile(name, height, age, sex) else onSaveDemographics(age, sex)
+            showProfileSheet = false
+        }, onDismiss = { showProfileSheet = false })
     }
     if (showWizard) {
         GoalWizardSheet(
@@ -273,22 +314,40 @@ fun YouScreen(
 /** Tags the Privacy group's card, so a test can see that release builds leave no divider in it. */
 internal const val YOU_PRIVACY_CARD_TAG = "you-privacy-card"
 
+/** Keep the provenance chip on its own line when there is no room beside the date. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DaybreakHeader(title: String, showSample: Boolean, subtitle: String? = null) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = Spacing.md).heightIn(min = MinTouchTarget),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
+    ) {
+        Column(Modifier.align(Alignment.CenterVertically)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { heading() })
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (showSample) SampleDataChip(Modifier.align(Alignment.CenterVertically))
+    }
+}
+
 /** Profile identity only: large private photo/initials, name and the user's selected goal. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
+private fun ProfileHeader(state: MainUiState, onGoal: () -> Unit, onEdit: () -> Unit, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
     val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
     val colors = MaterialTheme.colorScheme
     val photo = state.profilePhoto
     val goal = state.activeGoal ?: state.pausedGoal
     val editLabel = stringResource(R.string.you_profile_a11y)
     Column(
-        Modifier.fillMaxWidth().padding(vertical = Spacing.lg),
+        Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
+        val avatarSize = if (LocalDensity.current.fontScale >= 1.7f) 136.dp else 108.dp
         Box(
-            Modifier.size(112.dp).clip(CircleShape).background(colors.primaryContainer).clearAndSetSemantics {},
+            Modifier.size(avatarSize).clip(CircleShape).background(colors.primaryContainer).clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
             if (photo.photo != null && !photo.hasError) {
@@ -298,13 +357,15 @@ private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: (
                 Text(profileInitials(name), style = MaterialTheme.typography.headlineLarge, color = colors.onPrimaryContainer)
             }
         }
-        Text(name ?: stringResource(R.string.you_profile_unnamed), style = MaterialTheme.typography.titleLarge,
-            color = colors.onSurface, textAlign = TextAlign.Center)
+        Text(name ?: stringResource(R.string.you_profile_unnamed), style = MaterialTheme.typography.headlineLarge,
+            color = colors.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = Spacing.md))
         Text(
             if (goal == null) stringResource(R.string.profile_photo_goal_prompt)
             else if (state.activeGoal == null) stringResource(R.string.profile_photo_paused_goal, profileGoalName(goal.type))
-            else profileGoalName(goal.type),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+            else stringResource(R.string.daybreak_your_goal, profileGoalName(goal.type)),
+            style = MaterialTheme.typography.bodyLarge, color = colors.primary, textAlign = TextAlign.Center,
+            modifier = Modifier.clickable(role = Role.Button, onClick = onGoal)
+                .heightIn(min = MinTouchTarget).padding(vertical = Spacing.md),
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -329,11 +390,19 @@ private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: (
                 Text(stringResource(R.string.profile_photo_edit_profile))
             }
         }
-        Text(stringResource(when {
-            photo.isWorking -> R.string.profile_photo_working
-            photo.hasError -> R.string.profile_photo_error
-            else -> R.string.profile_photo_local
-        }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+        Row(
+            Modifier.fillMaxWidth().padding(top = Spacing.sm)
+                .background(colors.primaryContainer, MaterialTheme.shapes.small).padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
+            Text(stringResource(when {
+                photo.isWorking -> R.string.profile_photo_working
+                photo.hasError -> R.string.profile_photo_error
+                else -> R.string.profile_photo_local
+            }), style = MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer)
+        }
     }
 }
 
@@ -342,15 +411,44 @@ internal fun profileInitials(name: String?): String = name?.trim()?.takeIf { it.
 
 private fun profileGoalName(type: GoalType): String = GoalPreset.forGoalType(type)?.label ?: "Manage weight"
 
-/** A group's label: quieter than the screen title and the rows under it, and a TalkBack heading. */
+/** One focus target per group. Only Plan and Display disclose more controls in place. */
 @Composable
-private fun GroupHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = Spacing.xl, start = Spacing.xs).semantics { heading() },
-    )
+private fun ProfileGroup(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    expanded: Boolean? = null,
+    showDivider: Boolean = true,
+    isHeading: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val action = expanded?.let { stringResource(if (it) R.string.daybreak_collapse else R.string.daybreak_expand) }
+    val state = expanded?.let { stringResource(if (it) R.string.daybreak_open else R.string.daybreak_closed) }
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
+            .semantics { if (state != null) stateDescription = state }
+            .heightIn(min = 62.dp).padding(vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.semantics { if (isHeading) heading() })
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        Icon(
+            when (expanded) {
+                true -> Icons.Outlined.KeyboardArrowUp
+                false -> Icons.Outlined.KeyboardArrowDown
+                null -> Icons.AutoMirrored.Outlined.KeyboardArrowRight
+            },
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+    if (showDivider && expanded != true) HorizontalDivider(color = colors.outlineVariant)
 }
 
 /**
@@ -375,8 +473,10 @@ private fun SwitchRow(
                 .padding(vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
-            Spacer(Modifier.width(Spacing.lg))
+            if (LocalDensity.current.fontScale <= 1.3f) {
+                IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
+                Spacer(Modifier.width(Spacing.md))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

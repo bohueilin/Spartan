@@ -60,7 +60,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -156,8 +155,19 @@ fun SpartanRoot(
         return
     }
     if (state.initializing) return
+    val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        viewModel.importWhoopCsv(uris)
+    }
+    val chooseExport = {
+        csvPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/octet-stream"))
+    }
     if (!state.onboardingComplete) {
-        OnboardingScreen(onComplete = viewModel::completeOnboarding)
+        OnboardingScreen(
+            state = state,
+            onImport = chooseExport,
+            onDismissImport = viewModel::dismissWhoopImportResult,
+            onContinue = viewModel::completeOnboarding,
+        )
         return
     }
 
@@ -218,21 +228,21 @@ fun SpartanRoot(
     val adaptiveLayout = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
     val layoutType = if (onTabRoot) adaptiveLayout else NavigationSuiteType.None
     val colors = MaterialTheme.colorScheme
-    // A transparent indicator: the filled icon and the primary colour mark the selected tab.
+    // Keep the selected silhouette, pill and label on both compact and wide windows.
     val itemColors = NavigationSuiteDefaults.itemColors(
         navigationBarItemColors = NavigationBarItemDefaults.colors(
-            selectedIconColor = colors.primary,
+            selectedIconColor = colors.onPrimaryContainer,
             selectedTextColor = colors.primary,
             unselectedIconColor = colors.onSurfaceVariant,
             unselectedTextColor = colors.onSurfaceVariant,
-            indicatorColor = Color.Transparent,
+            indicatorColor = colors.primaryContainer,
         ),
         navigationRailItemColors = NavigationRailItemDefaults.colors(
-            selectedIconColor = colors.primary,
+            selectedIconColor = colors.onPrimaryContainer,
             selectedTextColor = colors.primary,
             unselectedIconColor = colors.onSurfaceVariant,
             unselectedTextColor = colors.onSurfaceVariant,
-            indicatorColor = Color.Transparent,
+            indicatorColor = colors.primaryContainer,
         ),
     )
 
@@ -341,6 +351,7 @@ fun SpartanRoot(
                                 YouScreen(
                                     state = state,
                                     onSaveDemographics = viewModel::updateDemographics,
+                                    onSaveProfile = viewModel::updateProfile,
                                     onSaveGoal = viewModel::saveGoal,
                                     onOpenProgress = {
                                         navController.navigate("progress") {
@@ -406,10 +417,6 @@ fun SpartanRoot(
                             }
                             composable("diagnostics") { DiagnosticsScreen(back, state) }
                             composable("connections", deepLinks = listOf(navDeepLink { uriPattern = "spartan://connections" })) {
-                                // WHOOP data export CSVs via the Storage Access Framework (no storage permission needed).
-                                val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-                                    viewModel.importWhoopCsv(uris)
-                                }
                                 ConnectionsScreen(
                                     state = state,
                                     onConnectWhoop = {
@@ -424,9 +431,7 @@ fun SpartanRoot(
                                         }
                                     },
                                     onDisconnectWhoop = viewModel::disconnectWhoop,
-                                    onImportWhoopCsv = {
-                                        csvPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/octet-stream"))
-                                    },
+                                    onImportWhoopCsv = chooseExport,
                                     onDismissImportResult = viewModel::dismissWhoopImportResult,
                                     onConnectCalendar = viewModel::connectCalendar,
                                     onDisconnectCalendar = viewModel::disconnectCalendar,

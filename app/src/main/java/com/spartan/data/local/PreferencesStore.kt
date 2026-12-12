@@ -85,6 +85,17 @@ class PreferencesStore(private val context: Context) {
         context.dataStore.edit { if (it[ERASURE_PENDING] != true) it[ONBOARDING_COMPLETE] = complete }
     }
 
+    /** Publish the source choice and first-open marker in the same edit as the welcome gate. */
+    suspend fun finishWelcome(sample: Boolean, nowMillis: Long) {
+        context.dataStore.edit { prefs ->
+            if (prefs[ERASURE_PENDING] == true || prefs[ONBOARDING_COMPLETE] == true) return@edit
+            prefs[SAMPLE_DATA_ENABLED] = sample
+            if (!sample) prefs[DEMO_SEED_COMPLETED] = true
+            prefs[FIRST_OPEN_MILLIS] = nowMillis
+            prefs[ONBOARDING_COMPLETE] = true
+        }
+    }
+
     suspend fun setNotificationPermissionDenied(denied: Boolean) {
         context.dataStore.edit { it[NOTIFICATION_PERMISSION_DENIED] = denied }
     }

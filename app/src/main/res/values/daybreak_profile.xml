@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="daybreak_your_goal">My goal · %1$s</string>
+    <string name="daybreak_plan_summary">Goal, settings and reminders</string>
+    <string name="daybreak_data_summary">WHOOP files and connections</string>
+    <string name="daybreak_sample_summary">Sample data · Import WHOOP files</string>
+    <string name="daybreak_display_summary">Motion and colours</string>
+    <string name="daybreak_expand">Show settings</string>
+    <string name="daybreak_collapse">Hide settings</string>
+    <string name="daybreak_open">Expanded</string>
+    <string name="daybreak_closed">Collapsed</string>
+    <string name="daybreak_sleep_label">SLEEP PERFORMANCE</string>
+    <string name="daybreak_sleep_mean">%1$d%% average</string>
+    <plurals name="daybreak_sleep_target">
+        <item quantity="one">Goal %1$d%% · %2$d recorded night</item>
+        <item quantity="other">Goal %1$d%% · %2$d recorded nights</item>
+    </plurals>
+    <string name="daybreak_strain">Avg strain</string>
+    <plurals name="daybreak_strain_def">
+        <item quantity="one">Daily strain score, averaged over %1$d day with data</item>
+        <item quantity="other">Daily strain score, averaged over %1$d days with data</item>
+    </plurals>
+    <plurals name="daybreak_recorded_days">
+        <item quantity="one">%1$d recorded day</item>
+        <item quantity="other">%1$d recorded days</item>
+    </plurals>
+    <string name="daybreak_action_label">Days with an action</string>
+    <string name="daybreak_action_def">One completed action counts. A gap leaves the rest of your week intact.</string>
+    <string name="daybreak_action_done">%1$s, action completed</string>
+    <string name="daybreak_action_gap">%1$s, no action logged</string>
+</resources>

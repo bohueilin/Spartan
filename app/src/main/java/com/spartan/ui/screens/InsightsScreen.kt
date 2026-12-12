@@ -1,5 +1,7 @@
 package com.spartan.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,15 +23,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -37,7 +45,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,16 +54,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.data.whoop.WhoopSource
@@ -81,7 +96,6 @@ import com.spartan.ui.components.ScreenTitle
 import com.spartan.ui.components.SectionHeader
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SpartanCard
-import com.spartan.ui.components.StatusPill
 import com.spartan.ui.components.Tone
 import com.spartan.ui.components.TrendChart
 import com.spartan.ui.components.metricIcon
@@ -120,11 +134,8 @@ private const val MIN_CHART_POINTS = 2
 private const val WEEKDAY_NAME_DAYS = 6L
 
 /**
- * Insights: the screen's one headline, then one signal per card — each in its own colour, with its
- * own labelled chart, one plain-language line and at most one action — and, quieter below, the
- * weekday patterns and lab results. No disclaimer footer (the full one lives in You → About): only
- * the one line under the signals header that says where "your usual" comes from, next to the bands
- * it explains.
+ * The selected signal follows its filters immediately. The explanation, daily readings and import
+ * history are available without leaving the currently selected period and signal.
  */
 @Composable
 fun InsightsScreen(
@@ -153,18 +164,14 @@ fun InsightsScreen(
             item(key = "title") {
                 ScreenTitle(
                     stringResource(R.string.insights_title),
-                    stringResource(R.string.insights_subtitle),
                     trailing = if (state.showsSampleData && selected.isNotEmpty()) { { SampleDataChip() } } else null,
                 )
-            }
-            if (state.whoopSource != WhoopSource.LIVE) {
-                state.whoopImportInfo?.let { info -> item(key = "import") { WhoopImportBanner(info) } }
             }
 
             if (hasRecent) item(key = "selectors") {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    InsightSelectors(InsightPeriod.entries, period, { period = it }) { stringResource(it.label) }
-                    InsightSelectors(InsightCategory.entries, category, { category = it }) { stringResource(it.label) }
+                    InsightSelectors(InsightPeriod.entries, period, { period = it }, segmented = true) { stringResource(it.label) }
+                    InsightSelectors(InsightCategory.entries, category, { category = it }, segmented = false) { stringResource(it.label) }
                 }
             }
             if (state.signals.isEmpty() && state.profile == null && !state.syncFailed) {
@@ -172,7 +179,6 @@ fun InsightsScreen(
             } else if (state.syncFailed && state.signals.isEmpty()) {
                 item(key = "failed") { SafetyBanner(stringResource(R.string.checkin_sync_failed)) }
             } else {
-                item(key = "signals-header") { SectionHeader(stringResource(R.string.insights_signals)) }
                 if (selected.isEmpty()) {
                     item(key = "signals-empty") {
                         val emptyText = when {
@@ -193,48 +199,53 @@ fun InsightsScreen(
                         }
                     }
                 } else {
-                    item(key = "usual-note") {
-                        Text(
-                            stringResource(R.string.insights_usual_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag(INSIGHTS_USUAL_NOTE_TAG),
-                        )
-                    }
                     item(key = "signal-carousel") {
-                        val pager = rememberPagerState(pageCount = { selected.size })
-                        val scope = rememberCoroutineScope()
-                        val reducedMotion = rememberReducedMotion()
-                        LaunchedEffect(period, category) { pager.scrollToPage(0) }
-                        Column {
-                            // Above the card (often taller than the screen), so the count is seen first;
-                            // the label names the signal and is announced, so paging is never silent.
-                            if (selected.size > 1) {
-                                val shown = selected[pager.currentPage.coerceIn(0, selected.lastIndex)].metric
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                    IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage - 1) else pager.animateScrollToPage(pager.currentPage - 1) } }, enabled = pager.currentPage > 0, modifier = Modifier.size(MinTouchTarget)) {
-                                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.v2_insights_previous))
-                                    }
-                                    Text(
-                                        stringResource(R.string.v2_insights_page, pager.currentPage + 1, selected.size, MetricGlossary.entry(shown)?.name ?: shown.label),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
-                                    )
-                                    IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage + 1) else pager.animateScrollToPage(pager.currentPage + 1) } }, enabled = pager.currentPage < selected.lastIndex, modifier = Modifier.size(MinTouchTarget)) {
-                                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.v2_insights_next))
+                        // A different filter starts its own pager. Rotating retains the current page.
+                        key(period, category) {
+                            val pager = rememberPagerState(pageCount = { selected.size })
+                            val current = pager.currentPage.coerceIn(selected.indices)
+                            val signal = selected[current]
+                            val scope = rememberCoroutineScope()
+                            val reducedMotion = rememberReducedMotion()
+                            Column {
+                                HorizontalPager(
+                                    state = pager,
+                                    modifier = Modifier.fillMaxWidth().testTag("insights-carousel"),
+                                    pageSpacing = Spacing.md,
+                                    verticalAlignment = Alignment.Top,
+                                    key = { selected[it].metric.name },
+                                ) { page ->
+                                    SignalCard(selected[page], state, onOpenMetric, period, today)
+                                }
+                                if (selected.size > 1) {
+                                    SignalPager(current, selected.size, signal.metric) { target ->
+                                        scope.launch {
+                                            if (reducedMotion) pager.scrollToPage(target)
+                                            else pager.animateScrollToPage(target)
+                                        }
                                     }
                                 }
+                                key(signal.metric) {
+                                    SignalDetails(signal, state, period, today, actions[signal.metric], onAddAction)
+                                }
                             }
-                            HorizontalPager(
-                                state = pager,
-                                modifier = Modifier.fillMaxWidth().testTag("insights-carousel"),
-                                pageSpacing = Spacing.md,
-                                verticalAlignment = Alignment.Top,
-                                key = { selected[it].metric.name },
-                            ) { page ->
-                                val signal = selected[page]
-                                SignalCard(signal, state, actions[signal.metric], onOpenMetric, onAddAction, period, today)
+                        }
+                    }
+                }
+            }
+
+            if (state.whoopSource != WhoopSource.LIVE) {
+                state.whoopImportInfo?.let { info ->
+                    item(key = "import") {
+                        val last = LocalDate.ofEpochDay(info.lastDayEpoch)
+                        InsightDisclosure(
+                            Icons.Outlined.Download,
+                            stringResource(R.string.daybreak_import_details),
+                            stringResource(R.string.daybreak_import_through, compactChartDates(last, last, Locale.getDefault())),
+                        ) {
+                            WhoopImportBanner(info)
+                            if (hasRecent) {
+                                SecondaryButton(stringResource(R.string.v2_insights_connections), onOpenConnections, Modifier.fillMaxWidth())
                             }
                         }
                     }
@@ -326,115 +337,297 @@ internal fun selectedSignals(signals: List<Signal>, period: InsightPeriod, categ
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> InsightSelectors(options: List<T>, selected: T, onSelect: (T) -> Unit, label: @Composable (T) -> String) {
+private fun <T> InsightSelectors(
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    segmented: Boolean,
+    label: @Composable (T) -> String,
+) {
+    val colors = MaterialTheme.colorScheme
+    val surface = if (segmented) Modifier.background(colors.surfaceVariant, MaterialTheme.shapes.extraLarge)
+        .padding(3.dp) else Modifier
     FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        modifier = Modifier.fillMaxWidth().then(surface).selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         options.forEach { option ->
-            FilterChip(
-                selected = selected == option,
-                onClick = { onSelect(option) },
-                label = { Text(label(option), style = MaterialTheme.typography.labelLarge) },
-                shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            )
+            val active = selected == option
+            val fill = when {
+                !active -> Color.Transparent
+                segmented -> colors.primary
+                else -> colors.primaryContainer
+            }
+            val ink = when {
+                !active -> colors.onSurface
+                segmented -> colors.onPrimary
+                else -> colors.onPrimaryContainer
+            }
+            // Let the measured words determine line breaks. Equal quarters can split “Recovery”.
+            Box(
+                (if (segmented && LocalDensity.current.fontScale < 1.2f) Modifier.weight(1f) else Modifier)
+                    .widthIn(min = MinTouchTarget).heightIn(min = MinTouchTarget)
+                    .clip(CircleShape).background(fill)
+                    .selectable(active, role = Role.RadioButton, onClick = { onSelect(option) })
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label(option), color = ink, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }
 
-/**
- * One signal, one card (spec §2 "Insights"). Its own colour ([signalAccent] — Recovery in its
- * zone's mark colour, so a Yellow recovery is never teal or green); the value with its pills
- * ([signalPills]: the position against the user's usual and, for Recovery, the zone as a word); the
- * trend and the metric's numeric context; the week's chart with the usual band labelled; one
- * plain-language line; and [action], at most one, never one another card already shows. The
- * metric's "what is this" sentence lives in metric detail, one tap away. TalkBack hears the numbers
- * once — as the chart's summary, or the value block's when there is no chart yet — and the marks
- * stay silent. The parts carry [signalCardTag] test tags.
- */
+@Composable
+private fun SignalPager(page: Int, count: Int, metric: MetricType, onSelect: (Int) -> Unit) {
+    val name = MetricGlossary.entry(metric)?.name ?: metric.label
+    Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onSelect(page - 1) }, enabled = page > 0, modifier = Modifier.size(MinTouchTarget)) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.v2_insights_previous))
+        }
+        Text(
+            stringResource(R.string.v2_insights_page, page + 1, count, name),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        IconButton(onClick = { onSelect(page + 1) }, enabled = page < count - 1, modifier = Modifier.size(MinTouchTarget)) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.v2_insights_next))
+        }
+    }
+}
+
+/** Include unrecorded days in the calendar without inserting a zero into any reading or trend. */
+internal fun ChartSeries.calendar(period: InsightPeriod, today: LocalDate): List<LocalDate> =
+    if (dates.isEmpty()) emptyList() else List(period.days) { today.minusDays(period.days - 1L - it) }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SignalCard(
     signal: Signal,
     state: MainUiState,
-    action: SuggestedAction?,
     onOpenMetric: (MetricType) -> Unit,
-    onAddAction: (SuggestedAction, MetricType) -> Unit,
     period: InsightPeriod,
     today: LocalDate,
 ) {
     val series = insightSeries(signal, period, today)
     val facts = glossaryFacts(signal, state, period.days, series)
-    val accent = signalAccent(signal)
-    val gentle = state.todayActivities.isGentlePlan()
-    val meaning = stringResource(if (gentle) R.string.insights_gentle_plan else insightMeaningRes(signal))
+    val calendar = series.calendar(period, today)
+    val colors = MaterialTheme.colorScheme
+    val date = series.dates.lastOrNull()
     SpartanCard(
         onClick = { onOpenMetric(signal.metric) },
         onClickLabel = stringResource(R.string.checkin_open_metric, facts.name),
+        contentPadding = PaddingValues(Spacing.lg),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(metricIcon(signal.metric), accent)
-            Spacer(Modifier.width(Spacing.md))
-            Text(facts.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(facts.name, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+            if (calendar.isNotEmpty()) {
+                Text(
+                    compactChartDates(calendar.first(), calendar.last(), Locale.getDefault()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically).clearAndSetSemantics {},
+                )
+            }
         }
         if (series.charted) {
             val axes = chartAxes(series, signal.metric)
+            val summary = stringResource(
+                R.string.v2_chart_insights_summary, facts.cardSummary, series.values.size, axes.spokenDates,
+                formatMetricValue(series.values.min(), signal.metric), formatMetricValue(series.values.max(), signal.metric),
+            )
+            val missing = calendar.size - series.values.size
+            val locale = Locale.getDefault()
+            val days = remember(calendar, locale) {
+                val pattern = if (period == InsightPeriod.WEEK) "EEE" else "MMM d"
+                val format = DateTimeFormatter.ofPattern(pattern, locale)
+                calendar.map { it.format(format) }
+            }
             TrendChart(
                 values = series.values,
-                dayLabels = rememberDetailDayLabels(series.dates),
-                color = accent,
-                summary = stringResource(
-                    R.string.v2_chart_insights_summary, facts.cardSummary, series.values.size, axes.spokenDates,
-                    formatMetricValue(series.values.min(), signal.metric), formatMetricValue(series.values.max(), signal.metric),
-                ),
+                dayLabels = days,
+                readingDates = series.dates,
+                axisDates = calendar,
+                // One hue for the whole series. A zone belongs to the latest reading alone.
+                color = colors.primary,
+                summary = if (missing > 0) summary + " " + pluralStringResource(
+                    R.plurals.daybreak_missing_readings, missing, missing,
+                ) else summary,
                 latestLabel = facts.value,
-                modifier = Modifier.padding(top = Spacing.lg),
+                modifier = Modifier.padding(top = Spacing.sm),
                 usualLow = signal.normalLow,
                 usualHigh = signal.normalHigh,
                 usualLabel = facts.usualLabel,
                 drawKey = "insights-${signal.metric.name}-${period.name}",
-                axisCaptions = axes.captions,
+                chartHeight = 134.dp,
+                axisCaptions = listOf(
+                    if (calendar.isEmpty()) axes.captions.first() else stringResource(R.string.daybreak_date),
+                    axes.captions.last(),
+                ),
+                tickLabel = { formatNumber(it, signal.metric) },
             )
         } else {
             val hint = if (period != InsightPeriod.MONTH && insightSeries(signal, InsightPeriod.MONTH, today).charted)
                 R.string.v2_insights_compare_month else R.string.v2_insights_one_reading
-            val date = series.dates.singleOrNull()?.takeUnless { it == today }?.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
             Text(
-                listOfNotNull(date, stringResource(hint)).joinToString(stringResource(R.string.glossary_separator)),
+                stringResource(hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(top = Spacing.md),
             )
         }
-        Column(Modifier.padding(top = Spacing.lg).clearAndSetSemantics { if (!series.charted) contentDescription = facts.cardSummary }) {
-            // One quiet value-and-trend line; flow naturally at larger text sizes.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(facts.value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.CenterVertically).testTag(signalCardTag(signal.metric, SIGNAL_VALUE)))
+        // One announcement, through either the chart or the single-reading summary.
+        val stamp = date?.let { stringResource(R.string.v2_chart_date_spoken, compactChartDates(it, it, Locale.getDefault())) }
+        Column(Modifier.padding(top = Spacing.sm).clearAndSetSemantics {
+            if (!series.charted) contentDescription = listOfNotNull(facts.cardSummary, stamp).joinToString(", ")
+        }) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                Text(
+                    facts.value, style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
+                    modifier = Modifier.align(Alignment.CenterVertically).testTag(signalCardTag(signal.metric, SIGNAL_VALUE)),
+                )
                 facts.factsLine?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.CenterVertically).testTag(signalCardTag(signal.metric, SIGNAL_FACTS)))
+                    Text(
+                        it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically).testTag(signalCardTag(signal.metric, SIGNAL_FACTS)),
+                    )
                 }
             }
-            FlowRow(Modifier.padding(top = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                signalPills(signal).forEach { pill ->
-                    StatusPill(pill.zone?.let { stringResource(pill.labelRes, it.label) } ?: stringResource(pill.labelRes), pill.tone,
-                        Modifier.testTag(signalCardTag(signal.metric, SIGNAL_PILL)))
-                }
+            if (stamp != null && date != today) {
+                Text(stringResource(R.string.daybreak_latest_date, stamp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SignalDetails(
+    signal: Signal,
+    state: MainUiState,
+    period: InsightPeriod,
+    today: LocalDate,
+    action: SuggestedAction?,
+    onAddAction: (SuggestedAction, MetricType) -> Unit,
+) {
+    val series = insightSeries(signal, period, today)
+    val calendar = series.calendar(period, today)
+    val colors = MaterialTheme.colorScheme
+    val gentle = state.todayActivities.isGentlePlan()
+    val meaning = stringResource(if (gentle) R.string.insights_gentle_plan else insightMeaningRes(signal))
+    val prior = signal.baselineDays
+    InsightDisclosure(
+        Icons.AutoMirrored.Outlined.HelpOutline,
+        stringResource(R.string.daybreak_usual_question),
+        pluralStringResource(R.plurals.daybreak_prior_readings, prior, prior),
+    ) {
         Text(
-            facts.advice?.takeUnless { gentle }?.let { stringResource(R.string.insights_sentences, meaning, it) } ?: meaning,
+            stringResource(R.string.insights_usual_note),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.md).testTag(signalCardTag(signal.metric, SIGNAL_LINE)),
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.testTag(INSIGHTS_USUAL_NOTE_TAG),
         )
-        if (action != null) {
-            HorizontalDivider(Modifier.padding(vertical = Spacing.lg), color = MaterialTheme.colorScheme.outlineVariant)
-            ActionLine(action, ActionPlaybook.isPlanned(action, state.todayActivities)) { onAddAction(action, signal.metric) }
+        val minimum = SignalEngine.MIN_BASELINE_DAYS
+        Text(
+            pluralStringResource(R.plurals.daybreak_baseline, minimum, minimum),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+    }
+    HorizontalDivider(color = colors.outlineVariant)
+    InsightDisclosure(Icons.AutoMirrored.Outlined.List, stringResource(R.string.daybreak_readings)) {
+        val readings = series.dates.zip(series.values).toMap()
+        val formatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+        if (calendar.isEmpty()) {
+            Text(stringResource(R.string.v2_chart_dates_unknown), style = MaterialTheme.typography.bodySmall)
+            series.values.forEach { Text(formatMetricValue(it, signal.metric), style = MaterialTheme.typography.bodyMedium) }
+        } else {
+            for (date in calendar.asReversed()) {
+                val reading = readings[date]
+                ReadingRow(date.format(formatter), reading?.let { formatMetricValue(it, signal.metric) }
+                    ?: stringResource(R.string.daybreak_no_reading))
+            }
+        }
+    }
+    // These labels describe the latest score, not the entire history. The chart summary speaks both.
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = Spacing.xxl).clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        signalPills(signal).forEach { status ->
+            val color = toneColor(status.tone)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                status.zone?.let { zone ->
+                    val shape = if (zone == RecoveryZone.GREEN) CircleShape else RoundedCornerShape(1.dp)
+                    Box(Modifier.size(9.dp).rotate(if (zone == RecoveryZone.YELLOW) 45f else 0f).background(color, shape))
+                }
+                Text(
+                    status.zone?.let { stringResource(status.labelRes, it.label) } ?: stringResource(status.labelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = color,
+                    modifier = Modifier.testTag(signalCardTag(signal.metric, SIGNAL_PILL)),
+                )
+            }
+        }
+    }
+    val advice = if (debtTipShown(signal) && !gentle) stringResource(R.string.glossary_debt_payback) else null
+    Text(
+        advice?.let { stringResource(R.string.insights_sentences, meaning, it) } ?: meaning,
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.xs).testTag(signalCardTag(signal.metric, SIGNAL_LINE)),
+    )
+    if (action != null) {
+        Spacer(Modifier.height(Spacing.md))
+        ActionLine(action, ActionPlaybook.isPlanned(action, state.todayActivities)) { onAddAction(action, signal.metric) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReadingRow(day: String, reading: String) {
+    FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(day, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(reading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun InsightDisclosure(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    content: @Composable () -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(if (open) R.string.daybreak_expanded else R.string.daybreak_collapsed)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)
+            .clickable(role = Role.Button) { open = !open }
+            .semantics { stateDescription = state }
+            .padding(vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = colors.primary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+        }
+        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = colors.primary)
+    }
+    if (open) {
+        Column(Modifier.fillMaxWidth().padding(bottom = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            content()
         }
     }
 }
@@ -448,7 +641,7 @@ internal const val SIGNAL_PILL = "pill"
 internal const val SIGNAL_FACTS = "facts"
 internal const val SIGNAL_LINE = "line"
 
-/** Test tag on the line under "Your signals" that says where "your usual" comes from. */
+/** The explanation opened from "What’s my usual range?". */
 internal const val INSIGHTS_USUAL_NOTE_TAG = "insights-usual-note"
 
 /**

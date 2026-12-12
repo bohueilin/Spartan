@@ -371,13 +371,15 @@ class InsightsScreenTest {
     }
 
     @Test
-    fun signalPager_sitsAboveTheCard_andAnnouncesEachSignalByName() {
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun signalPager_followsTheChartBeforeExplanations_andAnnouncesEachSignalByName() {
         show(realData)
         val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-        // Above the card, so "1 of 4" shows without scrolling past a card taller than the screen.
         val page = composeRule.onNodeWithText("1 of 4 · Recovery").assert(polite).getUnclippedBoundsInRoot()
         val firstCard = composeRule.onNodeWithTag(signalCardTag(MetricType.RECOVERY_SCORE, SIGNAL_VALUE), useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue("$page / $firstCard", page.bottom <= firstCard.top)
+        val explanation = composeRule.onNodeWithText(string(R.string.daybreak_usual_question)).getUnclippedBoundsInRoot()
+        assertTrue("$page / $firstCard", firstCard.bottom <= page.top)
+        assertTrue("$page / $explanation", page.bottom <= explanation.top)
         // TalkBack hears which signal arrived, not silence.
         composeRule.onNodeWithContentDescription("Next signal").performClick()
         composeRule.onNodeWithText("2 of 4 · HRV").assert(polite)
@@ -386,15 +388,40 @@ class InsightsScreenTest {
     // --- Where "your usual" comes from ---
 
     @Test
-    fun usualNote_isOneSentence_justUnderTheSignalsHeader_aboveTheCards() {
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun usualNote_isOneTapAway_andExplainsTheSelectedSignalsBaseline() {
         show(realData)
-        val header = composeRule.onNodeWithText(string(R.string.insights_signals)).getUnclippedBoundsInRoot()
+        val question = composeRule.onNodeWithText(string(R.string.daybreak_usual_question))
+        composeRule.onNodeWithTag(INSIGHTS_USUAL_NOTE_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("6 prior readings").assertExists()
+        question.performClick()
         val note = composeRule.onNodeWithTag(INSIGHTS_USUAL_NOTE_TAG)
             .assertTextEquals("Your usual is the middle half of your own recent daily readings (up to 30), so one odd night barely moves it.")
             .getUnclippedBoundsInRoot()
         val firstCard = composeRule.onNodeWithTag(signalCardTag(MetricType.RECOVERY_SCORE, SIGNAL_VALUE), useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue("$header / $note", header.bottom <= note.top)
-        assertTrue("$note / $firstCard", note.bottom <= firstCard.top)
+        assertTrue("$note / $firstCard", firstCard.bottom <= note.top)
+        val minimum = SignalEngine.MIN_BASELINE_DAYS
+        composeRule.onNodeWithText(context.resources.getQuantityString(R.plurals.daybreak_baseline, minimum, minimum)).assertExists()
+        question.performClick()
+        composeRule.onNodeWithTag(INSIGHTS_USUAL_NOTE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun readings_includeAGapAndDoNotReuseAnotherSignalsValues() {
+        val intermittent = hrv.copy(
+            history = hrv.history.filterIndexed { index, _ -> index != 3 },
+            dates = week.filterIndexed { index, _ -> index != 3 },
+        )
+        show(MainUiState(signals = listOf(intermittent, recovery)))
+        composeRule.onNode(hasContentDescription("No reading for 1 day in this period.", substring = true)).assertExists()
+        composeRule.onNodeWithText(string(R.string.daybreak_readings)).performClick()
+        composeRule.onNodeWithText(string(R.string.daybreak_no_reading)).assertExists()
+        composeRule.onNodeWithText("29 ms").assertExists()
+        composeRule.onNodeWithText("0 ms").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Next signal").performClick()
+        composeRule.onNodeWithText(string(R.string.daybreak_no_reading)).assertDoesNotExist()
+        composeRule.onNodeWithText("29 ms").assertDoesNotExist()
     }
 
     // --- Usual ranges ---

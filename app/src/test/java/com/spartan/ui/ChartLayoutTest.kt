@@ -1,16 +1,26 @@
 package com.spartan.ui
 
 import com.spartan.ui.components.ChartDrawSession
+import com.spartan.ui.components.chartPositions
 import com.spartan.ui.components.visibleLabelIndices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 /** The chart's day labels never overlap at any text size, and each chart draws in once per session. */
 class ChartLayoutTest {
 
     private val centers = (0..6).map { 10f + 50f * it } // seven points across a 320px row
+
+    @Test
+    fun dayPositions_preserveInteriorGapsAndMissingEndDates() {
+        val days = List(7) { LocalDate.of(2026, 1, 30).plusDays(it.toLong()) }
+        val actual = listOf(days[1], days[2], days[5])
+        assertEquals(listOf(1f / 6, 2f / 6, 5f / 6), chartPositions(actual, days, actual.size))
+        assertEquals(listOf(0f, 0.5f, 1f), chartPositions(emptyList(), emptyList(), actual.size))
+    }
 
     @Test
     fun labelsThatFit_allShow() {

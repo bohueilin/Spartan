@@ -1,8 +1,7 @@
 # Try Spartan locally
 
-A step-by-step guide to testing Spartan on your Mac. **No credentials, no accounts, no network
-setup** — the app ships in mock mode and runs entirely on clearly-labeled sample data (until you
-import your own WHOOP export).
+Test Spartan on your Mac without credentials or a network connection. The default Android
+build offers a sample day, an on-device WHOOP file import and a way to start without data.
 
 ## Android vs iOS — what you can test today
 
@@ -22,8 +21,8 @@ behavior differs between platforms, that's a bug — the dual test suites exist 
 ## What you'll see
 
 Spartan is an independent general-wellness planner for people using WHOOP exports.
-Complete onboarding with a display name. The default install uses labelled sample
-data until you import readings or turn off the example feed.
+Choose **Explore a sample day** to walk through the app. The sample label stays on
+screens with example readings. Add optional details later in **You → Edit profile**.
 
 | Screen | Where | Check |
 | --- | --- | --- |
@@ -31,15 +30,16 @@ data until you import readings or turn off the example feed.
 | Trends | Insights | Today, Week and Month filters, one signal with its own history, chart summary and Metric Detail |
 | Goal | Progress | Goal, last seven days with sample counts, weekly review and consistency |
 | Profile | You | Photo or initials, personal goal and grouped settings |
-| Preferences | You → Plan settings | Time available, sleep window and activities to avoid |
-| Sources | You → Connections | Consent, CSV import, status, disconnect and the optional debug-only personal sign-in |
+| Preferences | You → Plan → Plan settings | Time available, sleep window and activities to avoid |
+| Sources | You → Data | Consent, CSV import, status, disconnect and the optional debug-only personal sign-in |
 | Local data | You → Privacy | Export preview, Android share chooser, cancel and erase |
 | Widget | Android home screen → Widgets → Spartan | Today’s next activity and the source of a current verdict |
-| Notifications | You → Reminders | Plan summaries, exercise and logging are separate choices. Android controls delivery. |
+| Notifications | You → Plan → Reminders | Plan summaries, exercise and logging are separate choices. Android controls delivery. |
 
 ### Use a WHOOP export without credentials
 
-Unzip your export on a device you trust. In **You → Connections → Import WHOOP export**,
+Unzip your export on a device you trust. Use **Import my WHOOP export** on first launch
+or **You → Data → Import WHOOP export** later. In either case,
 select the relevant CSV files in the Android document picker. Use a synthetic export on a shared emulator.
 Check the accepted day count and date range. A pending cycle should stay pending.
 Once the provider scores it, import the updated data to see the completed verdict.
@@ -68,9 +68,9 @@ Homebrew JDK on this path.
 4. **Create an emulator** — *Tools → Device Manager → Add a new device (+)* → pick a **Pixel 7**
    (any Pixel is fine) → choose a system image, **API 34 or 35, arm64** → Finish.
 5. **Run** — select the device in the toolbar and press **Run ▶**.
-6. **First launch** — Enter a display name. Height and age are optional. The sample day in
-   Today shows **42% · Recovery · Yellow**. On Android 13 and later, turning on a reminder
-   requests notification permission.
+6. **First launch** — Choose **Explore a sample day**. Open the highlighted activity
+   to see its steps. Tap the separate circle to complete it. The counter and weekly
+   summary should update. On Android 13 and later, enabling reminders requests permission.
 
 ## Path B: pure command line (no Android Studio)
 

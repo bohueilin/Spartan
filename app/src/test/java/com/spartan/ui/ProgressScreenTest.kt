@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
@@ -29,6 +30,7 @@ import com.spartan.domain.engine.ProjectionEngine
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.WeeklyReviewSummary
 import com.spartan.ui.screens.DAY_CHECK_MILLIS
 import com.spartan.ui.screens.MainUiState
@@ -199,6 +201,29 @@ class ProgressScreenTest {
         composeRule.onNodeWithText("medical advice", substring = true).assertDoesNotExist()
         // The training week is the last item, so nothing after it was missed.
         composeRule.onNodeWithText("Your training week").assertExists()
+    }
+
+    @Test
+    fun sleepGoal_displaysRecordedAverageAndTargetAndCountsOnlyActualDays() {
+        val today = LocalDate.now()
+        val epoch = today.toEpochDay()
+        val goal = Goal("sleep", GoalType.SLEEP_RECOVERY, 5.0, 80.0, epoch - 8, epoch + 20)
+        val sleep = signal(MetricType.SLEEP_PERFORMANCE, 75.0, 85.0, 81.0, 83.0)
+        val strain = signal(MetricType.DAY_STRAIN, 6.0, 10.0, 4.0, 9.0, 11.0)
+        val readings = sleep.dates.zip(sleep.history) { date, value -> MetricReading(sleep.metric, value, date) }
+        show(state = state.copy(
+            activeGoal = goal,
+            goalProgress = GoalEngine.progress(goal, readings, epoch),
+            signals = listOf(sleep, strain),
+        ))
+
+        assertTrue(top("82% average") < top("At a glance"))
+        composeRule.onNodeWithText("Goal 84% · 2 recorded nights").assertExists()
+        composeRule.onNodeWithText("3 recorded days").assertExists()
+        composeRule.onNodeWithText("Avg recovery").assertDoesNotExist()
+        composeRule.onNodeWithText("Days with an action").assertExists()
+        val weekday = today.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
+        composeRule.onNodeWithContentDescription("$weekday, action completed", substring = true).assertExists()
     }
 
     @Test

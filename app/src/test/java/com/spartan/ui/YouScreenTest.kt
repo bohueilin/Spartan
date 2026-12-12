@@ -43,6 +43,10 @@ import com.spartan.ui.screens.ProfilePhotoCropDialog
 import com.spartan.ui.screens.profileInitials
 import com.spartan.data.local.UserProfileEntity
 import com.spartan.domain.engine.PressureWindow
+import com.spartan.domain.engine.SignalEngine
+import com.spartan.domain.model.MetricReading
+import com.spartan.domain.model.MetricType
+import java.time.LocalDate
 import com.spartan.domain.engine.SexAtBirth
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.PressureWindowsScreen
@@ -95,6 +99,8 @@ class YouScreenTest {
         state: MainUiState = MainUiState(),
         fontScale: Float? = null,
         onOpenAbout: () -> Unit = {},
+        onOpenData: () -> Unit = {},
+        onOpenPrivacy: () -> Unit = {},
         onOpenDiagnostics: (() -> Unit)? = {},
         onRemovePhoto: () -> Unit = {},
     ) {
@@ -110,9 +116,9 @@ class YouScreenTest {
                         onOpenTraining = {},
                         onOpenWindows = {},
                         onOpenRanges = {},
-                        onOpenConnections = {},
+                        onOpenConnections = onOpenData,
                         onOpenReminders = {},
-                        onOpenPrivacy = {},
+                        onOpenPrivacy = onOpenPrivacy,
                         onOpenDiagnostics = onOpenDiagnostics,
                         onOpenAbout = onOpenAbout,
                         onRemoveProfilePhoto = onRemovePhoto,
@@ -163,21 +169,54 @@ class YouScreenTest {
     @Test
     fun rows_sitInTheirGroupsInOrder() {
         show()
+        composeRule.onNodeWithText("Plan").performClick()
+        composeRule.onNodeWithText("Display").performClick()
 
         val expected = listOf(
             "You", "Your profile",
             "Plan", "Goal", "Weekly plan", "Plan settings", "Reminders", "High-pressure windows",
-            "Data", "Connections",
-            "Display", "Calmer theme", "Wallpaper colours",
-            "Privacy", "Privacy", "Diagnostics",
-            "About", "About Spartan",
+            "Data", "Display", "Calmer theme", "Wallpaper colours",
+            "Privacy", "Diagnostics", "About",
         )
         assertEquals(expected, allTexts().filter { it in expected })
     }
 
     @Test
+    fun collapsedGroups_keepPrivacyAndDataOneTapAway_andExplainSampleProvenance() {
+        val opened = mutableListOf<String>()
+        val sample = SignalEngine.signals(listOf(MetricReading(MetricType.RECOVERY_SCORE, 57.0, LocalDate.now())))
+        show(
+            MainUiState(whoopIsMock = true, signals = sample),
+            onOpenData = { opened += "data" }, onOpenPrivacy = { opened += "privacy" },
+        )
+        composeRule.onNodeWithText("Your photo stays on this device.").assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.checkin_sample_data)).assertExists()
+        assertAbsent("57%")
+        assertAbsent("Plan settings")
+        assertAbsent("Calmer theme")
+        composeRule.onNodeWithText("Data").performClick()
+        composeRule.onNodeWithText("Privacy").performClick()
+        assertEquals(listOf("data", "privacy"), opened)
+
+        composeRule.onNodeWithText("Plan").performClick()
+        composeRule.onNodeWithText("Plan settings").assertExists()
+        composeRule.onNodeWithText("Plan").performClick()
+        assertAbsent("Plan settings")
+    }
+
+    @Test
+    fun profileGoalPrompt_opensTheExistingGoalWizard() {
+        show()
+        composeRule.onNodeWithText("Choose a goal for your plan")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.wizard_pick_title)).assertExists()
+    }
+
+    @Test
     fun goalRow_unset_saysNotSetAndPicksOneGoal() {
         show()
+        composeRule.onNodeWithText("Plan").performClick()
 
         composeRule.onNodeWithText("Not set · pick one focused goal").assertExists()
     }
@@ -185,6 +224,7 @@ class YouScreenTest {
     @Test
     fun windowsRow_noneSet_saysTheNudgeComesOnDaysYouOpenSpartan() {
         show()
+        composeRule.onNodeWithText("Plan").performClick()
 
         composeRule.onNodeWithText(
             "None set · on days you open Spartan, a breathing-reset nudge 5 minutes before a tense moment",
@@ -195,6 +235,7 @@ class YouScreenTest {
     fun windowsRow_countsTheWindowsSet_oneAndMany() {
         val window = PressureWindow(id = "a", daysOfWeekMask = 0b10, startMinuteOfDay = 11 * 60, endMinuteOfDay = 12 * 60)
         show(MainUiState(pressureWindows = listOf(window, window.copy(id = "b"))))
+        composeRule.onNodeWithText("Plan").performClick()
 
         composeRule.onNodeWithText(
             "2 set · on days you open Spartan, a breathing-reset nudge 5 minutes before each",
@@ -205,6 +246,7 @@ class YouScreenTest {
     fun windowsRow_oneWindow_readsInTheSingular() {
         val window = PressureWindow(id = "a", daysOfWeekMask = 0b10, startMinuteOfDay = 11 * 60, endMinuteOfDay = 12 * 60)
         show(MainUiState(pressureWindows = listOf(window)))
+        composeRule.onNodeWithText("Plan").performClick()
 
         composeRule.onNodeWithText(
             "1 set · on days you open Spartan, a breathing-reset nudge 5 minutes before it",
@@ -400,6 +442,7 @@ class YouScreenTest {
     @Test
     fun switches_showTheRealSetting_onAndOff() {
         show(MainUiState(calmerTheme = true, wallpaperColours = false))
+        composeRule.onNodeWithText("Display").performClick()
 
         composeRule.onNodeWithText("Calmer theme").assertIsOn()
         composeRule.onNodeWithText("Wallpaper colours").assertIsOff()
@@ -409,6 +452,7 @@ class YouScreenTest {
     @Test
     fun switches_showTheRealSetting_offAndOn() {
         show(MainUiState(calmerTheme = false, wallpaperColours = true))
+        composeRule.onNodeWithText("Display").performClick()
 
         composeRule.onNodeWithText("Calmer theme").assertIsOff()
         composeRule.onNodeWithText("Wallpaper colours").assertIsOn()
@@ -447,7 +491,7 @@ class YouScreenTest {
         assertAbsent(context.getString(R.string.about_privacy_line))
         assertAbsent("SIL Open Font License")
 
-        composeRule.onNodeWithText("About Spartan").performClick()
+        composeRule.onNodeWithText("About").performClick()
         assertTrue(opened)
     }
 
@@ -481,6 +525,8 @@ class YouScreenTest {
     @Test
     fun everyTarget_isAtLeast48dp() {
         show()
+        composeRule.onNodeWithText("Plan").performClick()
+        composeRule.onNodeWithText("Display").performClick()
 
         val targets = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
         assertTrue(targets.size >= 13)
@@ -499,6 +545,8 @@ class YouScreenTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun at200PercentFont_textWrapsAndNothingIsClipped() {
         show(MainUiState(profile = UserProfileEntity(displayName = "Mark"), userAgeYears = 41), fontScale = 2f)
+        composeRule.onNodeWithText("Plan").performClick()
+        composeRule.onNodeWithText("Display").performClick()
 
         val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
         val texts = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)

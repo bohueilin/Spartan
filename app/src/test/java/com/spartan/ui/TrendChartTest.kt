@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 /**
  * The latest value's label never covers the line's last step: on a falling day the drop into
@@ -55,6 +56,39 @@ class TrendChartTest {
             )
         }
     }).around(composeRule)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun datedChart_drawsConsecutiveDays_andLeavesMissingDaysBlank() {
+        val dates = List(4) { LocalDate.of(2026, 9, 28).plusDays(it.toLong()) }
+        composeRule.setContent {
+            SpartanTheme {
+                Box(Modifier.width(312.dp)) {
+                    TrendChart(
+                        values = listOf(52.0, 58.0, 67.0),
+                        readingDates = listOf(dates[0], dates[1], dates[3]),
+                        axisDates = dates,
+                        dayLabels = listOf("Mon", "Tue", "Wed", "Thu"),
+                        color = Color.Red,
+                        summary = "Three recovery readings",
+                        latestLabel = "67%",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.activity.window.decorView
+        val image = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
+        val density = composeRule.density.density
+        fun hasLineAt(dp: Int): Boolean = (0 until image.height).any { y ->
+            val pixel = image.getPixel((dp * density).toInt(), y)
+            (pixel shr 16 and 0xFF) > 204 && (pixel shr 8 and 0xFF) < 90 && (pixel and 0xFF) < 90
+        }
+        // Four dates span 6–306 dp. Wednesday's gap must leave the Thursday point isolated.
+        assertTrue("The first two days should be connected", hasLineAt(56))
+        assertTrue("Wednesday should be empty", !hasLineAt(206))
+        assertTrue("The last point should still be drawn", hasLineAt(306))
+    }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels; the legacy canvas draws nothing

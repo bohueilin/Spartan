@@ -45,6 +45,34 @@ class PlanPreferencesTest {
     }
 
     @Test
+    fun firstSourceChoiceAndWelcomeMarkerAreCommittedTogether() = runBlocking {
+        store.finishWelcome(sample = false, nowMillis = 41L)
+        assertTrue(store.onboardingComplete.first())
+        assertFalse(store.sampleDataEnabled.first())
+        assertTrue(store.demoSeedCompleted.first())
+        assertEquals(41L, store.firstOpenMillis.first())
+        store.finishWelcome(sample = true, nowMillis = 42L)
+        assertFalse(store.sampleDataEnabled.first())
+        assertEquals(41L, store.firstOpenMillis.first())
+    }
+
+    @Test
+    fun sampleRequiresAnExplicitChoiceAfterErasure() = runBlocking {
+        store.finishWelcome(sample = true, nowMillis = 41L)
+        assertTrue(store.sampleDataEnabled.first())
+        assertFalse(store.demoSeedCompleted.first())
+        store.eraseLocalData {
+            store.finishWelcome(sample = true, nowMillis = 42L)
+            assertFalse(store.onboardingComplete.first())
+            assertFalse(store.sampleDataEnabled.first())
+        }
+        assertFalse(store.sampleDataEnabled.first())
+        store.finishWelcome(sample = true, nowMillis = 43L)
+        assertTrue(store.sampleDataEnabled.first())
+        assertTrue(store.demoSeedCompleted.first())
+    }
+
+    @Test
     fun absentKeys_readAsNotGiven() {
         runBlocking {
             val constraints = store.planConstraints.first()

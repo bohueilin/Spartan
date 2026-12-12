@@ -9,7 +9,7 @@ release build use the local WHOOP path. Importing an export works without signin
 | --- | --- |
 | Default debug | Sample data or a selected CSV import. The WHOOP OAuth callback is absent from the manifest. |
 | Missing or blank credentials, or the exact placeholder values from `.env.example` | The build uses the same offline path, even with the mock flag turned off. |
-| Configured personal debug | The app offers sign-in from You → Connections, including when an export is already present. |
+| Configured personal debug | Select Continue without data or import files at first launch. You → Data offers sign-in, including when an export is already present. |
 | Release with or without personal WHOOP settings | The WHOOP mock flag is true, both credential fields are empty and the WHOOP callback is absent from the manifest. |
 
 For a personal build, register the exact callback `com.spartan.oauth://whoop` in the

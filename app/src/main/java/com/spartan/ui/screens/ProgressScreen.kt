@@ -25,11 +25,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -79,14 +80,12 @@ import com.spartan.domain.engine.StreakSummary
 import com.spartan.domain.engine.Streaks
 import com.spartan.domain.engine.WeeklyDecision
 import com.spartan.domain.model.MetricType
-import com.spartan.ui.components.HeroCard
-import com.spartan.ui.components.HeroTextButton
+import com.spartan.ui.components.DaybreakHero
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.ListRow
 import com.spartan.ui.components.MeasureRing
 import com.spartan.ui.components.PageGutter
 import com.spartan.ui.components.PrimaryButton
-import com.spartan.ui.components.ScreenTitle
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SectionHeader
 import com.spartan.ui.components.SpartanCard
@@ -95,7 +94,6 @@ import com.spartan.ui.components.metricIcon
 import com.spartan.ui.components.toneColor
 import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.heroColors
 import com.spartan.ui.theme.metricAccent
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -162,10 +160,10 @@ fun ProgressScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item(key = "title") {
-                ScreenTitle(
-                    stringResource(R.string.progress_title),
-                    stringResource(R.string.progress_subtitle, range),
-                    trailing = if (showSamples) { { SampleDataChip() } } else null,
+                DaybreakHeader(
+                    title = stringResource(R.string.progress_title),
+                    showSample = showSamples,
+                    subtitle = stringResource(R.string.progress_subtitle, range),
                 )
             }
             if (loading) {
@@ -174,7 +172,10 @@ fun ProgressScreen(
             }
 
             item(key = "goal") {
-                GoalCard(state, onOpenWizard = { openWizard(it) }, onAbandon = onAbandonGoal, onResume = onResumeGoal)
+                GoalCard(
+                    state, onOpenWizard = { openWizard(it) }, onAbandon = onAbandonGoal, onResume = onResumeGoal,
+                    sleep = stats.firstOrNull { it.kind == WeekStatKind.AVG_SLEEP_PERFORMANCE },
+                )
             }
             val dueGoal = state.activeGoal?.takeIf { state.weeklyReviewDue }
             if (dueGoal != null) {
@@ -199,17 +200,33 @@ fun ProgressScreen(
                 }
             }
 
-            // The subtitle already names the week and its dates, so the header does not say it again.
-            item(key = "week-header") { SectionHeader(stringResource(R.string.progress_at_a_glance)) }
-            item(key = "stats") { WeekStatsGrid(stats) }
+            // Daily scores come first. The remaining measures keep their full definitions in review.
+            val highlights = stats.filter { it.kind == WeekStatKind.AVG_RECOVERY || it.kind == WeekStatKind.AVG_STRAIN }
+            val details = stats.filterNot { it in highlights || it.kind == WeekStatKind.ACTIVE_DAYS }
+            item(key = "week-header") {
+                Text(
+                    stringResource(R.string.progress_at_a_glance),
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = Spacing.md).semantics { heading() },
+                )
+            }
+            if (highlights.isNotEmpty()) item(key = "stats") { WeekStatsGrid(highlights, compact = true) }
             item(key = "consistency") {
                 val streak = remember(state.streakFlags, state.consistencyFlags) { consistencyStreak(state) }
-                // The active days are the stat tile's and a habit goal's seven-day count the hero ring's:
-                // this card shows runs, never either count again.
-                ProgressConsistencyCard(streak)
+                ProgressConsistencyCard(
+                    streak, today = today, active = stats.first { it.kind == WeekStatKind.ACTIVE_DAYS },
+                    days = state.consistencyFlags,
+                )
             }
 
-            item(key = "review-header") { SectionHeader(stringResource(R.string.progress_review_header)) }
+            item(key = "review-header") {
+                Text(
+                    stringResource(R.string.progress_review_header),
+                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = Spacing.md).semantics { heading() },
+                )
+            }
+            if (details.isNotEmpty()) item(key = "review-stats") { WeekStatsGrid(details) }
             if (review != null) {
                 item(key = "focus") {
                     SpartanCard {
@@ -355,7 +372,7 @@ internal fun weeklyRingCount(goal: Goal, progress: GoalProgress): Pair<Int, Int>
 }
 
 /**
- * The line under the goal ring. A habit goal's ring already states this week's count, so the line
+ * The line under the goal hero. A habit goal's ring already states this week's count, so the line
  * is only the engine's body-signal context ("Resting HR -1.5 bpm since your goal started") — never the count a
  * second time, and nothing without that context. An outcome goal keeps the engine's summary.
  */
@@ -404,7 +421,7 @@ internal val GOAL_RING_STROKE = 10.dp
 private val MIN_HERO_TEXT_WIDTH = 128.dp
 
 /** What a week stat counts. */
-internal enum class WeekStatKind { ACTIVE_DAYS, AVG_RECOVERY, AVG_SLEEP_PERFORMANCE, AVG_HRV, STRENGTH_SESSIONS }
+internal enum class WeekStatKind { ACTIVE_DAYS, AVG_RECOVERY, AVG_STRAIN, AVG_SLEEP_PERFORMANCE, AVG_HRV, STRENGTH_SESSIONS }
 
 /** One week stat: its real [value], and for a mean the [days] of data behind it. */
 internal data class WeekStat(val kind: WeekStatKind, val value: Int, val days: Int = 0)
@@ -430,7 +447,7 @@ internal fun weekMean(signal: Signal?, today: LocalDate): WeekMean? {
 }
 
 /**
- * This week's stats, in order: active days, the recovery / sleep-performance / HRV means that have
+ * This week's stats, in order: active days, the recovery / strain / sleep-performance / HRV means that have
  * data, and strength sessions once the weekly review exists. Every value is the user's own.
  */
 internal fun weekStats(state: MainUiState, today: LocalDate): List<WeekStat> = buildList {
@@ -439,6 +456,7 @@ internal fun weekStats(state: MainUiState, today: LocalDate): List<WeekStat> = b
         weekMean(state.signals.firstOrNull { it.metric == metric }, today)?.let { add(WeekStat(kind, it.value, it.days)) }
     }
     mean(WeekStatKind.AVG_RECOVERY, MetricType.RECOVERY_SCORE)
+    mean(WeekStatKind.AVG_STRAIN, MetricType.DAY_STRAIN)
     mean(WeekStatKind.AVG_SLEEP_PERFORMANCE, MetricType.SLEEP_PERFORMANCE)
     mean(WeekStatKind.AVG_HRV, MetricType.HRV_RMSSD)
     state.review?.let { add(WeekStat(WeekStatKind.STRENGTH_SESSIONS, it.strengthSessions.coerceAtLeast(0))) }
@@ -469,7 +487,7 @@ internal sealed interface ConsistencyLine {
  * when the streak engine says so; then the current run once it is named ([runNotes]), or a run just
  * started, or — with no run going — an invitation to the next one; the longest recent run when it
  * is longer; and the grace-day note. Never a 0 as the headline, and never a count of active days:
- * that is the stat tile's, as a habit goal's weekly count is the hero ring's.
+ * the week strip gives that count, as a habit goal's weekly count is the hero ring's.
  */
 internal fun consistencyLines(streak: StreakSummary): List<ConsistencyLine> = buildList {
     val runs = runNotes(streak)
@@ -544,13 +562,7 @@ internal const val BAND_AXIS_MULTIPLE = 2.0
 
 // --- Goal hero ---
 
-/**
- * The screen's one hero, first: the goal you are working toward with its ring (sessions against
- * the weekly target, or an outcome goal's share), on track or not in words, and Change / Retire as
- * quiet actions; a paused goal with Resume as the one primary action; or, with no goal, what a
- * focused goal does and the one primary action that opens the wizard ([onOpenWizard], pre-selected
- * on a preset when changing a goal). The ring re-settles only when its value changes.
- */
+/** A sleep goal leads with its measured week. Habit goals retain their uncapped session ring. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GoalCard(
@@ -558,31 +570,84 @@ internal fun GoalCard(
     onOpenWizard: (GoalPreset?) -> Unit,
     onAbandon: (String) -> Unit,
     onResume: (String) -> Unit,
+    sleep: WeekStat? = null,
 ) {
     val goal = state.activeGoal
     val paused = state.pausedGoal
-    val hero = heroColors()
-    HeroCard {
-        when {
-            goal != null -> {
-                val progress = state.goalProgress
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val fontScale = LocalDensity.current.fontScale
-                    val ringSize = goalRingSize(fontScale)
-                    when {
-                        progress?.onTrack == null -> Column { GoalHeroHeading(goal, null) }
-                        goalRingBeside(maxWidth, fontScale) -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { GoalHeroHeading(goal, progress) }
-                            Spacer(Modifier.width(Spacing.lg))
-                            GoalHeroRing(goal, progress, ringSize)
-                        }
-                        else -> Column(Modifier.fillMaxWidth()) {
-                            GoalHeroHeading(goal, progress)
-                            GoalHeroRing(goal, progress, ringSize, Modifier.align(Alignment.CenterHorizontally).padding(top = Spacing.lg))
+    val progress = state.goalProgress
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    Column(Modifier.fillMaxWidth()) {
+        DaybreakHero(dusk = true) {
+            when {
+                goal != null -> {
+                    // Only show the measured result once the engine has post-baseline evidence.
+                    val sleepTarget = goal.takeIf { it.type == GoalType.SLEEP_RECOVERY }
+                        ?.let { GoalPlanning.sleepTargetPercent(it) }?.takeIf { it.isFinite() }
+                    if (sleepTarget != null && sleep != null && progress?.onTrack != null) {
+                        Text(stringResource(R.string.daybreak_sleep_label), style = MaterialTheme.typography.labelSmall, color = ink)
+                        Text(
+                            stringResource(R.string.daybreak_sleep_mean, sleep.value),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = ink,
+                            modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
+                        )
+                        Text(
+                            pluralStringResource(R.plurals.daybreak_sleep_target, sleep.days, sleepTarget.roundToInt(), sleep.days),
+                            style = MaterialTheme.typography.bodyMedium, color = ink,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                        val status = stringResource(if (progress.onTrack) R.string.coach_goal_on_track else R.string.coach_goal_behind)
+                        val face = goalRingFace(goal, progress)
+                        val portion = if (face is GoalRingFace.Percent) {
+                            stringResource(R.string.progress_goal_ring_percent_a11y, face.percent)
+                        } else null
+                        Text(
+                            listOfNotNull(status, portion).joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium, color = ink,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                    } else {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val scale = LocalDensity.current.fontScale
+                            val ringSize = goalRingSize(scale)
+                            when {
+                                progress?.onTrack == null -> Column { GoalHeroHeading(goal, null) }
+                                goalRingBeside(maxWidth, scale) -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) { GoalHeroHeading(goal, progress) }
+                                    Spacer(Modifier.width(Spacing.lg))
+                                    GoalHeroRing(goal, progress, ringSize)
+                                }
+                                else -> Column(Modifier.fillMaxWidth()) {
+                                    GoalHeroHeading(goal, progress)
+                                    GoalHeroRing(goal, progress, ringSize, Modifier.align(Alignment.CenterHorizontally).padding(top = Spacing.lg))
+                                }
+                            }
                         }
                     }
                 }
-                // The ring states a habit goal's count; this line adds only its body-signal context.
+                else -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (paused != null) Icons.Outlined.PauseCircleOutline else Icons.Outlined.Flag,
+                            contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(stringResource(R.string.coach_goal_section), style = MaterialTheme.typography.labelSmall, color = ink)
+                    }
+                    Text(
+                        if (paused != null) stringResource(R.string.wizard_goal_paused, goalTitle(paused))
+                        else stringResource(R.string.progress_goal_hero_empty_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = ink,
+                        modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
+                    )
+                    Text(
+                        stringResource(if (paused != null) R.string.wizard_goal_paused_body else R.string.progress_goal_hero_empty_body),
+                        style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.padding(top = Spacing.sm),
+                    )
+                }
+            }
+        }
+        when {
+            goal != null -> {
                 val note = when {
                     progress == null -> null
                     progress.onTrack != null -> goalHeroNote(progress)
@@ -593,44 +658,28 @@ internal fun GoalCard(
                     else -> goalHeroNote(progress)
                 }
                 note?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = hero.contentVariant, modifier = Modifier.padding(top = Spacing.md))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
                 }
-                FlowRow(Modifier.padding(top = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    HeroTextButton(stringResource(R.string.wizard_goal_change), { onOpenWizard(GoalPreset.forGoalType(goal.type)) })
-                    HeroTextButton(stringResource(R.string.coach_goal_abandon), { onAbandon(goal.id) })
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { onOpenWizard(GoalPreset.forGoalType(goal.type)) }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                        Text(stringResource(R.string.wizard_goal_change))
+                    }
+                    TextButton(onClick = { onAbandon(goal.id) }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                        Text(stringResource(R.string.coach_goal_abandon))
+                    }
                 }
             }
             paused != null -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.PauseCircleOutline, contentDescription = null, tint = hero.contentVariant, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text(stringResource(R.string.coach_goal_section), style = MaterialTheme.typography.labelMedium, color = hero.contentVariant)
+                PrimaryButton(stringResource(R.string.wizard_goal_resume), { onResume(paused.id) }, Modifier.fillMaxWidth().padding(top = Spacing.md))
+                TextButton(onClick = { onOpenWizard(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)) {
+                    Text(stringResource(R.string.wizard_goal_new))
                 }
-                Text(
-                    stringResource(R.string.wizard_goal_paused, goalTitle(paused)),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = hero.content,
-                    modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
-                )
-                Text(stringResource(R.string.wizard_goal_paused_body), style = MaterialTheme.typography.bodyLarge, color = hero.contentVariant, modifier = Modifier.padding(top = Spacing.sm))
-                PrimaryButton(stringResource(R.string.wizard_goal_resume), { onResume(paused.id) }, Modifier.fillMaxWidth().padding(top = Spacing.xl), onHero = true)
-                HeroTextButton(stringResource(R.string.wizard_goal_new), { onOpenWizard(null) }, Modifier.fillMaxWidth().padding(top = Spacing.xs))
             }
-            else -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Flag, contentDescription = null, tint = hero.contentVariant, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text(stringResource(R.string.coach_goal_section), style = MaterialTheme.typography.labelMedium, color = hero.contentVariant)
-                }
-                Text(
-                    stringResource(R.string.progress_goal_hero_empty_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = hero.content,
-                    modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
-                )
-                Text(stringResource(R.string.progress_goal_hero_empty_body), style = MaterialTheme.typography.bodyLarge, color = hero.contentVariant, modifier = Modifier.padding(top = Spacing.sm))
-                PrimaryButton(stringResource(R.string.progress_goal_empty_title), { onOpenWizard(null) }, Modifier.fillMaxWidth().padding(top = Spacing.xl), onHero = true)
-            }
+            else -> PrimaryButton(
+                stringResource(R.string.progress_goal_empty_title),
+                { onOpenWizard(null) },
+                Modifier.fillMaxWidth().padding(top = Spacing.md),
+            )
         }
     }
 }
@@ -638,21 +687,21 @@ internal fun GoalCard(
 /** "YOUR GOAL", the goal's name and target (the hero's heading), and on track or not in words. */
 @Composable
 private fun GoalHeroHeading(goal: Goal, progress: GoalProgress?) {
-    val hero = heroColors()
-    Text(stringResource(R.string.coach_goal_section), style = MaterialTheme.typography.labelMedium, color = hero.contentVariant)
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    Text(stringResource(R.string.coach_goal_section), style = MaterialTheme.typography.labelMedium, color = ink)
     Text(
         goalTitle(goal),
-        style = MaterialTheme.typography.titleLarge,
-        color = hero.content,
+        style = MaterialTheme.typography.headlineSmall,
+        color = ink,
         modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
     )
     // Before the first session the ring still gives the target, but there is no pace to judge.
     progress?.takeUnless { it.sessionsThisWeek == 0 }?.onTrack?.let { onTrack ->
-        Surface(shape = MaterialTheme.shapes.small, color = hero.content.copy(alpha = 0.14f), contentColor = hero.content, modifier = Modifier.padding(top = Spacing.sm)) {
+        Surface(shape = MaterialTheme.shapes.small, color = ink.copy(alpha = 0.14f), contentColor = ink, modifier = Modifier.padding(top = Spacing.sm)) {
             Text(
                 stringResource(if (onTrack) R.string.coach_goal_on_track else R.string.coach_goal_behind),
                 style = MaterialTheme.typography.labelLarge,
-                color = hero.content,
+                color = ink,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
@@ -660,7 +709,7 @@ private fun GoalHeroHeading(goal: Goal, progress: GoalProgress?) {
 }
 
 /**
- * The goal ring on the hero, [ringSize] across: a white arc on the hero track — progress, never a
+ * The goal ring on the hero, [ringSize] across: an ink arc on the hero track — progress, never a
  * zone — filled to the engine's real fraction ([goalRingFraction]). A habit goal's count and its
  * short caption ("of 3", "to go") sit inside the ring; an outcome goal's share sits inside and its
  * caption ("of the way there", wider than the ring's inner circle) under the ring, centred and
@@ -670,7 +719,7 @@ private fun GoalHeroHeading(goal: Goal, progress: GoalProgress?) {
  */
 @Composable
 private fun GoalHeroRing(goal: Goal, progress: GoalProgress, ringSize: Dp, modifier: Modifier = Modifier) {
-    val hero = heroColors()
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
     val face = goalRingFace(goal, progress)
     val description = when (face) {
         is GoalRingFace.Count -> stringResource(R.string.progress_goal_ring_count_a11y, face.done, face.target)
@@ -689,13 +738,13 @@ private fun GoalHeroRing(goal: Goal, progress: GoalProgress, ringSize: Dp, modif
         modifier.width(ringSize).clearAndSetSemantics { description?.let { contentDescription = it } },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MeasureRing(goalRingFraction(progress), arcColor = hero.content, trackColor = hero.track, modifier = Modifier.size(ringSize), strokeWidth = GOAL_RING_STROKE) {
+        MeasureRing(goalRingFraction(progress), arcColor = ink, trackColor = ink.copy(alpha = 0.15f), modifier = Modifier.size(ringSize), strokeWidth = GOAL_RING_STROKE) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (numeral != null) {
-                    Text(numeral, style = MaterialTheme.typography.headlineMedium, color = hero.content)
-                    if (!captionUnder) caption?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = hero.contentVariant) }
+                    Text(numeral, style = MaterialTheme.typography.headlineMedium, color = ink)
+                    if (!captionUnder) caption?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = ink) }
                 } else {
-                    Icon(Icons.Outlined.Flag, contentDescription = null, tint = hero.contentVariant, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Outlined.Flag, contentDescription = null, tint = ink, modifier = Modifier.size(28.dp))
                 }
             }
         }
@@ -703,7 +752,7 @@ private fun GoalHeroRing(goal: Goal, progress: GoalProgress, ringSize: Dp, modif
             Text(
                 caption,
                 style = MaterialTheme.typography.labelMedium,
-                color = hero.contentVariant,
+                color = ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = Spacing.xs),
             )
@@ -782,6 +831,12 @@ internal fun weekStatCopy(stat: WeekStat): WeekStatCopy = when (stat.kind) {
         pluralStringResource(R.plurals.progress_avg_recovery_def, stat.days, stat.days),
         numeric = true,
     )
+    WeekStatKind.AVG_STRAIN -> WeekStatCopy(
+        stringResource(R.string.daybreak_strain),
+        formatMetricValue(stat.value.toDouble(), MetricType.DAY_STRAIN),
+        pluralStringResource(R.plurals.daybreak_strain_def, stat.days, stat.days),
+        numeric = true,
+    )
     WeekStatKind.AVG_SLEEP_PERFORMANCE -> WeekStatCopy(
         stringResource(R.string.progress_avg_sleep),
         formatMetricValue(stat.value.toDouble(), MetricType.SLEEP_PERFORMANCE),
@@ -807,14 +862,16 @@ internal fun weekStatCopy(stat: WeekStat): WeekStatCopy = when (stat.kind) {
  * ([statTileColumns]); tiles in a row share the taller one's height.
  */
 @Composable
-internal fun WeekStatsGrid(stats: List<WeekStat>) {
+internal fun WeekStatsGrid(stats: List<WeekStat>, compact: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = statTileColumns(maxWidth, LocalDensity.current.fontScale)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             stats.chunked(columns).forEach { row ->
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    row.forEach { StatTile(weekStatCopy(it), Modifier.weight(1f).fillMaxHeight()) }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    row.forEach {
+                        val count = if (compact) pluralStringResource(R.plurals.daybreak_recorded_days, it.days, it.days) else null
+                        StatTile(weekStatCopy(it), Modifier.weight(1f).fillMaxHeight(), count)
+                    }
                 }
             }
         }
@@ -823,16 +880,29 @@ internal fun WeekStatsGrid(stats: List<WeekStat>) {
 
 /** One stat: what it is, its value, and what it counts — one TalkBack node. */
 @Composable
-private fun StatTile(copy: WeekStatCopy, modifier: Modifier = Modifier) {
-    SpartanCard(modifier.semantics(mergeDescendants = true) {}, contentPadding = PaddingValues(Spacing.lg)) {
-        Text(copy.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+private fun StatTile(copy: WeekStatCopy, modifier: Modifier, shortDefinition: String?) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.semantics(mergeDescendants = true) {
+            if (shortDefinition != null) {
+                contentDescription = listOf(copy.label, copy.value, copy.definition).joinToString(". ")
+            }
+        }
+            .background(colors.surfaceVariant, MaterialTheme.shapes.large)
+            .padding(Spacing.md),
+    ) {
+        Text(copy.label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         Text(
             copy.value,
-            style = if (copy.numeric) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+            style = if (copy.numeric) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = Spacing.xs),
         )
-        Text(copy.definition, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.xs))
+        Text(
+            shortDefinition ?: copy.definition,
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
     }
 }
 
@@ -851,26 +921,77 @@ private fun ReviewList(title: String, lines: List<String>, tone: (String) -> Ton
 
 // --- Consistency ---
 
-/**
- * How steady the last two weeks have been, from [Streaks] ([consistencyLines]): "Back on track —
- * no reset" after a gap, the current and longest runs (named from two days, [runNotes]), a run just
- * started, the grace-day note, and an invitation when no run is going. The active-day count stays on
- * the stat tile and a habit goal's weekly count in the hero ring, so neither is said again here.
- */
+/** One week of recorded actions. A gap is a dash, never a failing score or a reset. */
 @Composable
-internal fun ProgressConsistencyCard(streak: StreakSummary) {
-    val lines = consistencyLines(streak)
-    SpartanCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(Icons.Outlined.CalendarMonth, MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(Spacing.lg))
-            Text(
-                stringResource(R.string.more_consistency_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
+private fun ActionWeek(days: List<Boolean>, today: LocalDate) {
+    if (days.size != 7) return
+    val locale = Locale.getDefault()
+    val dateFormat = DateTimeFormatter.ofPattern("EEEE, MMM d", locale)
+    val dates = days.indices.map { today.minusDays((days.lastIndex - it).toLong()) }
+    val summary = days.mapIndexed { index, done ->
+        stringResource(
+            if (done) R.string.daybreak_action_done else R.string.daybreak_action_gap,
+            dates[index].format(dateFormat),
+        )
+    }.joinToString(". ")
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.sm).clearAndSetSemantics { contentDescription = summary },
+    ) {
+        val narrow = maxWidth < 300.dp * LocalDensity.current.fontScale
+        val weekday = DateTimeFormatter.ofPattern(if (narrow) "EEEEE" else "EEE", locale)
+        Row(Modifier.fillMaxWidth()) {
+            days.forEachIndexed { i, done ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(dates[i].format(weekday), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Box(
+                        Modifier.padding(top = Spacing.sm).size(32.dp)
+                            .background(if (done) colors.primary else colors.surfaceVariant, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (done) Icons.Outlined.Check else Icons.Outlined.Remove,
+                            contentDescription = null,
+                            tint = if (done) colors.onPrimary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+/** The visible week describes actions. The longer-window streak keeps its own grace-day rules. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProgressConsistencyCard(
+    streak: StreakSummary,
+    today: LocalDate = LocalDate.now(),
+    active: WeekStat? = null,
+    days: List<Boolean> = emptyList(),
+) {
+    val lines = consistencyLines(streak)
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
+        if (active != null) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    stringResource(R.string.daybreak_action_label),
+                    style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(weekStatCopy(active).value, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+            }
+            ActionWeek(days, today)
+            Text(stringResource(R.string.daybreak_action_def), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        Text(
+            stringResource(R.string.more_consistency_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.onSurface,
+            modifier = Modifier.padding(top = Spacing.lg).semantics { heading() },
+        )
         lines.forEachIndexed { index, line ->
             val text = when (line) {
                 ConsistencyLine.BackOnTrack -> stringResource(R.string.more_back_on_track)
@@ -881,7 +1002,7 @@ internal fun ProgressConsistencyCard(streak: StreakSummary) {
                 ConsistencyLine.GraceUsed -> stringResource(R.string.more_grace_used)
             }
             when {
-                index == 0 -> Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = Spacing.md))
+                index == 0 -> Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(top = Spacing.xs))
                 line == ConsistencyLine.GraceUsed -> Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
                 else -> Text(
                     text,

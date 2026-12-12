@@ -12,6 +12,7 @@ The visible disclaimer in About and onboarding, and the full store description, 
 
 | Gate | Current evidence / required action |
 | --- | --- |
+| Android target | Daybreak compiles and targets API 36. Recheck the final upload artifact, its version code and device behavior. Local QA signing does not authorize a store upload. See [Daybreak evidence](DAYBREAK_BUILD.md). |
 | Health apps declaration | **Not submitted/verified.** Complete the declaration for the actual health and fitness features in the candidate artifact. Select the current Console categories that accurately describe activity planning, sleep, and wearable-data use. |
 | Public privacy policy | **Blocked.** No public Spartan policy URL exists in the repository/configuration reviewed. `SPARTAN_PRIVACY_POLICY_URL` defaults to blank. Supply an owner-approved, active HTTPS HTML URL available without login or geofencing, readable without downloads and not editable by visitors. Set it in the release configuration and Console; verify the in-app link on a device. Do not substitute a repository Markdown path or an invented URL. |
 | Developer/contact identity | **Blocked.** A real monitored support/privacy contact has not been supplied. The old `support@spartan.app` address was a placeholder, not verified contact information. Confirm the developer identity shown in Console and policy. |
@@ -20,7 +21,7 @@ The visible disclaimer in About and onboarding, and the full store description, 
 | Health Connect | Adapter dependency exists; default `USE_HEALTH_CONNECT=false`, no health permissions. Keep off in this candidate. Any activation needs separate permissions, consent, disclosure, feature validation and declaration review. |
 | Live integrations | WHOOP sign-in is limited to [explicitly configured personal debug builds](ANDROID_PERSONAL_SYNC.md). Release compiles empty WHOOP credentials and disables its callback. Calendar stays stubbed by default. Do not advertise live sync or real Calendar availability. Recheck the exact artifact before submission. |
 | Privacy controls | Verify import consent, disconnect, export destination notice, local delete, private-photo removal, and backup/transfer exclusions on the final release build. User-created exports and provider-held data remain under the user's control outside Spartan. |
-| Device and accessibility checks | Recorded emulator evidence covers 48dp controls, large fonts, Reduce Motion, photo lifecycle/restart and offline flow; see the implementation and follow-up device acceptance reports. See [the latest Android evidence](ANDROID_BUILD_REPORT.md) for emulator focus traversal. Human spoken-output review, physical-device picker feedback and Accessibility Scanner remain open. |
+| Device and accessibility checks | [Daybreak device results](DAYBREAK_BUILD.md) cover the Pixel update, tab navigation, plan explanation and picker cancellation. Emulator checks include large fonts, reduced motion, the photo lifecycle, offline flow and TalkBack focus. Human spoken-output review, physical photo replacement and removal, and Accessibility Scanner remain open. |
 
 ## SDK and data-flow inventory
 
