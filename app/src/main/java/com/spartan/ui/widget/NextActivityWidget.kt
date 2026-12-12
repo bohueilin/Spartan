@@ -29,11 +29,13 @@ import androidx.glance.unit.ColorProvider
 import com.spartan.R
 import com.spartan.data.local.HealthDao
 import com.spartan.data.local.MetricEntryEntity
+import com.spartan.data.local.PreferencesStore
 import com.spartan.data.local.toDomain
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.data.repository.HealthRepository
 import com.spartan.domain.engine.RecoveryZone
+import com.spartan.domain.engine.forPlanPrompts
 import com.spartan.domain.model.ActivityStatus
-import com.spartan.domain.model.MetricType
 import com.spartan.ui.theme.SpartanBands
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -49,10 +51,18 @@ import kotlin.math.roundToInt
  */
 internal data class WidgetVerdict(val zone: RecoveryZone, val recoveryScore: Int, val isSample: Boolean)
 
-/**
- * The verdict from [todaysRecovery] — today's RECOVERY_SCORE row ([HealthDao.latestReadingOnDay]) —
- * or null, shown as "Plan pending", when there is none. Never a guess from an older day.
- */
+/** Look up only the source that generated this morning's verdict. A fallback export can
+ * have a different score from the latest synced metric retained in personal history. */
+internal suspend fun currentWidgetVerdict(dao: HealthDao, prefs: PreferencesStore, today: Long): WidgetVerdict? =
+    when (prefs.verdictSource(today).first()) {
+        WhoopSource.NONE -> null
+        WhoopSource.SAMPLE -> widgetVerdict(dao.recoveryFrom(today, HealthRepository.SAMPLE_WHOOP_NOTE))
+        WhoopSource.LIVE -> widgetVerdict(dao.recoveryFrom(today, "WHOOP"))
+        WhoopSource.IMPORT -> dao.importedCyclesOn(listOf(today)).singleOrNull()?.recoveryScore
+            ?.takeIf { it in 0..100 }?.let { WidgetVerdict(RecoveryZone.of(it), it, isSample = false) }
+    }
+
+
 internal fun widgetVerdict(todaysRecovery: MetricEntryEntity?): WidgetVerdict? {
     val reading = todaysRecovery ?: return null
     val score = reading.value?.takeIf { it.isFinite() }?.roundToInt()?.coerceIn(0, 100) ?: return null
@@ -98,10 +108,11 @@ class NextActivityWidget : GlanceAppWidget() {
             .healthDao()
         val today = LocalDate.now().toEpochDay()
         val activities = runCatching {
-            dao.observeActivitiesForDay(today).first().map { it.toDomain() }
+            if (!PreferencesStore(context).onboardingComplete.first()) emptyList()
+            else dao.observeActivitiesForDay(today).first().map { it.toDomain() }
         }.getOrNull().orEmpty()
         // Snoozed means "remind me later", not done — it stays in the open set.
-        val next = activities
+        val next = activities.forPlanPrompts()
             .filter {
                 it.status == ActivityStatus.PLANNED ||
                     it.status == ActivityStatus.RESCHEDULED ||
@@ -112,7 +123,7 @@ class NextActivityWidget : GlanceAppWidget() {
         // "No plan yet", and a day of only-skipped activities never claims completion.
         val anyDone = activities.any { it.status == ActivityStatus.DONE }
         val verdict = runCatching {
-            widgetVerdict(dao.latestReadingOnDay(MetricType.RECOVERY_SCORE, today))
+            currentWidgetVerdict(dao, PreferencesStore(context), today)
         }.getOrNull()
         val muted = ColorProvider(Color(0xFF9DB0AB))
 

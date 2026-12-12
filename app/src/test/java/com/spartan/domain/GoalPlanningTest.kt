@@ -173,13 +173,17 @@ class GoalPlanningTest {
     }
 
     @Test
-    fun sleepDraft_withoutABaseline_usesALabelledDefault_andDropsTheUsualClause() {
+    fun sleepDraft_withoutABaseline_promisesOnlyTheGainItCanSave() {
         val d = GoalPlanning.draft(GoalPreset.SLEEP_BETTER, GoalBaselines())
         assertNull(d.baselineDisplayValue)
-        assertEquals(85.0, d.targetDisplayValue, 0.0)
         assertEquals(10.0 / 75.0 * 100.0, d.targetValue, 0.0001)
         assertEquals(3, d.weeks)
-        assertEquals("Get 85% of the sleep you need on most nights, and review in 3 weeks.", d.smartSentence)
+        assertTrue(d.smartSentence, d.smartSentence.contains("about 13% above your starting average"))
+        assertFalse(d.smartSentence, d.smartSentence.contains("85%"))
+        val pending = goalFrom(d).copy(status = GoalStatus.PAUSED)
+        assertNull(GoalPlanning.sleepTargetPercent(pending))
+        assertEquals(68.0, GoalPlanning.sleepTargetPercent(pending.copy(baselineValue = 60.0))!!, 1e-9)
+        assertEquals(100.0, GoalPlanning.sleepTargetPercent(pending.copy(baselineValue = 95.0))!!, 1e-9)
         // A broken reading is treated as unknown, not as a number.
         assertNull(GoalPlanning.draft(GoalPreset.SLEEP_BETTER, GoalBaselines(sleepPerformancePercent = Double.NaN)).baselineDisplayValue)
     }
@@ -701,6 +705,18 @@ class GoalPlanningTest {
         val sleep = goal(GoalType.SLEEP_RECOVERY, 10.0, baseline = 70.0, start = today - 7)
         val s = GoalEngine.progress(sleep, week(MetricType.SLEEP_PERFORMANCE, 77.0), today, 3, 3, 3)
         assertEquals(1.0, s.fraction, 0.01)
+    }
+
+    @Test
+    fun fractionalSleepTargetDoesNotBecomeASmallerWholeNumberInTheSummary() {
+        val sleep = goal(GoalType.SLEEP_RECOVERY, 4.8, baseline = 80.0, start = today - 7)
+        val gain = GoalEngine.progress(sleep, week(MetricType.SLEEP_PERFORMANCE, 81.6), today)
+        assertEquals(2.0 / 4.8, gain.fraction, 0.0001)
+        assertTrue(gain.summary, gain.summary.startsWith("2.0% higher since your goal started"))
+        val same = GoalEngine.progress(sleep, week(MetricType.SLEEP_PERFORMANCE, 80.0), today)
+        assertTrue(same.summary, same.summary.startsWith("About the same as your starting average"))
+        assertSafe(gain.summary)
+        assertSafe(same.summary)
     }
 
     @Test

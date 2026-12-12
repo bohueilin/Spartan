@@ -12,6 +12,9 @@ import com.spartan.ui.theme.rememberReducedMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTonalElevationEnabled
@@ -64,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,6 +88,7 @@ import com.spartan.ui.screens.ConnectionsScreen
 import com.spartan.ui.screens.DiagnosticsScreen
 import com.spartan.ui.screens.HealthyRangesScreen
 import com.spartan.ui.screens.InsightsScreen
+import com.spartan.ui.screens.LocalAccess
 import com.spartan.ui.screens.MainViewModel
 import com.spartan.ui.screens.MetricDetailScreen
 import com.spartan.ui.screens.OnboardingScreen
@@ -123,6 +129,33 @@ fun SpartanRoot(
     onRequestNotifications: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Activity-scoped so rotation and navigation during browser consent retain the callback.
+    val whoopLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            viewModel.finishWhoopSignIn(result.data)
+        } else {
+            viewModel.cancelWhoopSignIn()
+        }
+    }
+    val access by viewModel.localAccess.collectAsStateWithLifecycle()
+    if (access == LocalAccess.CHECKING) return
+    if (access != LocalAccess.READY) {
+        val message = when (access) {
+            LocalAccess.RETRY_DELETE -> R.string.privacy_erasure_retry
+            LocalAccess.RETRY_OPEN -> R.string.privacy_open_retry
+            else -> R.string.privacy_erasing
+        }
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(message), color = MaterialTheme.colorScheme.onBackground)
+                if (access != LocalAccess.DELETING) {
+                    Button(onClick = viewModel::retryLocalAccess) { Text(stringResource(R.string.privacy_retry)) }
+                }
+            }
+        }
+        return
+    }
+    if (state.initializing) return
     if (!state.onboardingComplete) {
         OnboardingScreen(onComplete = viewModel::completeOnboarding)
         return
@@ -276,12 +309,8 @@ fun SpartanRoot(
                                     onOpenRecoveryExplainer = { openMetric(MetricType.RECOVERY_SCORE) },
                                     onOpenMetric = openMetric,
                                     onRefresh = viewModel::loadToday,
-                                    onEnableReminders = {
-                                        // Settle first so the offer never re-renders behind the system dialog.
-                                        viewModel.settleRemindersOffer()
-                                        onRequestNotifications()
-                                    },
-                                    onDismissRemindersOffer = viewModel::settleRemindersOffer,
+                                    onEnableReminders = { viewModel.setPlanRemindersEnabled(true, onRequestNotifications) },
+                                    onDismissRemindersOffer = { viewModel.setPlanRemindersEnabled(false, onRequestNotifications) },
                                     bedtime = bedtime,
                                     onAddAction = viewModel::addAction,
                                     onMorningRevealPlayed = viewModel::markMorningRevealPlayed,
@@ -289,7 +318,11 @@ fun SpartanRoot(
                                 )
                             }
                             composable("insights") {
-                                InsightsScreen(state, openMetric, viewModel::addAction, onAddLabResult = { navController.navigate("addMetric") })
+                                InsightsScreen(
+                                    state, openMetric, viewModel::addAction,
+                                    onAddLabResult = { navController.navigate("addMetric") },
+                                    onOpenConnections = { navController.navigate("connections") },
+                                )
                             }
                             composable("progress") {
                                 ProgressScreen(
@@ -379,7 +412,17 @@ fun SpartanRoot(
                                 }
                                 ConnectionsScreen(
                                     state = state,
-                                    onConnectWhoop = viewModel::connectWhoop,
+                                    onConnectWhoop = {
+                                        viewModel.beginWhoopConnection()?.let { intent ->
+                                            try {
+                                                whoopLauncher.launch(intent)
+                                            } catch (_: android.content.ActivityNotFoundException) {
+                                                viewModel.cancelWhoopSignIn(browserUnavailable = true)
+                                            } catch (_: SecurityException) {
+                                                viewModel.cancelWhoopSignIn(browserUnavailable = true)
+                                            }
+                                        }
+                                    },
                                     onDisconnectWhoop = viewModel::disconnectWhoop,
                                     onImportWhoopCsv = {
                                         csvPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/octet-stream"))
@@ -392,7 +435,12 @@ fun SpartanRoot(
                                 )
                             }
                             composable("reminders") {
-                                ReminderSettingsScreen(onBack = back, state = state, onRequestNotifications = onRequestNotifications, onSave = viewModel::saveReminder)
+                                ReminderSettingsScreen(
+                                    onBack = back,
+                                    state = state,
+                                    onPlanRemindersChange = { viewModel.setPlanRemindersEnabled(it, onRequestNotifications) },
+                                    onSave = { viewModel.saveReminder(it, onRequestNotifications) },
+                                )
                             }
                             composable("privacy") { PrivacyScreen(state, onShareExport, viewModel::deleteAllLocalData, back) }
                             composable("about") { AboutScreen(onBack = back) }

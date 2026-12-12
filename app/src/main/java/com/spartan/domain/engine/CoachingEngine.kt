@@ -229,8 +229,8 @@ class CoachingEngine(
      * once as its in-context line, and the full disclaimer lives in You → About.
      */
     private fun safetyBannerFor(readiness: ReadinessSnapshot): String? = when {
-        readiness.band == ReadinessBand.REST ->
-            "Pushing hard on a low-recovery day rarely pays off. Keep intensity low and stop if anything hurts."
+        !readiness.isStale && readiness.band == ReadinessBand.REST ->
+            "For a low-recovery day, keep the effort easy and stop if anything hurts."
         else -> null
     }
 
@@ -321,7 +321,7 @@ class RuleBasedRecommendationSource(
 
         if (highStrainLowRecovery(readiness)) out += activeRecovery(day)
         if (poorSleep(readiness)) out += sleepHygiene(readiness, day)
-        if (lowHrvTrend(readiness)) out += breathwork(readiness, day)
+        if (lowHrvTrend(readiness)) out += breathwork(day)
         if (elevatedRhrTrend(readiness)) out += rhrCheckIn(readiness, day)
         if (options.missedGoalYesterday) out += quickWin(day)
         if (readiness.isStale) out += staleFallback(day)
@@ -413,7 +413,7 @@ class RuleBasedRecommendationSource(
     private fun activeRecovery(day: Long): DailyActivity = activity(day, "stretch",
         "10-minute stretch and reset", ActivityCategory.MOBILITY, ActivityPriority.RECOMMENDED,
         RuleIds.HIGH_STRAIN_LOW_RECOVERY, MetricType.DAY_STRAIN,
-        why = "Yesterday's strain was high while recovery is low, so active recovery beats another hard session.",
+        why = "A gentle stretch gives you a lighter option today.",
         steps = listOf("Light full-body stretching.", "Optional easy walk instead of intensity.",
             "Hydrate and refuel with protein."),
         minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.ANYTIME, note = null)
@@ -426,10 +426,11 @@ class RuleBasedRecommendationSource(
             "Aim for a consistent bedtime tonight.", "Keep the room cool and dark."),
         minutes = 20, intensity = Intensity.REST, time = TimeOfDay.EVENING, note = null)
 
-    private fun breathwork(r: ReadinessSnapshot, day: Long): DailyActivity = activity(day, "breathing",
+    // The HRV delta carries no count of prior nights. It can't establish a personal usual.
+    private fun breathwork(day: Long): DailyActivity = activity(day, "breathing",
         "5-minute breathing protocol", ActivityCategory.BREATHWORK, ActivityPriority.RECOMMENDED,
         RuleIds.LOW_HRV_TREND, MetricType.HRV_RMSSD,
-        why = "Your HRV is below your usual. Slow breathing is an easy way to downshift tonight.",
+        why = "Slow breathing gives you a few quiet minutes to wind down tonight.",
         steps = listOf("Sit comfortably.", "Inhale 4 seconds, exhale 6 seconds.",
             "Repeat for 5 minutes, relaxing the shoulders."),
         minutes = 5, intensity = Intensity.REST, time = TimeOfDay.EVENING, note = null)
@@ -437,7 +438,11 @@ class RuleBasedRecommendationSource(
     private fun rhrCheckIn(r: ReadinessSnapshot, day: Long): DailyActivity = activity(day, "hydrate-rest",
         "Hydration and easy-day check-in", ActivityCategory.HYDRATION, ActivityPriority.RECOMMENDED,
         RuleIds.ELEVATED_RHR_TREND, MetricType.RESTING_HEART_RATE,
-        why = "Resting heart rate is above your usual — a good cue to hydrate, ease intensity, and check how you slept.",
+        why = if (!r.isStale && r.rhrBaselineDays >= SignalEngine.MIN_BASELINE_DAYS) {
+            "Resting heart rate is above your usual — a good cue to hydrate, ease intensity, and check how you slept."
+        } else {
+            "Take a moment to check how you slept and how you feel today."
+        },
         steps = listOf("Front-load water this morning.", "Keep training easy today.",
             "If you feel unwell, rest and monitor how you feel."),
         minutes = 5, intensity = Intensity.REST, time = TimeOfDay.MORNING, note = null)
@@ -531,8 +536,8 @@ class RuleBasedRecommendationSource(
     private fun staleFallback(day: Long): DailyActivity = activity(day, "connect-whoop",
         "Ease in with a mobility flow", ActivityCategory.MOBILITY, ActivityPriority.RECOMMENDED,
         RuleIds.STALE_DATA_FALLBACK, MetricType.RECOVERY_SCORE,
-        why = "Today's WHOOP data isn't in yet. Here's a safe default while Spartan waits to personalize your plan.",
-        steps = listOf("10 minutes of easy mobility.", "Connect or sync WHOOP for a tailored plan."),
+        why = "Here’s an easy option while you wait for a new cycle.",
+        steps = listOf("10 minutes of easy mobility.", "Move gently within a comfortable range."),
         minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.ANYTIME, note = null)
 
     /**

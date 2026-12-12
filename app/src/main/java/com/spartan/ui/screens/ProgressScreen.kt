@@ -110,11 +110,11 @@ private val TRENDS = listOf(MetricType.RECOVERY_SCORE, MetricType.HRV_RMSSD, Met
 /**
  * Progress (spec §2): the goal hero first — the goal and its weekly ring, a paused goal waiting
  * for you, or goal setup as the screen's one primary action — then the weekly check-in when one is
- * due, this week's stats (each saying what it counts), forgiving consistency,
+ * due, the last seven days of stats (each saying what it counts), forgiving consistency,
  * the weekly review, links to the trends, and the training week.
  * Goals are set and changed in [GoalWizardSheet]; a custom goal still opens [GoalSetupSheet].
  * Consistency is forgiving by design (research §4.4): never a big 0, never "streak lost". The full
- * disclaimer lives in You → About; the projections keep their own illustrative-estimate line.
+ * disclaimer lives in You → About.
  */
 @Composable
 fun ProgressScreen(
@@ -139,8 +139,22 @@ fun ProgressScreen(
     val today = rememberCurrentDay()
     val range = remember(today) {
         val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
-        "${today.minusDays(6).format(fmt)} – ${today.format(fmt)}"
+        // Let the range wrap as a unit below the label at large text sizes.
+        "${today.minusDays(6).format(fmt)} – ${today.format(fmt)}".replace(' ', '\u00a0')
     }
+    val stats = remember(state.consistencyDays7, state.signals, review, today) { weekStats(state, today) }
+    val trends = remember(state.signals, today) {
+        TRENDS.mapNotNull { metric ->
+            state.signals.firstOrNull { it.metric == metric }
+                ?.let { presentationSignal(it, today) }
+                ?.takeIf { it.history.size >= 2 }
+        }
+    }
+    val loading = state.profile == null && !state.syncFailed
+    val goalUsesWearableData = state.goalProgress?.contextNote != null ||
+        (state.activeGoal?.type == GoalType.SLEEP_RECOVERY && state.goalProgress?.onTrack != null)
+    val showSamples = state.whoopIsMock && !loading &&
+        (stats.any { it.days > 0 } || trends.isNotEmpty() || goalUsesWearableData)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 600.dp).fillMaxSize(),
@@ -151,10 +165,10 @@ fun ProgressScreen(
                 ScreenTitle(
                     stringResource(R.string.progress_title),
                     stringResource(R.string.progress_subtitle, range),
-                    trailing = { if (state.showsSampleData) SampleDataChip() },
+                    trailing = if (showSamples) { { SampleDataChip() } } else null,
                 )
             }
-            if (state.profile == null && !state.syncFailed) {
+            if (loading) {
                 item(key = "loading") { TabLoadingSkeleton() }
                 return@LazyColumn
             }
@@ -165,7 +179,9 @@ fun ProgressScreen(
             val dueGoal = state.activeGoal?.takeIf { state.weeklyReviewDue }
             if (dueGoal != null) {
                 item(key = "weekly-check-in") {
-                    WeeklyCheckInCard(dueGoal, state.goalProgress?.summary) { decision ->
+                    // A habit's rolling count and context already appear in the hero above.
+                    val summary = state.goalProgress?.takeIf { it.sessionsThisWeek == null && it.onTrack != null }?.summary
+                    WeeklyCheckInCard(dueGoal, summary) { decision ->
                         // "Change it" only opens the wizard: the check-in counts once a new goal starts,
                         // so backing out of the sheet keeps this card for when the user is ready.
                         if (decision == WeeklyDecision.CHANGE) openWizard(GoalPreset.forGoalType(dueGoal.type)) else onWeeklyDecision(decision)
@@ -185,13 +201,10 @@ fun ProgressScreen(
 
             // The subtitle already names the week and its dates, so the header does not say it again.
             item(key = "week-header") { SectionHeader(stringResource(R.string.progress_at_a_glance)) }
-            item(key = "stats") {
-                val stats = remember(state.consistencyDays7, state.signals, review, today) { weekStats(state, today) }
-                WeekStatsGrid(stats)
-            }
+            item(key = "stats") { WeekStatsGrid(stats) }
             item(key = "consistency") {
                 val streak = remember(state.streakFlags, state.consistencyFlags) { consistencyStreak(state) }
-                // The active days are the stat tile's and a habit goal's weekly count the hero ring's:
+                // The active days are the stat tile's and a habit goal's seven-day count the hero ring's:
                 // this card shows runs, never either count again.
                 ProgressConsistencyCard(streak)
             }
@@ -240,7 +253,6 @@ fun ProgressScreen(
 
             // The charts live on Insights; here each signal is one row into its detail, so Progress
             // never repeats a chart without its usual band and labels.
-            val trends = TRENDS.mapNotNull { metric -> state.signals.firstOrNull { it.metric == metric && it.history.size >= 2 } }
             if (trends.isNotEmpty()) {
                 item(key = "trends") {
                     SectionHeader(stringResource(R.string.progress_trends))
@@ -332,7 +344,7 @@ internal fun consistencyStreak(state: MainUiState): StreakSummary =
     Streaks.summarize(state.streakFlags.ifEmpty { state.consistencyFlags })
 
 /**
- * A habit goal's weekly ring in words: the real sessions logged this week — uncapped, so 7 of a
+ * A habit goal's weekly ring in words: the real sessions logged in the last seven days — uncapped, so 7 of a
  * 5-session target reads "7 of 5" rather than the ring's full "5 of 5" — and the weekly target.
  * Null for goals that are not counted in sessions, or whose stored target is not a number.
  */
@@ -558,7 +570,7 @@ internal fun GoalCard(
                     val fontScale = LocalDensity.current.fontScale
                     val ringSize = goalRingSize(fontScale)
                     when {
-                        progress == null -> Column { GoalHeroHeading(goal, null) }
+                        progress?.onTrack == null -> Column { GoalHeroHeading(goal, null) }
                         goalRingBeside(maxWidth, fontScale) -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { GoalHeroHeading(goal, progress) }
                             Spacer(Modifier.width(Spacing.lg))
@@ -571,7 +583,16 @@ internal fun GoalCard(
                     }
                 }
                 // The ring states a habit goal's count; this line adds only its body-signal context.
-                progress?.let(::goalHeroNote)?.let {
+                val note = when {
+                    progress == null -> null
+                    progress.onTrack != null -> goalHeroNote(progress)
+                    goal.baselineValue != null && goal.type == GoalType.SLEEP_RECOVERY -> stringResource(R.string.progress_goal_sleep_next)
+                    goal.baselineValue != null && goal.type == GoalType.WEIGHT_LOSS -> stringResource(R.string.progress_goal_weight_next)
+                    goal.type == GoalType.SLEEP_RECOVERY -> stringResource(R.string.progress_goal_sleep_reading)
+                    goal.type == GoalType.WEIGHT_LOSS -> stringResource(R.string.progress_goal_weight_reading)
+                    else -> goalHeroNote(progress)
+                }
+                note?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = hero.contentVariant, modifier = Modifier.padding(top = Spacing.md))
                 }
                 FlowRow(Modifier.padding(top = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -625,8 +646,8 @@ private fun GoalHeroHeading(goal: Goal, progress: GoalProgress?) {
         color = hero.content,
         modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
     )
-    // Before there is a reading there is no status at all, never "On track" about nothing.
-    progress?.onTrack?.let { onTrack ->
+    // Before the first session the ring still gives the target, but there is no pace to judge.
+    progress?.takeUnless { it.sessionsThisWeek == 0 }?.onTrack?.let { onTrack ->
         Surface(shape = MaterialTheme.shapes.small, color = hero.content.copy(alpha = 0.14f), contentColor = hero.content, modifier = Modifier.padding(top = Spacing.sm)) {
             Text(
                 stringResource(if (onTrack) R.string.coach_goal_on_track else R.string.coach_goal_behind),
@@ -643,7 +664,7 @@ private fun GoalHeroHeading(goal: Goal, progress: GoalProgress?) {
  * zone — filled to the engine's real fraction ([goalRingFraction]). A habit goal's count and its
  * short caption ("of 3", "to go") sit inside the ring; an outcome goal's share sits inside and its
  * caption ("of the way there", wider than the ring's inner circle) under the ring, centred and
- * wrapping within its width. Ring and words are one TalkBack node ("2 of 3 this week"); the arc
+ * wrapping within its width. Ring and words are one TalkBack node ("2 of 3 in the last 7 days"); the arc
  * itself is decorative. A changed value re-settles the arc with a no-overshoot spring; reduce-motion
  * and the calmer theme snap it (MeasureRing).
  */
@@ -652,7 +673,7 @@ private fun GoalHeroRing(goal: Goal, progress: GoalProgress, ringSize: Dp, modif
     val hero = heroColors()
     val face = goalRingFace(goal, progress)
     val description = when (face) {
-        is GoalRingFace.Count -> stringResource(R.string.more_ring_this_week, face.done, face.target)
+        is GoalRingFace.Count -> stringResource(R.string.progress_goal_ring_count_a11y, face.done, face.target)
         is GoalRingFace.ToGo -> stringResource(R.string.progress_goal_ring_none_a11y, face.target)
         is GoalRingFace.Percent -> stringResource(R.string.progress_goal_ring_percent_a11y, face.percent)
         GoalRingFace.Mark -> null

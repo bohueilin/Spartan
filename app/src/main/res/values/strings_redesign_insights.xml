@@ -35,20 +35,21 @@
     <string name="insights_meaning_learning">Keep wearing WHOOP, and your usual range will show up here.</string>
     <!-- Recovery: its position against the usual AND its zone, so the line never contradicts the zone pill.
          Every WITHIN line opens with the pill's own words, "In your usual range". -->
-    <string name="insights_meaning_recovery_green_above">Higher than your usual, in the Green zone. A good day for a quality session if you feel up to it.</string>
-    <string name="insights_meaning_recovery_green_within">In your usual range, in the Green zone. Your planned training fits if you feel up to it.</string>
-    <string name="insights_meaning_recovery_green_below">Lower than your usual, but still in the Green zone. Your planned training fits; no need to push past it.</string>
-    <string name="insights_meaning_recovery_yellow_above">Higher than your usual, still in the Yellow zone. A steady, moderate session fits.</string>
-    <string name="insights_meaning_recovery_yellow_within">In your usual range, in the Yellow zone. A balanced day of steady work fits.</string>
+    <string name="insights_gentle_plan">Today’s plan stays gentle. Stop any activity that hurts.</string>
+    <string name="insights_meaning_recovery_green_above">Higher than your usual, in the Green zone. See Today for your next step.</string>
+    <string name="insights_meaning_recovery_green_within">In your usual range, in the Green zone. Follow your plan at a pace that feels comfortable.</string>
+    <string name="insights_meaning_recovery_green_below">Lower than your usual, still in the Green zone. Notice how you feel as you go.</string>
+    <string name="insights_meaning_recovery_yellow_above">Higher than your usual, still in the Yellow zone. See Today for your next step.</string>
+    <string name="insights_meaning_recovery_yellow_within">In your usual range, in the Yellow zone. Pace yourself today.</string>
     <string name="insights_meaning_recovery_yellow_below">Lower than your usual, in the Yellow zone. Easier movement fits today better than intensity.</string>
     <string name="insights_meaning_recovery_red_above">Higher than your usual, still in the Red zone. Keep today light and protect tonight\'s sleep.</string>
     <string name="insights_meaning_recovery_red_within">In your usual range, in the Red zone. Light movement and an early night fit today.</string>
     <string name="insights_meaning_recovery_red_below">Lower than your usual, in the Red zone. Gentle movement fits today better than intensity.</string>
     <string name="insights_meaning_hrv_above">Higher than your usual. Keep your sleep and training rhythm steady.</string>
-    <string name="insights_meaning_hrv_within">In your usual range. Consistent sleep and easy aerobic work help keep it here.</string>
-    <string name="insights_meaning_hrv_below">Lower than your usual. It often dips after short sleep, alcohol or hard training, so keep today easier and protect tonight\'s sleep.</string>
+    <string name="insights_meaning_hrv_within">In your usual range. Follow your usual routine if it feels right today.</string>
+    <string name="insights_meaning_hrv_below">Lower than your usual. Notice how you feel and compare it with your next few nights.</string>
     <string name="insights_meaning_rhr_above">Higher than your usual. Drink some water, keep training easy, and notice how you slept.</string>
-    <string name="insights_meaning_rhr_within">In your usual range. Regular easy aerobic work tends to lower it slowly, over months.</string>
+    <string name="insights_meaning_rhr_within">In your usual range. Look at the past few weeks for a longer view.</string>
     <string name="insights_meaning_rhr_below">Lower than your usual. A steady routine helps keep it there.</string>
     <string name="insights_meaning_sleep_above">You got more of the sleep you needed than usual. Keep the same rhythm tonight.</string>
     <string name="insights_meaning_sleep_within">In your usual range. Consistent bed and wake times keep it steady.</string>
@@ -56,7 +57,7 @@
     <string name="insights_meaning_debt_above">More sleep debt than usual. An earlier lights-out tonight is a start.</string>
     <string name="insights_meaning_debt_within">In your usual range for sleep debt.</string>
     <string name="insights_meaning_debt_below">Less sleep debt than usual.</string>
-    <string name="insights_meaning_respiratory_above">Higher than your usual. It can rise after hard effort, heat or a short night, so take it easy and notice how you feel.</string>
+    <string name="insights_meaning_respiratory_above">Higher than your usual. Look at the trend over several nights and notice how you feel.</string>
     <string name="insights_meaning_respiratory_within">In your usual range. It is one of your steadiest signals, so a change stands out.</string>
     <string name="insights_meaning_respiratory_below">Lower than your usual. It tends to stay steady, so the trend matters more than one night.</string>
     <string name="insights_meaning_strain_above">A bigger day than usual. Pair it with extra recovery tonight.</string>

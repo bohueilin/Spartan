@@ -17,6 +17,29 @@ data class WhoopImportData(
 }
 
 /**
+ * Separate files can describe the same wake-up day. New measurements replace older ones, but a
+ * sleep-only file cannot retract a recovery score or journal answer it never carried.
+ */
+internal fun WhoopCycleEntity.withEarlierFields(old: WhoopCycleEntity?): WhoopCycleEntity =
+    if (old == null) this else copy(
+        recoveryScore = recoveryScore ?: old.recoveryScore,
+        hrvMs = hrvMs ?: old.hrvMs,
+        restingHeartRate = restingHeartRate ?: old.restingHeartRate,
+        sleepPerformance = sleepPerformance ?: old.sleepPerformance,
+        sleepDurationHours = sleepDurationHours ?: old.sleepDurationHours,
+        sleepDebtHours = sleepDebtHours ?: old.sleepDebtHours,
+        respiratoryRate = respiratoryRate ?: old.respiratoryRate,
+        dayStrain = dayStrain ?: old.dayStrain,
+        energyKcal = energyKcal ?: old.energyKcal,
+        bedMinuteOfDay = bedMinuteOfDay ?: old.bedMinuteOfDay,
+        wakeMinuteOfDay = wakeMinuteOfDay ?: old.wakeMinuteOfDay,
+        sleepNeedHours = sleepNeedHours ?: old.sleepNeedHours,
+        journalCaffeine = journalCaffeine ?: old.journalCaffeine,
+        journalAlcohol = journalAlcohol ?: old.journalAlcohol,
+        journalLateMeal = journalLateMeal ?: old.journalLateMeal,
+    )
+
+/**
  * Joins the parsed WHOOP export files into one per-day record set. physiological_cycles.csv is
  * authoritative for recovery/strain/vitals; sleeps.csv refines bed/wake times and WHOOP's sleep
  * need to the MAIN sleep (the cycles file sometimes lists a nap's window); journal_entries.csv
@@ -52,10 +75,10 @@ object WhoopCsvMerger {
                 recoveryScore = c.recoveryScore,
                 hrvMs = c.hrvMs,
                 restingHeartRate = c.restingHeartRate,
-                sleepPerformance = c.sleepPerformance,
-                sleepDurationHours = c.sleepDurationHours,
-                sleepDebtHours = c.sleepDebtHours,
-                respiratoryRate = c.respiratoryRate,
+                sleepPerformance = c.sleepPerformance ?: sleep?.sleepPerformance,
+                sleepDurationHours = c.sleepDurationHours ?: sleep?.sleepDurationHours,
+                sleepDebtHours = c.sleepDebtHours ?: sleep?.sleepDebtHours,
+                respiratoryRate = c.respiratoryRate ?: sleep?.respiratoryRate,
                 dayStrain = c.dayStrain,
                 energyKcal = c.energyKcal,
                 bedMinuteOfDay = sleep?.bedMinuteOfDay ?: c.bedMinuteOfDay,

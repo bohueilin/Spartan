@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -262,6 +264,43 @@ class YouScreenTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun photoAndProfileActions_shareOneRowWhenTheyFit() {
+        show()
+
+        val add = composeRule.onNodeWithText("Add photo").fetchSemanticsNode().boundsInRoot
+        val edit = composeRule.onNode(editsProfile).fetchSemanticsNode().boundsInRoot
+        assertEquals(add.top, edit.top, 0.5f)
+        assertTrue(add.right < edit.left)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h1400dp")
+    fun savedPhotoAtDoubleText_hasSeparateFullSizeTargetsAndUnclippedLabels() {
+        show(MainUiState(profilePhoto = ProfilePhotoUiState(hasSavedPhoto = true)), fontScale = 2f)
+
+        val actions = listOf("Change photo", "Remove", "Edit profile").map { label ->
+            val button = composeRule.onNode(hasText(label) and hasClickAction())
+            button.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            val text = composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            val layout = layouts.single()
+            // A wrap-content button can measure its paragraph at the whole row's width.
+            // Check the actual glyphs against the visible bounds of each label.
+            assertFalse(label, layout.didOverflowHeight || layout.multiParagraph.didExceedMaxLines)
+            for (line in 0 until layout.lineCount) {
+                assertTrue(label, layout.getLineLeft(line) >= 0 && layout.getLineRight(line) <= text.boundsInRoot.width)
+                assertFalse(label, layout.isLineEllipsized(line))
+            }
+            button.fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue(actions.zipWithNext().all { (a, b) -> a.bottom <= b.top || a.right < b.left })
+        assertTrue(actions.first().bottom <= actions.last().top)
+    }
+
+    @Test
     fun photoError_showsInitialsAndHelpfulMessage() {
         show(MainUiState(profile = UserProfileEntity(displayName = "Bo-Huei Lin"),
             profilePhoto = ProfilePhotoUiState(hasError = true)))
@@ -289,7 +328,11 @@ class YouScreenTest {
         composeRule.onNodeWithText("Zoom").assertExists()
         composeRule.onNodeWithText("Move left or right").assertExists()
         composeRule.onNodeWithText("Move up or down").assertExists()
-        composeRule.onNodeWithText("Cancel").performClick()
+        for (label in listOf("Zoom", "Move left or right", "Move up or down")) {
+            composeRule.onNodeWithContentDescription(label).performScrollTo()
+                .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        }
+        composeRule.onNodeWithText("Cancel").performScrollTo().performClick()
         assertTrue(cancelled)
         assertFalse(saved)
     }

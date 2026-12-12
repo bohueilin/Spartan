@@ -5,9 +5,12 @@ import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
+import com.spartan.ui.screens.compactChartDates
 import com.spartan.ui.screens.detailChartSeries
 import com.spartan.ui.screens.detailDayLabels
 import com.spartan.ui.screens.improveActions
+import com.spartan.ui.screens.openVideo
+import com.spartan.domain.engine.VideoLibrary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,8 +20,28 @@ import java.util.Locale
 
 /** Metric detail on the JVM: what its chart charts, the day under each point, and which actions it lists. */
 class MetricDetailHelpersTest {
+    @Test
+    fun videoLaunch_isExplicitAndKeepsPersonalDataOutOfTheUrl() {
+        val guide = VideoLibrary.allGuides.first()
+        var url: String? = null
+        assertTrue(openVideo(guide) { url = it })
+        assertEquals(guide.url, url)
+        assertTrue(url!!.matches(Regex("https://www[.]youtube[.]com/watch[?]v=[A-Za-z0-9_-]+")))
+        assertFalse(openVideo(guide) { throw IllegalArgumentException() })
+        assertFalse(openVideo(guide) { throw SecurityException() })
+    }
+
 
     private val friday = LocalDate.of(2026, 10, 23)
+
+    @Test
+    fun datesKeepBothYearsAcrossNewYear_andCollapseOnlySharedParts() {
+        val end = LocalDate.of(2026, 1, 6)
+        assertEquals("Dec 31, 2025 – Jan 6, 2026", compactChartDates(end.minusDays(6), end, Locale.US))
+        assertEquals("Jan 1–6, 2026", compactChartDates(end.minusDays(5), end, Locale.US))
+        assertEquals("Jan 6 – Feb 6, 2026", compactChartDates(end, end.plusMonths(1), Locale.US))
+        assertEquals("Jan 6, 2026", compactChartDates(end, end, Locale.US))
+    }
 
     @Test
     fun aDailySignal_chartsItsOwnHistory_withItsDays() {

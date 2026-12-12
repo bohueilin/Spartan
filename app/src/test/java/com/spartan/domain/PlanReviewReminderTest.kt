@@ -102,14 +102,14 @@ class PlanReviewReminderTest {
 
         val labsOnly = ReviewEngine().summarize(metrics, emptyList(), referenceDate = today)
         assertEquals(listOf(ReviewEngine.NOTHING_NEEDS_ATTENTION), labsOnly.needsAttention)
-        assertEquals("No urgent trend flags from the current local data.", ReviewEngine.NOTHING_NEEDS_ATTENTION)
+        assertEquals("No changes suggested for your activity plan.", ReviewEngine.NOTHING_NEEDS_ATTENTION)
         assertEquals(118.0, labsOnly.latestFastingGlucose!!, 0.0)
         assertEquals("142/92", labsOnly.latestBp)
 
         // The user's own week still shows up there.
         val painLog = WorkoutLog(WorkoutType.STRENGTH, 30, 30, 6, painFlag = true, completedAt = today)
         val withPain = ReviewEngine().summarize(metrics, listOf(painLog), referenceDate = today)
-        assertEquals(listOf("Pain was reported; avoid progression until resolved."), withPain.needsAttention)
+        assertEquals(listOf("Pain was reported. Avoid increasing the effort while it hurts."), withPain.needsAttention)
     }
 
     @Test
@@ -220,7 +220,7 @@ class PlanReviewReminderTest {
         val summary = ReviewEngine().summarize(metrics = emptyList(), logs = emptyList())
 
         // 0% out of nothing is the absence of data, not a shortfall to be reported back.
-        assertFalse(summary.needsAttention.any { it.contains("below 60%") })
+        assertFalse(summary.needsAttention.any { it.contains("less than 60%") })
         assertFalse(summary.nextWeekFocus.contains("easier to complete"))
     }
 
@@ -237,22 +237,58 @@ class PlanReviewReminderTest {
         ReviewEngine().summarize(metrics, emptyList(), referenceDate = reviewDay, reflections = reflections).fromReflections
 
     @Test
+    fun reflections_newestReadingForEachNightWinsInEitherInputOrder() {
+        val nights = listOf(
+            sleep(1, 5.0).copy(id = 3),
+            sleep(1, 8.0).copy(id = 2),
+            sleep(2, 7.5).copy(id = 1),
+        )
+        val reflections = listOf(reflect(1, STRONG), reflect(2, STRONG))
+        for (readings in listOf(nights, nights.reversed())) {
+            assertEquals(listOf(keepReflecting), fromReflections(readings, reflections))
+        }
+    }
+
+    @Test
+    fun reviewSummary_countsEachDayOncePerMetric() {
+        val metrics = listOf(
+            MetricReading(MetricType.WEIGHT, 80.0, reviewDay, id = 4),
+            MetricReading(MetricType.RESTING_HEART_RATE, 62.0, reviewDay, id = 3),
+            MetricReading(MetricType.WEIGHT, 90.0, reviewDay, id = 2),
+            MetricReading(MetricType.WEIGHT, 82.0, reviewDay.minusDays(1), id = 1),
+        )
+        val review = ReviewEngine().summarize(metrics, emptyList(), referenceDate = reviewDay)
+        assertEquals(80.0, review.latestWeight!!, 0.0)
+        assertEquals(81.0, review.sevenDayWeightAverage!!, 0.0)
+        assertEquals(62.0, review.latestRhr!!, 0.0)
+    }
+
+    @Test
+    fun reflections_countOnlyDaysWithSleepRecordsAndNameTheWindow() {
+        val nights = listOf(sleep(1, 7.0), sleep(12, 7.5))
+        val reflections = listOf(reflect(1, STRONG), reflect(5, STRONG), reflect(12, STRONG))
+        assertEquals(
+            listOf("In the past 14 days, the 2 strong days with sleep records each came after at least 7 hours of sleep."),
+            fromReflections(nights, reflections),
+        )
+    }
+
+    @Test
     fun reflections_toughDaysAfterShortNightsNeedTwoQualifyingDays() {
         val one = fromReflections(listOf(sleep(1, 5.0)), listOf(reflect(1, TOUGH)))
         val two = fromReflections(listOf(sleep(1, 5.0), sleep(3, 5.5)), listOf(reflect(1, TOUGH), reflect(3, TOUGH)))
 
         assertEquals(listOf(keepReflecting), one)
         assertEquals(
-            listOf("Your 2 tough days both came after nights under 6 hours of sleep. Worth noticing as you plan this week's bedtimes."),
+            listOf("In the past 14 days, the 2 tough days with sleep records each came after less than 6 hours of sleep."),
             two,
         )
-        // Three or more read "all".
         val three = fromReflections(
             listOf(sleep(1, 5.0), sleep(3, 5.5), sleep(5, 4.5)),
             listOf(reflect(1, TOUGH), reflect(3, TOUGH), reflect(5, TOUGH)),
         )
         assertEquals(
-            listOf("Your 3 tough days all came after nights under 6 hours of sleep. Worth noticing as you plan this week's bedtimes."),
+            listOf("In the past 14 days, the 3 tough days with sleep records each came after less than 6 hours of sleep."),
             three,
         )
     }
@@ -271,7 +307,7 @@ class PlanReviewReminderTest {
         val reflections = listOf(reflect(0, STRONG), reflect(2, STRONG), reflect(4, STRONG))
 
         assertEquals(
-            listOf("Your 3 strong days all came after nights of 7 or more hours of sleep. A pattern worth noticing."),
+            listOf("In the past 14 days, the 3 strong days with sleep records each came after at least 7 hours of sleep."),
             fromReflections(metrics, reflections),
         )
         // Same evidence bar as the tough rule: one day, or one counterexample, says nothing.
@@ -304,7 +340,7 @@ class PlanReviewReminderTest {
         val shortNightsBefore = listOf(sleep(2, 5.0), sleep(4, 5.0), sleep(1, 8.0), sleep(3, 8.0))
         val shortNightsAfter = listOf(sleep(2, 8.0), sleep(4, 8.0), sleep(1, 5.0), sleep(3, 5.0))
 
-        assertTrue(fromReflections(shortNightsBefore, reflections).single().startsWith("Your 2 tough days"))
+        assertTrue(fromReflections(shortNightsBefore, reflections).single().contains("2 tough days with sleep records"))
         assertEquals(listOf(keepReflecting), fromReflections(shortNightsAfter, reflections))
     }
 

@@ -2,6 +2,8 @@ package com.spartan.ui
 
 import com.spartan.data.local.MetricEntryEntity
 import com.spartan.data.repository.HealthRepository
+import com.spartan.data.local.TargetEntity
+import com.spartan.ui.screens.isDemoTarget
 import com.spartan.domain.engine.AvoidOption
 import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.PendingReason
@@ -14,6 +16,10 @@ import com.spartan.domain.engine.WeeklyDecision
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.DailyReflection
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.MetricReading
+import com.spartan.ui.screens.forDisplay
+import com.spartan.ui.screens.forAssessments
+import com.spartan.ui.screens.forTrends
 import com.spartan.domain.model.PlannedWorkout
 import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.ReadinessSnapshot
@@ -56,6 +62,33 @@ import java.time.LocalDate
  * constraints, the reflection pre-fill, and the widget's verdict line.
  */
 class TodayStateTest {
+    @Test
+    fun legacySeedTargetsAreNotUserPreferences() {
+        val seed = TargetEntity(metricType = MetricType.RESTING_HEART_RATE, maxValue = 60.0, note = "Personal fitness target")
+        assertTrue(seed.isDemoTarget())
+        assertFalse(seed.copy(note = "My target").isDemoTarget())
+        assertFalse(seed.copy(maxValue = 61.0).isDemoTarget())
+    }
+
+    @Test
+    fun history_filtersBySourceBeforeLimitingAndKeepsEditableMissingValues() {
+        val day = LocalDate.ofEpochDay(20000)
+        fun reading(note: String, value: Double?, date: LocalDate = day) =
+            MetricReading(MetricType.RECOVERY_SCORE, value, date, note)
+        val demo = reading("Seed demo data", 89.0)
+        val sample = reading(HealthRepository.SAMPLE_WHOOP_NOTE, 74.0)
+        val real = reading("WHOOP", 52.0)
+        val manual = reading("", 68.0)
+        val pending = reading("", null)
+        val future = reading("", 81.0, day.plusDays(1))
+        val bad = reading("", Double.NaN)
+        val rows = listOf(demo, sample, real, manual, pending, future, bad)
+        assertEquals(listOf(real, manual, pending, future, bad), rows.forDisplay(sample = false))
+        assertEquals(listOf(demo, sample, manual), rows.forDisplay(sample = true).forTrends(day.toEpochDay()))
+        assertEquals(listOf(real, manual), rows.forDisplay(sample = false).forTrends(day.toEpochDay()))
+        assertEquals(listOf(real, manual, pending), rows.forDisplay(sample = false).forAssessments(day.toEpochDay()))
+    }
+
 
     private val today = 20_000L
 

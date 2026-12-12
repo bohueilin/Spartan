@@ -27,19 +27,37 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Route-level deep links (reminders, widgets). Note: AppAuth's
-                 RedirectUriReceiverActivity filters on the dedicated com.spartan.oauth scheme
-                 (appAuthRedirectScheme in app/build.gradle.kts), deliberately DISTINCT from this
-                 spartan:// scheme so OAuth redirects and app links never collide; redirect
-                 interception is mitigated by PKCE. Reminder/widget intents are package-scoped. -->
+            <!-- Reminder and widget deep links use a separate scheme from OAuth. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="spartan" android:host="today" />
-                <data android:scheme="spartan" android:host="connections" />
+                <data android:scheme="spartan" />
+                <data android:host="today" />
+                <data android:host="connections" />
             </intent-filter>
         </activity>
+
+        <!-- Replace the library's scheme-wide receiver. Only enabled providers may receive
+             callbacks, and the private target validates the URI before AppAuth parses it. -->
+        <activity android:name="net.openid.appauth.RedirectUriReceiverActivity" tools:node="remove" />
+        <activity
+            android:name=".data.security.OAuthRedirectActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity-alias
+            android:name=".CalendarRedirect"
+            android:enabled="${calendarRedirectEnabled}"
+            android:exported="${calendarRedirectEnabled}"
+            android:targetActivity=".data.security.OAuthRedirectActivity">
+            <intent-filter>
+                <action android:name="${calendarRedirectAction}" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.spartan.oauth" />
+                <data android:host="${calendarRedirectHost}" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Re-arm scheduling after app updates (WorkManager self-restores after reboot). -->
         <receiver
@@ -71,6 +89,7 @@
         <!-- On-demand WorkManager init: SpartanApp provides a HiltWorkerFactory configuration. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
+            android:exported="false"
             android:authorities="${applicationId}.androidx-startup"
             tools:node="merge">
             <meta-data

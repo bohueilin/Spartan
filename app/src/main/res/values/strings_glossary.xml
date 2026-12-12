@@ -38,7 +38,6 @@
     <string name="glossary_sleep_got_of_need">%1$s of about %2$s needed</string>
     <string name="glossary_debt_payback">Pay it back over a few nights, not one.</string>
     <string name="glossary_strain_target">Today\'s target: %1$s %2$d–%3$d</string>
-    <string name="glossary_population_label">General adult reference</string>
 
     <!-- TalkBack: one sentence for the numbers, after the spoken value ("HRV 58 ms"); the marks stay silent -->
     <string name="glossary_a11y_above">above your usual of %1$s</string>

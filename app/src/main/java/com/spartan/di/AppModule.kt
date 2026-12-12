@@ -15,6 +15,7 @@ import com.spartan.data.local.AppDatabase
 import com.spartan.data.local.HealthDao
 import com.spartan.data.local.PreferencesStore
 import com.spartan.data.local.WhoopCycleDao
+import com.spartan.data.repository.HealthRepository
 import com.spartan.data.security.EncryptedTokenStore
 import com.spartan.data.security.InMemoryTokenStore
 import com.spartan.data.security.SecureTokenStore
@@ -100,10 +101,11 @@ object AppModule {
     @Provides
     @Singleton
     fun provideSecureTokenStore(
+        @ApplicationContext context: Context,
         inMemory: dagger.Lazy<InMemoryTokenStore>,
         encrypted: dagger.Lazy<EncryptedTokenStore>,
     ): SecureTokenStore =
-        if (realIntegrationEnabled()) encrypted.get() else inMemory.get()
+        if (realIntegrationEnabled() || EncryptedTokenStore.exists(context)) encrypted.get() else inMemory.get()
 
     // --- WHOOP integration (mock by default; real client built, flag-gated off) ---
     @Provides
@@ -111,10 +113,7 @@ object AppModule {
     fun provideWhoopConfig(): WhoopConfig = WhoopConfig(
         clientId = BuildConfig.WHOOP_CLIENT_ID,
         clientSecret = BuildConfig.WHOOP_CLIENT_SECRET,
-        redirectUri = BuildConfig.WHOOP_REDIRECT_URI,
-        authUrl = BuildConfig.WHOOP_AUTH_URL,
-        tokenUrl = BuildConfig.WHOOP_TOKEN_URL,
-        apiBaseUrl = BuildConfig.WHOOP_API_BASE_URL,
+        enabled = BuildConfig.DEBUG && !BuildConfig.USE_MOCK_WHOOP && !BuildConfig.USE_HEALTH_CONNECT,
     )
 
     @Provides
@@ -128,19 +127,20 @@ object AppModule {
     @Provides
     @Singleton
     fun provideWhoopClient(
-        config: WhoopConfig,
+        auth: WhoopAuthManager,
         mock: dagger.Lazy<MockWhoopClient>,
         api: dagger.Lazy<WhoopApi>,
         healthConnect: dagger.Lazy<HealthConnectSource>,
         cycleDao: WhoopCycleDao,
+        repository: HealthRepository,
     ): WhoopClient {
         val configured = when {
             // Health Connect alternative (flag-gated; see HealthConnectSource for enable steps).
             BuildConfig.USE_HEALTH_CONNECT -> healthConnect.get()
-            BuildConfig.USE_MOCK_WHOOP || !config.isConfigured -> mock.get()
-            else -> RealWhoopClient(api.get())
+            !auth.isAvailable -> mock.get()
+            else -> RealWhoopClient(api.get(), auth::isConnected, repository::hasWhoopConsent)
         }
-        // Imported CSV data (the user's real export) always beats mock/API when present.
+        // The local wrapper prefers live data when signed in and falls back to imports.
         return LocalFirstWhoopClient(configured, cycleDao)
     }
 

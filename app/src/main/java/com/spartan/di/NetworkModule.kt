@@ -20,6 +20,7 @@ import okhttp3.Response
 import okhttp3.Route
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.io.IOException
 import javax.inject.Singleton
 
 /**
@@ -47,18 +48,17 @@ object NetworkModule {
     @Singleton
     fun provideWhoopApi(
         json: Json,
-        config: WhoopConfig,
-        tokenStore: SecureTokenStore,
         authManager: WhoopAuthManager,
     ): WhoopApi {
         val client = OkHttpClient.Builder()
-            .addInterceptor(bearerInterceptor(tokenStore, SecureTokenStore.WHOOP_ACCESS))
-            .authenticator(refreshAuthenticator(tokenStore, SecureTokenStore.WHOOP_ACCESS, whoopRefreshLock) {
+            .followRedirects(false)
+            .addInterceptor(bearerInterceptor(authManager::accessToken))
+            .authenticator(refreshAuthenticator(authManager::accessToken, whoopRefreshLock, authManager::rejectAccessToken) {
                 runBlocking { authManager.refresh() }.isSuccess
             })
             .build()
         return Retrofit.Builder()
-            .baseUrl(config.apiBaseUrl.ensureTrailingSlash())
+            .baseUrl(WhoopConfig.API_BASE_URL)
             .client(client)
             .addConverterFactory(json.asConverterFactory(JSON_MEDIA))
             .build()
@@ -69,12 +69,11 @@ object NetworkModule {
     @Singleton
     fun provideGoogleCalendarApi(
         json: Json,
-        tokenStore: SecureTokenStore,
         authManager: CalendarAuthManager,
     ): GoogleCalendarApi {
         val client = OkHttpClient.Builder()
-            .addInterceptor(bearerInterceptor(tokenStore, SecureTokenStore.GOOGLE_ACCESS))
-            .authenticator(refreshAuthenticator(tokenStore, SecureTokenStore.GOOGLE_ACCESS, googleRefreshLock) {
+            .addInterceptor(bearerInterceptor(authManager::accessToken))
+            .authenticator(refreshAuthenticator(authManager::accessToken, googleRefreshLock) {
                 runBlocking { authManager.refresh() }.isSuccess
             })
             .build()
@@ -86,14 +85,10 @@ object NetworkModule {
             .create(GoogleCalendarApi::class.java)
     }
 
-    internal fun bearerInterceptor(tokenStore: SecureTokenStore, key: String) = Interceptor { chain ->
-        val token = tokenStore.load(key)
-        val request = if (token.isNullOrBlank()) {
-            chain.request()
-        } else {
-            chain.request().newBuilder().addHeader("Authorization", "Bearer $token").build()
-        }
-        chain.proceed(request)
+    // Check again on the network thread. Consent may have been withdrawn after fetch began.
+    internal fun bearerInterceptor(accessToken: () -> String?) = Interceptor { chain ->
+        val token = accessToken()?.takeIf { it.isNotBlank() } ?: throw IOException("Signed out")
+        chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
     }
 
     /**
@@ -103,34 +98,25 @@ object NetworkModule {
      * waited (token changed under us), we skip the redundant refresh and just retry.
      */
     internal fun refreshAuthenticator(
-        tokenStore: SecureTokenStore,
-        key: String,
+        accessToken: () -> String?,
         lock: Any,
+        rejected: (String) -> Unit = {},
         refresh: () -> Boolean,
     ) = Authenticator { _: Route?, response: Response ->
-        if (priorResponseCount(response) >= 1) return@Authenticator null
         val failedToken = response.request.header("Authorization")?.removePrefix("Bearer ")
-        val refreshed = synchronized(lock) {
-            val current = tokenStore.load(key)
-            if (current != null && current != failedToken) true // another caller already refreshed
-            else refresh()
+            ?: return@Authenticator null
+        if (response.priorResponse?.code == 401) {
+            rejected(failedToken)
+            return@Authenticator null
         }
-        if (!refreshed) return@Authenticator null
-        val token = tokenStore.load(key) ?: return@Authenticator null
+        val token = synchronized(lock) {
+            val current = accessToken()?.takeIf { it.isNotBlank() } ?: return@Authenticator null
+            if (current != failedToken) current // another caller already refreshed
+            else if (refresh()) accessToken() else null
+        }
+        if (token.isNullOrBlank()) return@Authenticator null
         response.request.newBuilder().header("Authorization", "Bearer $token").build()
     }
-
-    private fun priorResponseCount(response: Response): Int {
-        var count = 0
-        var prior = response.priorResponse
-        while (prior != null) {
-            count++
-            prior = prior.priorResponse
-        }
-        return count
-    }
-
-    private fun String.ensureTrailingSlash() = if (endsWith("/")) this else "$this/"
 
     private val JSON_MEDIA = "application/json".toMediaType()
 }

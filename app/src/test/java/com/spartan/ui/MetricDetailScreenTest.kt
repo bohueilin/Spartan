@@ -24,8 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
+import com.spartan.domain.engine.CoachingEngine
+import com.spartan.domain.engine.CoachingOptions
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.ui.components.ChartDrawSession
 import com.spartan.ui.screens.DETAIL_MEANING_TAG
 import com.spartan.ui.screens.MainUiState
@@ -140,10 +143,56 @@ class MetricDetailScreenTest {
     }
 
     @Test
+    fun aGreenScoreCannotOverrideAGentlePlanInMetricDetail() {
+        val type = MetricType.RECOVERY_SCORE
+        val history = readings(type, 60.0, 59.0, 62.0, 58.0, 61.0, 82.0)
+        val plan = CoachingEngine().buildPlan(ReadinessSnapshot(day0.toEpochDay(), recoveryScore = 82), CoachingOptions(painFlag = true))
+        composeRule.setContent {
+            SpartanTheme {
+                MetricDetailScreen(
+                    MainUiState(readings = history, todayActivities = plan.activities), type,
+                    onBack = {}, onAdd = {}, onEdit = {}, onAddAction = { _, _ -> },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(DETAIL_MEANING_TAG)
+            .assertTextEquals("Today’s plan stays gentle. Stop any activity that hurts.")
+        assertTrue(everythingSaid().none { "quality session" in it || "10-minute mobility flow" in it })
+    }
+
+    @Test
     fun recoveryMeaning_followsItsZone() {
         // Usual 42–46% from the first five days; 64% is above it and still Yellow.
         show(MetricType.RECOVERY_SCORE, readings(MetricType.RECOVERY_SCORE, 40.0, 42.0, 44.0, 46.0, 48.0, 64.0))
         assertWellnessMeaning(R.string.insights_meaning_recovery_yellow_above)
+    }
+
+    @Test
+    fun chartCaptions_showActualDatesAndValues_withoutRepeatingTheRangeInTalkBack() {
+        show(MetricType.HRV_RMSSD, readings(MetricType.HRV_RMSSD, 60.0, 62.0, 64.0, 66.0, 68.0, 80.0))
+        composeRule.onNodeWithText("Dates · Oct 1–6, 2026", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("HRV · 60–80 ms", useUnmergedTree = true).assertExists()
+        val chart = composeRule.onNode(hasContentDescription("HRV, last 6 readings", substring = true))
+            .fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertTrue(chart, "Oct 1, 2026 to Oct 6, 2026" in chart)
+        assertEquals(chart, 1, Regex("60 ms").findAll(chart).count())
+        assertFalse(chart, "observed values" in chart)
+        composeRule.onNodeWithText("Dates · Oct 1–6, 2026").assertDoesNotExist()
+    }
+
+    @Test
+    fun labChart_excludesFutureReadings_andOrdersSameDayEntriesById() {
+        val type = MetricType.FASTING_GLUCOSE
+        val day = LocalDate.now()
+        show(type, listOf(
+            MetricReading(type, 94.0, day, id = 1),
+            MetricReading(type, 97.0, day, id = 2),
+            MetricReading(type, 99.0, day.plusDays(1), id = 3),
+        ))
+        composeRule.onNode(hasContentDescription("Fasting glucose, last 2 readings: lowest 94 mg/dL, highest 97 mg/dL, latest 97 mg/dL", substring = true)).assertExists()
+        composeRule.onNodeWithText("Up from your previous entry of 94 mg/dL.").assertExists()
+        // The raw future entry remains available for correction.
+        composeRule.onNodeWithText("99 mg/dL").assertExists()
     }
 
     @Test

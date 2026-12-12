@@ -47,7 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import com.spartan.ui.components.SpartanSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spartan.R
 import com.spartan.BuildConfig
+import com.spartan.data.local.ReminderEntity
 import com.spartan.data.local.ReminderFrequency
 import com.spartan.domain.model.ClinicalStatus
 import com.spartan.domain.model.MetricReading
@@ -248,9 +249,10 @@ private fun OnboardingHero() {
  */
 @Composable
 internal fun WhoopImportBanner(info: WhoopImportInfo) {
-    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("MMM d") }
-    val range = "${fmt.format(java.time.LocalDate.ofEpochDay(info.firstDayEpoch))} – " +
-        fmt.format(java.time.LocalDate.ofEpochDay(info.lastDayEpoch))
+    val first = java.time.LocalDate.ofEpochDay(info.firstDayEpoch)
+    val last = java.time.LocalDate.ofEpochDay(info.lastDayEpoch)
+    val fmt = java.time.format.DateTimeFormatter.ofPattern(if (first.year == last.year) "MMM d" else "MMM d, yyyy")
+    val range = if (first == last) fmt.format(first) else "${fmt.format(first)} – ${fmt.format(last)}"
     Surface(
         shape = RoundedCornerShape(Radius.card),
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -271,7 +273,7 @@ internal fun WhoopImportBanner(info: WhoopImportInfo) {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    stringResource(R.string.metrics_import_banner_body, info.days, range),
+                    pluralStringResource(R.plurals.metrics_import_banner_body, info.days, info.days, range),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -397,7 +399,7 @@ fun WorkoutCompletionScreen(
         )
         Text(stringResource(R.string.workout_rpe, rpe.roundToInt()))
         val effortDescription = stringResource(R.string.a11y_effort_slider)
-        Slider(
+        SpartanSlider(
             value = rpe,
             onValueChange = { rpe = it },
             valueRange = 1f..10f,
@@ -437,11 +439,29 @@ fun WorkoutCompletionScreen(
 fun ReminderSettingsScreen(
     onBack: () -> Unit,
     state: MainUiState,
-    onRequestNotifications: () -> Unit,
-    onSave: (String, String, String, Int, Int, Boolean, ReminderFrequency, Int) -> Unit,
+    onPlanRemindersChange: (Boolean) -> Unit,
+    onSave: (ReminderEntity) -> Unit,
 ) {
     DetailPage(stringResource(R.string.reminders_title), onBack) {
         if (state.notificationDenied) Text(stringResource(R.string.reminders_notifications_denied))
+        val planLabel = stringResource(R.string.reminders_plan_title)
+        SpartanCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Column(Modifier.weight(1f)) {
+                    Text(planLabel, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.reminders_plan_detail),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.planRemindersEnabled,
+                    onCheckedChange = onPlanRemindersChange,
+                    modifier = Modifier.semantics { contentDescription = planLabel },
+                )
+            }
+        }
         val exerciseReminder = state.reminders.firstOrNull { it.id == "exercise" }
         ReminderEditor(
             id = "exercise",
@@ -452,7 +472,6 @@ fun ReminderSettingsScreen(
             enabled = exerciseReminder?.enabled ?: false,
             frequency = exerciseReminder?.frequency ?: ReminderFrequency.DAILY,
             daysOfWeekMask = exerciseReminder?.daysOfWeekMask ?: 127,
-            onRequestNotifications = onRequestNotifications,
             onSave = onSave,
         )
         val loggingReminder = state.reminders.firstOrNull { it.id == "logging" }
@@ -465,7 +484,6 @@ fun ReminderSettingsScreen(
             enabled = loggingReminder?.enabled ?: false,
             frequency = loggingReminder?.frequency ?: ReminderFrequency.DAILY,
             daysOfWeekMask = loggingReminder?.daysOfWeekMask ?: 127,
-            onRequestNotifications = onRequestNotifications,
             onSave = onSave,
         )
     }
@@ -577,8 +595,7 @@ private fun ReminderEditor(
     enabled: Boolean,
     frequency: ReminderFrequency,
     daysOfWeekMask: Int,
-    onRequestNotifications: () -> Unit,
-    onSave: (String, String, String, Int, Int, Boolean, ReminderFrequency, Int) -> Unit,
+    onSave: (ReminderEntity) -> Unit,
 ) {
     var hourText by rememberSaveable(id, hour) { mutableStateOf(hour.toString()) }
     var minuteText by rememberSaveable(id, minute) { mutableStateOf(minute.toString()) }
@@ -587,6 +604,23 @@ private fun ReminderEditor(
     val parsedMinute = minuteText.toIntOrNull()
     val validTime = parsedHour in 0..23 && parsedMinute in 0..59
     val selectedDaysMask = daysMaskFor(selectedFrequency, daysOfWeekMask)
+
+    fun save(checked: Boolean) {
+        // Turning off must always work, even halfway through editing an invalid time.
+        if (checked && !validTime) return
+        onSave(
+            ReminderEntity(
+                id = id,
+                title = title,
+                body = body,
+                hour = if (validTime) parsedHour ?: hour else hour,
+                minute = if (validTime) parsedMinute ?: minute else minute,
+                enabled = checked,
+                frequency = selectedFrequency,
+                daysOfWeekMask = selectedDaysMask,
+            ),
+        )
+    }
 
     SpartanCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -597,10 +631,8 @@ private fun ReminderEditor(
                 }
                 Switch(
                     checked = enabled,
-                    onCheckedChange = { checked ->
-                        if (validTime && checked) onRequestNotifications()
-                        if (validTime) onSave(id, title, body, parsedHour ?: hour, parsedMinute ?: minute, checked, selectedFrequency, selectedDaysMask)
-                    },
+                    onCheckedChange = ::save,
+                    enabled = enabled || validTime,
                     // Names which reminder this switch controls — TalkBack otherwise hears "off, switch".
                     modifier = Modifier.semantics { contentDescription = title },
                 )
@@ -645,10 +677,7 @@ private fun ReminderEditor(
             }
             SecondaryButton(
                 stringResource(R.string.reminders_save),
-                {
-                    if (enabled) onRequestNotifications()
-                    onSave(id, title, body, parsedHour ?: hour, parsedMinute ?: minute, enabled, selectedFrequency, selectedDaysMask)
-                },
+                { save(enabled) },
                 Modifier.fillMaxWidth(),
                 enabled = validTime,
             )

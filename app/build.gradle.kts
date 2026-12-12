@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -25,7 +26,7 @@ android {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { localProps.load(it) }
     fun cfg(key: String, default: String = ""): String =
         localProps.getProperty(key) ?: System.getenv(key) ?: default
-    fun strField(value: String) = "\"" + value.replace("\"", "\\\"") + "\""
+    fun strField(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     defaultConfig {
         applicationId = "com.spartan"
@@ -36,45 +37,59 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // AppAuth (OAuth redirect) scheme. Deliberately DISTINCT from the spartan:// deep-link
-        // scheme: AppAuth's RedirectUriReceiverActivity filters on the whole scheme (no host),
-        // which would collide with spartan://today|connections.
+        // Test manifest merging still resolves AppAuth's library placeholder before removal.
         manifestPlaceholders["appAuthRedirectScheme"] = "com.spartan.oauth"
+        // The receiver checks the complete callback and the pending request. Only advertise
+        // the specific provider hosts for which this build can initiate authorization.
+        val calendarRedirect = cfg("GOOGLE_OAUTH_REDIRECT_URI", "com.spartan.oauth://google")
+        val calendarHost = runCatching { URI(calendarRedirect).host }.getOrNull()
+        manifestPlaceholders["calendarRedirectHost"] = calendarHost ?: "google"
+        val calendarEnabled = cfg("SPARTAN_USE_MOCK_CALENDAR") == "false" &&
+            cfg("GOOGLE_OAUTH_CLIENT_ID").isNotBlank() && calendarHost != null && calendarHost != "whoop"
+
+        manifestPlaceholders["calendarRedirectEnabled"] = calendarEnabled
+        manifestPlaceholders["calendarRedirectAction"] = if (calendarEnabled) "android.intent.action.VIEW" else "com.spartan.DISABLED"
 
         // Feature flags — default true => mock WHOOP + stub Calendar (no network, no credentials).
         buildConfigField("String", "SPARTAN_PRIVACY_POLICY_URL", strField(cfg("SPARTAN_PRIVACY_POLICY_URL")))
-        buildConfigField("boolean", "USE_MOCK_WHOOP", cfg("SPARTAN_USE_MOCK_WHOOP", "true"))
+        // Personal credentials are compiled only into explicitly opted-in debug builds below.
+        buildConfigField("boolean", "USE_MOCK_WHOOP", "true")
+        buildConfigField("String", "WHOOP_CLIENT_ID", strField(""))
+        buildConfigField("String", "WHOOP_CLIENT_SECRET", strField(""))
         buildConfigField("boolean", "USE_MOCK_CALENDAR", cfg("SPARTAN_USE_MOCK_CALENDAR", "true"))
         // Health Connect as a WHOOP alternative — adapter landed, OFF until manifest health
         // permissions + Play Health-apps declaration ship (see docs/Spartan_Enhancements.md §3).
         buildConfigField("boolean", "USE_HEALTH_CONNECT", cfg("SPARTAN_USE_HEALTH_CONNECT", "false"))
-        // WHOOP OAuth (blank unless configured).
-        buildConfigField("String", "WHOOP_CLIENT_ID", strField(cfg("WHOOP_CLIENT_ID")))
-        buildConfigField("String", "WHOOP_CLIENT_SECRET", strField(cfg("WHOOP_CLIENT_SECRET")))
-        buildConfigField("String", "WHOOP_REDIRECT_URI", strField(cfg("WHOOP_REDIRECT_URI", "com.spartan.oauth://whoop")))
-        buildConfigField("String", "WHOOP_AUTH_URL", strField(cfg("WHOOP_AUTH_URL", "https://api.prod.whoop.com/oauth/oauth2/auth")))
-        buildConfigField("String", "WHOOP_TOKEN_URL", strField(cfg("WHOOP_TOKEN_URL", "https://api.prod.whoop.com/oauth/oauth2/token")))
-        buildConfigField("String", "WHOOP_API_BASE_URL", strField(cfg("WHOOP_API_BASE_URL", "https://api.prod.whoop.com/developer")))
         // Google Calendar OAuth (blank unless configured).
         buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", strField(cfg("GOOGLE_OAUTH_CLIENT_ID")))
-        buildConfigField("String", "GOOGLE_OAUTH_REDIRECT_URI", strField(cfg("GOOGLE_OAUTH_REDIRECT_URI", "com.spartan.oauth://google")))
+        buildConfigField("String", "GOOGLE_OAUTH_REDIRECT_URI", strField(calendarRedirect))
     }
 
     buildFeatures {
         buildConfig = true
     }
 
+    val clientId = cfg("WHOOP_CLIENT_ID").trim()
+    val secret = cfg("WHOOP_CLIENT_SECRET").trim()
+    // A typo, sample placeholder or incomplete configuration must stay offline.
+    val personalWhoop = cfg("SPARTAN_USE_MOCK_WHOOP") == "false" && cfg("SPARTAN_USE_HEALTH_CONNECT") != "true" &&
+        clientId.isNotEmpty() && clientId.all { it in '!'..'~' } && clientId != "your_whoop_client_id" &&
+        secret.isNotEmpty() && secret.all { it in '!'..'~' } && secret != "your_whoop_client_secret"
+
     buildTypes {
+        debug {
+            if (personalWhoop) {
+                buildConfigField("boolean", "USE_MOCK_WHOOP", "false")
+                buildConfigField("String", "WHOOP_CLIENT_ID", strField(clientId))
+                buildConfigField("String", "WHOOP_CLIENT_SECRET", strField(secret))
+            }
+        }
         release {
             // Play-ready: shrink + obfuscate. Signing is configured locally per
             // docs/RELEASE_CHECKLIST.md (never committed); unsigned artifacts still build.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // An OAuth client secret must never ship inside a public APK: release builds always
-            // compile it out, and WhoopAuthManager falls back to PKCE-only public-client auth.
-            // A secret set in local.properties therefore only ever reaches debug builds.
-            buildConfigField("String", "WHOOP_CLIENT_SECRET", "\"\"")
         }
     }
 
@@ -91,6 +106,10 @@ android {
     }
 
     sourceSets {
+        // A disabled build has no WHOOP entry point, even via an explicit intent.
+        if (personalWhoop) {
+            getByName("debug").manifest.srcFile("src/personalDebug/AndroidManifest.xml")
+        }
         // Expose committed Room schema history to the instrumentation migration test.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
@@ -139,6 +158,10 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.room:room-ktx:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Await WorkManager's ListenableFuture when re-anchoring the next local morning.
+    implementation("androidx.concurrent:concurrent-futures-ktx:1.1.0")
+    // Already on the runtime path. Guava substitutes an empty listenablefuture module.
+    compileOnly("com.google.guava:guava:31.1-android")
     implementation("com.google.dagger:hilt-android:2.52")
     implementation("androidx.hilt:hilt-work:1.2.0") // @HiltWorker for DailyPlanRefreshWorker
     implementation("com.google.android.play:review-ktx:2.0.2") // in-app review prompt

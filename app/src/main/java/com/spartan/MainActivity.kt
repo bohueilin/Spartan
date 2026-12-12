@@ -42,10 +42,7 @@ class MainActivity : ComponentActivity() {
             SpartanTheme(calmer = uiState.calmerTheme, wallpaperColours = uiState.wallpaperColours) {
                 val notificationLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
-                ) { granted -> viewModel.setNotificationDenied(!granted) }
-                LaunchedEffect(Unit) {
-                    viewModel.seed()
-                }
+                ) { granted -> viewModel.onNotificationPermissionResult(granted) }
                 // In-app review at positive moments only (rate-limited in the ViewModel); the Play
                 // API decides whether a dialog is actually shown.
                 LaunchedEffect(uiState.requestReview) {
@@ -80,6 +77,9 @@ class MainActivity : ComponentActivity() {
                     onRequestNotifications = {
                         if (Build.VERSION.SDK_INT >= 33) {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            // On older Android versions a blocked channel can only be changed in Settings.
+                            viewModel.onNotificationPermissionResult(false)
                         }
                     },
                 )

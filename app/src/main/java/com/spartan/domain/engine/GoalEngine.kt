@@ -116,9 +116,8 @@ object GoalEngine {
                         adjusted = requested.copy(
                             targetEpochDay = requested.startEpochDay + safeWeeks * 7L,
                         ),
-                        why = "Sustainable loss is about 1–2 lb per week, so " +
-                            "${requested.targetValue.toInt()} lb fits better in $safeWeeks weeks. " +
-                            "Faster than that tends to rebound.",
+                        why = "Spartan uses a planning pace of about 1–2 lb per week. " +
+                            "That gives you $safeWeeks weeks for this goal.",
                     )
                 }
             }
@@ -131,9 +130,8 @@ object GoalEngine {
                         adjusted = requested.copy(
                             targetEpochDay = requested.startEpochDay + safeWeeks * 7L,
                         ),
-                        why = "Sleep gains compound gradually — aim for " +
-                            "${requested.targetValue.toInt()}% over $safeWeeks weeks of " +
-                            "consistent bed and wake times.",
+                        why = "Spartan spread your goal over $safeWeeks weeks to give you time " +
+                            "to try a consistent bedtime and wake time.",
                     )
                 }
             }
@@ -250,10 +248,12 @@ object GoalEngine {
             } else {
                 "${roundTo1(achieved)} of ${goal.targetValue.toInt()} lb down, $remainingWeeks wk left"
             }
-            else -> if (achieved < 0) {
-                "${roundTo1(-achieved)}% lower since your goal started, $remainingWeeks wk left"
-            } else {
-                "${roundTo1(achieved)}% of ${goal.targetValue.toInt()}% gained, $remainingWeeks wk left"
+            // The wizard stores a fractional relative gain. The title already gives the absolute
+            // target. Truncating the gain to an integer here would contradict the ring.
+            else -> when {
+                Math.round(achieved * 10) == 0L -> "About the same as your starting average, $remainingWeeks wk left"
+                achieved < 0 -> "${roundTo1(-achieved)}% lower since your goal started, $remainingWeeks wk left"
+                else -> "${roundTo1(achieved)}% higher since your goal started, $remainingWeeks wk left"
             }
         }
         return GoalProgress(fraction = fraction, timeFraction = timeFraction, onTrack = onTrack, summary = summary)

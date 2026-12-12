@@ -20,18 +20,23 @@
     <string name="today_holding_note_no_data">No WHOOP data yet</string>
     <!-- The number inside the ring; the percent sign is set smaller so the number fits the ring. -->
     <string name="today_ring_value">%1$d%%</string>
+    <string name="today_recovery_details">Recovery details</string>
 
     <!-- The one primary action under the hero, shown only while an action is open; once every action
          is resolved there is none, and the Tonight card owns the night. Both name the action, so the
          next step shows without scrolling. Each TalkBack label starts with the visible text and
          says what the tap does. -->
+    <string name="today_primary_guidance">Review today’s guidance</string>
+    <string name="today_primary_guidance_a11y">Review today’s guidance. %1$s</string>
     <string name="today_primary_start">Start: %1$s</string>
     <string name="today_primary_start_a11y">Start: %1$s. Opens its steps</string>
     <string name="today_primary_next">Next: %1$s</string>
     <string name="today_primary_next_a11y">Next: %1$s. Opens its steps</string>
 
-    <!-- "Why today?": a fixed subtitle, so the card never repeats the hero's zone, number and comparison. -->
-    <string name="today_why_subtitle">What shaped today\'s plan</string>
+    <!-- Instruction pager in the action sheet. -->
+    <string name="today_step_count">Step %1$d of %2$d</string>
+    <string name="today_step_previous">Previous step</string>
+    <string name="today_step_next">Next step</string>
 
     <!-- The Tonight card's button when there is no bedtime target. -->
     <string name="today_set_bedtime">Set your usual bedtime</string>

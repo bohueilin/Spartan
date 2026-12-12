@@ -1,9 +1,11 @@
 package com.spartan.data
 
+import com.spartan.BuildConfig
 import com.spartan.data.security.InMemoryTokenStore
 import com.spartan.data.security.SecureTokenStore.Companion.GOOGLE_ACCESS
 import com.spartan.data.security.SecureTokenStore.Companion.WHOOP_ACCESS
 import com.spartan.data.security.SecureTokenStore.Companion.WHOOP_REFRESH
+import com.spartan.di.AppModule
 import com.spartan.di.NetworkModule
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -11,14 +13,32 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 /** Token storage plus the bearer/401-refresh plumbing every real API call goes through. */
 class TokenAuthTest {
 
     private val store = InMemoryTokenStore()
     private var refreshCalls = 0
+    private val rejected = mutableListOf<String>()
+
+    @Test
+    fun releaseAndMockBuilds_excludeWhoopCredentialsAndCannotEnableOAuth() {
+        val config = AppModule.provideWhoopConfig()
+        if (!BuildConfig.DEBUG || BuildConfig.USE_MOCK_WHOOP || BuildConfig.USE_HEALTH_CONNECT) {
+            assertTrue(BuildConfig.USE_MOCK_WHOOP)
+            assertTrue(BuildConfig.WHOOP_CLIENT_SECRET.isEmpty())
+            assertTrue(BuildConfig.WHOOP_CLIENT_ID.isEmpty())
+            assertFalse(config.isConfigured)
+        } else {
+            assertTrue(config.isConfigured)
+        }
+    }
 
     @Test
     fun inMemoryStore_roundTripsAndClears() {
@@ -37,11 +57,11 @@ class TokenAuthTest {
     }
 
     @Test
-    fun bearerInterceptor_addsHeaderOnlyWhenTokenStored() {
+    fun bearerInterceptor_blocksSignedOutRequests() {
         val seen = mutableListOf<Request>()
         // The second interceptor answers in place of the server, so no network is touched.
         val client = OkHttpClient.Builder()
-            .addInterceptor(NetworkModule.bearerInterceptor(store, WHOOP_ACCESS))
+            .addInterceptor(NetworkModule.bearerInterceptor { store.load(WHOOP_ACCESS) })
             .addInterceptor { chain ->
                 seen += chain.request()
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
@@ -50,12 +70,19 @@ class TokenAuthTest {
             .build()
         val call = { client.newCall(Request.Builder().url(URL).build()).execute().close() }
 
-        call()
+        assertThrows(IOException::class.java) { call() }
+        store.save(WHOOP_ACCESS, " ")
+        assertThrows(IOException::class.java) { call() }
         store.save(WHOOP_ACCESS, "t1")
         call()
 
-        assertNull(seen[0].header("Authorization"))
-        assertEquals("Bearer t1", seen[1].header("Authorization"))
+        assertEquals("Bearer t1", seen.single().header("Authorization"))
+    }
+
+    @Test
+    fun authenticator_doesNotRefreshAfterDisconnect() {
+        assertNull(authenticator { true }.authenticate(null, unauthorized("old")))
+        assertEquals(0, refreshCalls)
     }
 
     @Test
@@ -78,6 +105,7 @@ class TokenAuthTest {
         store.save(WHOOP_ACCESS, "new")
         val second = unauthorized("new", prior = unauthorized("old"))
         assertNull(authenticator { true }.authenticate(null, second))
+        assertEquals(listOf("new"), rejected)
         assertEquals(0, refreshCalls)
     }
 
@@ -90,7 +118,7 @@ class TokenAuthTest {
     }
 
     private fun authenticator(refresh: () -> Boolean) =
-        NetworkModule.refreshAuthenticator(store, WHOOP_ACCESS, Any()) { refreshCalls++; refresh() }
+        NetworkModule.refreshAuthenticator({ store.load(WHOOP_ACCESS) }, Any(), rejected::add) { refreshCalls++; refresh() }
 
     private fun unauthorized(bearer: String, prior: Response? = null): Response =
         Response.Builder()

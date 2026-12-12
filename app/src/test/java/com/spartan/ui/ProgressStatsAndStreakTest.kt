@@ -103,8 +103,8 @@ class ProgressStatsAndStreakTest {
     fun anEmptyWeek_readsForgivingly_neverALoneZero() {
         showStats(listOf(WeekStat(WeekStatKind.ACTIVE_DAYS, 0), WeekStat(WeekStatKind.STRENGTH_SESSIONS, 0)))
 
-        composeRule.onNodeWithText("Strength sessions").assert(hasText("None yet this week"))
-        composeRule.onNodeWithText("Active days").assert(hasText("Starting this week"))
+        composeRule.onNodeWithText("Strength sessions").assert(hasText("None logged"))
+        composeRule.onNodeWithText("Active days").assert(hasText("None recorded"))
         composeRule.onAllNodesWithText("0", useUnmergedTree = true).assertCountEquals(0)
     }
 
@@ -151,40 +151,40 @@ class ProgressStatsAndStreakTest {
         composeRule.onNodeWithText("goal session", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("this week", substring = true).assertDoesNotExist()
         // A one-day run is never named: it read as failure.
-        composeRule.onNodeWithText("run:", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("1 active day", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun aSteadyRun_leadsWithItsRun_andTheGraceNote() {
+    fun aSteadyStreak_countsOnlyActiveDays_andExplainsGrace() {
         composeRule.setContent {
             SpartanTheme { ProgressConsistencyCard(StreakSummary(currentRun = 2, longestRun = 2, backOnTrack = false, graceUsed = true)) }
         }
 
         composeRule.onNodeWithText("Back on track", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Current run: 2 days").assertExists()
-        composeRule.onNodeWithText("A missed day didn't break your run. One a week is built in.").assertExists()
+        composeRule.onNodeWithText("Current streak · 2 active days").assertExists()
+        composeRule.onNodeWithText("Your streak allows one missed day in any 7 days.").assertExists()
         composeRule.onNodeWithText("of the last 7 days", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("goal session", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun aFirstActiveDay_saysTheRunHasStarted_neverOneDay() {
+    fun aFirstActiveDay_startsAnActivityStreak_neverOneDay() {
         composeRule.setContent {
             SpartanTheme { ProgressConsistencyCard(StreakSummary(currentRun = 1, longestRun = 1, backOnTrack = false, graceUsed = false)) }
         }
 
-        composeRule.onNodeWithText("Your run has started. Each active day adds to it.").assertExists()
+        composeRule.onNodeWithText("Your activity streak has started.").assertExists()
         composeRule.onNodeWithText("1 day", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("of the last 7 days", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun anEmptyWindow_invitesTheNextRun_andStillCreditsTheLongestRun() {
+    fun anEmptyWindow_invitesAnAction_andStillCreditsTheLongestStreak() {
         composeRule.setContent {
             SpartanTheme { ProgressConsistencyCard(StreakSummary(0, 4, backOnTrack = false, graceUsed = false)) }
         }
-        composeRule.onNodeWithText("Your next run starts with one activity on Today.").assertExists()
-        composeRule.onNodeWithText("Longest recent run: 4 days").assertExists()
+        composeRule.onNodeWithText("Check off an action on Today to build your activity streak.").assertExists()
+        composeRule.onNodeWithText("Longest recent streak · 4 active days").assertExists()
         composeRule.onNodeWithText("0", substring = false).assertDoesNotExist()
     }
 }

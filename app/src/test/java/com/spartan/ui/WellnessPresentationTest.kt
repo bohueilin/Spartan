@@ -9,6 +9,12 @@ import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.robolectric.Shadows
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,16 +23,24 @@ import androidx.compose.ui.test.performClick
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.screens.HealthyRangesScreen
+import com.spartan.ui.components.ScreenTitle
+import com.spartan.ui.screens.SampleDataChip
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.ConnectionsScreen
+import com.spartan.ui.screens.WhoopImportInfo
+import com.spartan.ui.screens.WhoopImportUiState
+import com.spartan.data.whoop.csv.WhoopCsvImporter
 import com.spartan.ui.screens.PrivacyScreen
 import com.spartan.ui.theme.SpartanTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h2000dp")
@@ -42,6 +56,103 @@ class WellnessPresentationTest {
             })
         }
     }).around(compose)
+
+    private fun connections(state: MainUiState, onDisconnect: () -> Unit = {}) {
+        compose.setContent {
+            SpartanTheme {
+                ConnectionsScreen(state, {}, { onDisconnect() }, {}, {}, {}, {}, {}, {})
+            }
+        }
+    }
+
+    @Test
+    fun importedCsv_isLabelledAsAnImportAndNeedsConfirmationToRemove() {
+        var disconnects = 0
+        connections(MainUiState(whoopConnected = true, whoopIsMock = false,
+            whoopImportInfo = WhoopImportInfo(1, 20000, 20000))) { disconnects++ }
+        compose.onNodeWithText("IMPORTED").assertExists()
+        compose.onNodeWithText("CONNECTED").assertDoesNotExist()
+        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("1 day of imported", substring = true).assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, disconnects)
+    }
+
+    @Test
+    fun personalBuildOffersSignInEvenWithAnExport() {
+        var signIns = 0
+        val state = MainUiState(
+            whoopSignInAvailable = true, whoopConnected = true, whoopIsMock = false,
+            whoopImportInfo = WhoopImportInfo(2, 20000, 20001),
+        )
+        compose.setContent {
+            SpartanTheme {
+                ConnectionsScreen(state, { signIns++ }, {}, {}, {}, {}, {}, {}, {})
+            }
+        }
+        compose.onNodeWithText("Sign in for automatic sync").performClick()
+        assertEquals(1, signIns)
+        compose.onNodeWithText("IMPORTED").assertExists()
+        compose.onNodeWithText("Disconnect").assertExists()
+    }
+
+    @Test
+    fun personalBuildOffersSignInBeforeFirstImport() {
+        connections(MainUiState(whoopSignInAvailable = true, whoopIsMock = false))
+        compose.onNodeWithText("Sign in for automatic sync").assertExists()
+        compose.onNodeWithText("Use sample data").assertDoesNotExist()
+        compose.onNodeWithText("CONNECTED").assertDoesNotExist()
+    }
+
+    @Test
+    fun importOnlyBuildNeverOffersSignIn() {
+        connections(MainUiState())
+        compose.onNodeWithText("Sign in for automatic sync").assertDoesNotExist()
+        compose.onNodeWithText("Live WHOOP sign-in is not available", substring = true).assertExists()
+    }
+
+    @Test
+    fun signedInWithExport_disconnectExplainsThatTheExportWillStay() {
+        connections(MainUiState(
+            whoopSignInAvailable = true, whoopSignedIn = true, whoopIsMock = false,
+            whoopImportInfo = WhoopImportInfo(1, 20000, 20000),
+        ))
+        compose.onNodeWithText("CONNECTED").assertExists()
+        compose.onNodeWithText("Sign in for automatic sync").assertDoesNotExist()
+        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("Your imported data stays", substring = true).assertExists()
+    }
+
+    @Test
+    fun workoutOnlyImport_doesNotPromiseARealRecoveryPlan() {
+        val workouts = WhoopCsvImporter.Summary(0, 20000, 20000, 1, 0, listOf("workouts.csv"), emptyList())
+        connections(MainUiState(whoopImport = WhoopImportUiState(summary = workouts)))
+        compose.onNodeWithText("1 workout", substring = true).assertExists()
+        compose.onNodeWithText("0 days", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("now run on your data", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("doesn’t change your plan", substring = true).assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun sampleLabel_doesNotSqueezeTheGreetingAndDates_atDoubleTextSize() {
+        val greeting = "Good afternoon, Alex"
+        val dates = "Dec 2 – Dec 8"
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                SpartanTheme {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        ScreenTitle(greeting, dates) { SampleDataChip() }
+                    }
+                }
+            }
+        }
+        val label = compose.onNodeWithText("SAMPLE DATA").fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText(greeting).fetchSemanticsNode().boundsInRoot
+        val subtitle = compose.onNodeWithText(dates).fetchSemanticsNode().boundsInRoot
+        assertTrue("Label $label should sit below $title and $subtitle", label.top >= subtitle.bottom)
+        assertTrue("The greeting should have the full content width", title.width > label.width)
+    }
 
     @Test
     fun legacyRangesRoute_showsRecordedHistory_withoutPopulationThresholds() {

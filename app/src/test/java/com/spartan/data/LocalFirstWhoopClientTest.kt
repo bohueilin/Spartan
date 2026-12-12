@@ -7,6 +7,7 @@ import com.spartan.data.local.WhoopWorkoutEntity
 import com.spartan.data.whoop.LocalFirstWhoopClient
 import com.spartan.data.whoop.MockWhoopClient
 import com.spartan.data.whoop.WhoopClient
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.model.WhoopSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -95,6 +96,35 @@ class LocalFirstWhoopClientTest {
     }
 
     private fun importedWeek() = FakeWhoopCycleDao().apply { cycles += (1001L..1007L).map { cycle(day = it, recovery = 60) } }
+
+    @Test
+    fun signedOut_usesImportOrNeutralEmptyState_withoutNetworkOrFailure() = runTest {
+        val signedOut = object : WhoopClient {
+            override val canFetch = false
+            override val isMock = false
+            override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> = error("unexpected request")
+        }
+        val dao = importedWeek()
+        val client = LocalFirstWhoopClient(signedOut, dao)
+        val fromFile = client.fetchWithSource(7)
+        assertEquals(WhoopSource.IMPORT, fromFile.source)
+        assertFalse(fromFile.usedImportFallback)
+        assertFalse(fromFile.liveFailed)
+        dao.cycles.clear()
+        val none = client.fetchWithSource(7)
+        assertEquals(WhoopSource.NONE, none.source)
+        assertTrue(none.readings.isEmpty())
+    }
+
+    @Test
+    fun offlineAndNotScoredYet_useTheSameFile_butOnlyOfflineIsAFailure() = runTest {
+        val offline = LocalFirstWhoopClient(FakeLiveClient(failure = IOException()), importedWeek()).fetchWithSource(7)
+        val pending = LocalFirstWhoopClient(FakeLiveClient(), importedWeek()).fetchWithSource(7)
+        assertEquals(WhoopSource.IMPORT, offline.source)
+        assertTrue(offline.usedImportFallback)
+        assertTrue(offline.liveFailed)
+        assertEquals(offline.copy(liveFailed = false), pending)
+    }
 
     @Test
     fun liveData_winsOverAnOlderImport() = runTest {

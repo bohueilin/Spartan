@@ -423,12 +423,24 @@ class TodayVerdictTest {
 
     @Test
     fun whyToday_noDataInvitesAnImport() {
-        // Import is the real-data path in every build; live WHOOP sign-in is off in this version.
+        // The offline version only offers actions that are available on the device.
         val why = WhyTodayEngine.explain(null, VerdictEngine.verdict(null, null), null, emptyList(), null, null)
         assertEquals("No WHOOP data yet.", why.summary)
         assertEquals(listOf("Import your WHOOP export to get a morning verdict."), why.reasons)
-        assertEquals("Until then, here's a gentle holding plan.", why.conclusion)
+        assertFalse(why.conclusion.contains("holding plan"))
         assertSafe(why)
+    }
+
+    @Test
+    fun whyToday_personalBuildOnlyOffersSignInWhileSignedOut() {
+        fun explanation(signedIn: Boolean) = WhyTodayEngine.explain(
+            null, VerdictEngine.verdict(null, null), null, emptyList(), null, null,
+            signInAvailable = true, signedIn = signedIn,
+        )
+        assertTrue(explanation(false).reasons.single().contains("Sign in to WHOOP or import"))
+        assertFalse(explanation(true).reasons.single().contains("Sign in"))
+        assertSafe(explanation(true))
+        assertSafe(explanation(false))
     }
 
     @Test

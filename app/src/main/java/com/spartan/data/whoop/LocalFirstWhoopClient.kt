@@ -30,17 +30,28 @@ class LocalFirstWhoopClient(
     override val isMock: Boolean
         get() = if (lastServedImported) false else delegate.isMock
 
-    override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> {
-        val live = if (delegate.isMock) null else runCatching { delegate.fetchRecentDays(days) }
+    override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> = fetchWithSource(days).readings
+
+    override suspend fun fetchWithSource(days: Int): WhoopFetch {
+        val live = if (delegate.isMock || !delegate.canFetch) null else runCatching { delegate.fetchRecentDays(days) }
         live?.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         live?.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
             lastServedImported = false
-            return it
+            return WhoopFetch(it, WhoopSource.LIVE)
         }
         val imported = cycleDao.latestCycles(days.coerceAtLeast(1))
         lastServedImported = imported.isNotEmpty()
-        if (imported.isNotEmpty()) return imported.sortedBy { it.dateEpochDay }.map { it.toWhoopSnapshot() }
+        if (imported.isNotEmpty()) return WhoopFetch(
+            imported.sortedBy { it.dateEpochDay }.map { it.toWhoopSnapshot() },
+            WhoopSource.IMPORT,
+            usedImportFallback = live != null,
+            liveFailed = live?.isFailure == true,
+        )
         // Nothing imported: a live result (or its failure) stands as it was, without a second call.
-        return live?.getOrThrow() ?: delegate.fetchRecentDays(days)
+        return when {
+            live != null -> WhoopFetch(live.getOrThrow(), WhoopSource.LIVE)
+            delegate.isMock -> delegate.fetchWithSource(days)
+            else -> WhoopFetch(emptyList(), WhoopSource.NONE)
+        }
     }
 }

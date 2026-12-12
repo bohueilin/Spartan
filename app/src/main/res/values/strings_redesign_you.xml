@@ -3,8 +3,6 @@
 <resources>
     <!-- The profile header's name before onboarding gave one (never a second "You" under the title). -->
     <string name="you_profile_unnamed">Your profile</string>
-    <!-- Sex set, age not: show the choice, and invite only the missing fact. %1$s = coach_sex_*. -->
-    <string name="you_profile_sex_only">%1$s · add your age for tighter ranges</string>
     <string name="you_section_about">About</string>
     <!-- Plain words only: the version number itself is shown on the About page, never in the list. -->
     <string name="you_about_subtitle">Version, disclaimer and licences</string>

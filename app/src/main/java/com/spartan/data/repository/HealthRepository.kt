@@ -5,6 +5,7 @@ import com.spartan.BuildConfig
 import com.spartan.data.local.AppDatabase
 import com.spartan.data.local.AuditEventEntity
 import com.spartan.data.local.ConnectionStatus
+import com.spartan.data.whoop.WhoopConfig
 import com.spartan.data.local.DailyActivityEntity
 import com.spartan.data.local.DailyReflectionEntity
 import com.spartan.data.local.HealthDao
@@ -21,7 +22,12 @@ import com.spartan.data.local.WorkoutSessionEntity
 import com.spartan.data.local.toDomain
 import com.spartan.data.local.toEntity
 import com.spartan.data.whoop.WhoopMapper
+import com.spartan.data.whoop.csv.WhoopImportData
+import com.spartan.data.whoop.csv.toWhoopSnapshot
+import com.spartan.data.whoop.csv.withEarlierFields
 import com.spartan.domain.engine.ActionPlaybook
+import com.spartan.domain.engine.RuleIds
+import com.spartan.domain.engine.forPlanPrompts
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
@@ -32,7 +38,6 @@ import com.spartan.domain.model.ReflectionMood
 import com.spartan.domain.model.TargetValue
 import com.spartan.domain.model.WhoopSnapshot
 import com.spartan.domain.model.WorkoutLog
-import com.spartan.domain.model.WorkoutType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -72,6 +77,16 @@ class HealthRepository @Inject constructor(
 
     /** Bumped when an erasure begins ([beginErasure]) and again when it wipes the store; see [erasureGeneration]. */
     private val erasures = AtomicLong(0)
+
+    // Independent from erasure. An in-flight fetch must not put old readings back after
+    // a new import, a sign-in or a disconnect, or publish an old plan after a workout
+    // changed today's guidance. Change this under the same store lock.
+    private val sourceRevisions = AtomicLong(0)
+    val whoopRevision: Long get() = sourceRevisions.get()
+
+    fun invalidateWhoopSource() {
+        sourceRevisions.incrementAndGet()
+    }
 
     /**
      * How many times the store has been erased. A writer reads it when it starts and hands it to
@@ -167,20 +182,25 @@ class HealthRepository @Inject constructor(
     }
 
     suspend fun updateMetric(id: Long, type: MetricType, value: Double?, note: String = "") {
-        dao.updateMetric(id, type, value, type.unit, note)
+        dao.updateMetric(id, type, value, type.unit, manualNote(note), SOURCE_TAGS)
     }
 
-    suspend fun addWorkout(type: WorkoutType, planned: Int, completed: Int, rpe: Int, pain: Boolean) {
+    /** A saved pain report and the existing engine's revised plan must survive a restart together. */
+    suspend fun addWorkout(log: WorkoutLog, replacement: DailyPlan? = null): List<String> = database.withTransaction {
+        val day = log.completedAt.toEpochDay()
         dao.insertWorkout(
             WorkoutSessionEntity(
-                type = type,
-                plannedMinutes = planned,
-                completedMinutes = completed,
-                rpe = rpe,
-                painFlag = pain,
-                completedAtEpochDay = LocalDate.now().toEpochDay(),
+                type = log.type,
+                plannedMinutes = log.plannedMinutes,
+                completedMinutes = log.completedMinutes,
+                rpe = log.rpe,
+                painFlag = log.painFlag,
+                completedAtEpochDay = day,
             )
         )
+        if (replacement == null) return@withTransaction emptyList()
+        require(replacement.dateEpochDay == day)
+        reseedDailyPlan(replacement)
     }
 
     suspend fun savePlanOverride(slotKey: String, minutes: Int) {
@@ -196,6 +216,9 @@ class HealthRepository @Inject constructor(
         dao.upsertGoal(goal)
         logAudit("PLAN", "GOAL_${goal.status.name}", "type=${goal.type.name}")
     }
+
+    internal suspend fun setGoalBaselineIfMissing(id: String, value: Double) =
+        dao.setGoalBaselineIfMissing(id, value)
 
     suspend fun updateGoalStatus(id: String, status: com.spartan.domain.engine.GoalStatus) {
         dao.updateGoalStatus(id, status)
@@ -243,6 +266,39 @@ class HealthRepository @Inject constructor(
 
     // --- WHOOP sync (normalize snapshots into metric_entries; idempotent per day) ---
     /**
+     * A failed file import must leave the previous source, its metrics and its consent intact.
+     * Reading the files happens outside the transaction. Only look up the affected dates, in
+     * batches below SQLite's bind limit, so an incremental export can extend a longer history.
+     */
+    suspend fun persistWhoopImport(data: WhoopImportData, scopes: String) = database.withTransaction {
+        val imported = database.whoopCycleDao()
+        val cycles = data.cycles.chunked(900).flatMap { batch ->
+            val previous = dao.importedCyclesOn(batch.map { it.dateEpochDay }).associateBy { it.dateEpochDay }
+            batch.map { it.withEarlierFields(previous[it.dateEpochDay]) }
+        }
+        imported.upsertCycles(cycles)
+        imported.upsertWorkouts(data.workouts)
+        val exercise = data.workouts.map { it.dateEpochDay }.distinct().chunked(900)
+            .flatMap { dao.importedMinutesOn(it) }
+            .map { MetricReading(MetricType.EXERCISE_MINUTES, it.minutes.toDouble(), LocalDate.ofEpochDay(it.dateEpochDay), "WHOOP workouts") }
+        persistWhoopReadings(cycles.map { it.toWhoopSnapshot() }, exercise)
+        if (cycles.isNotEmpty()) {
+            // Importing a file while signed in does not replace the record of OAuth consent.
+            val live = connections.first().any {
+                it.provider == IntegrationProvider.WHOOP && it.status == ConnectionStatus.CONNECTED &&
+                    it.scopes.contains("read:recovery")
+            }
+            if (!live) {
+                setConnection(IntegrationProvider.WHOOP, ConnectionStatus.CONNECTED, scopes, "CSV import")
+                markSynced(IntegrationProvider.WHOOP)
+            }
+        }
+        logAudit("SYNC", "WHOOP_CSV_IMPORTED", "days=${cycles.size} workouts=${data.workouts.size}")
+    }.also {
+        if (data.cycles.isNotEmpty()) invalidateWhoopSource()
+    }
+
+    /**
      * [extraReadings] lets the CSV import add per-day exercise minutes (tagged 'WHOOP workouts',
      * distinct from the snapshot tag so a later snapshot-only sync can never wipe them). Each
      * source clears only its own tag for its own days, all inside one transaction so a background
@@ -253,10 +309,15 @@ class HealthRepository @Inject constructor(
         extraReadings: List<MetricReading> = emptyList(),
     ) {
         database.withTransaction {
-            snapshots.map { it.dateEpochDay }.toSet().forEach { dao.deleteWhoopMetricsForDay(it) }
+            if (snapshots.any { !it.isMock }) dao.deleteSampleWhoopMetrics()
+            val normalized = WhoopMapper.toReadings(snapshots)
+                .associateBy { Triple(it.recordedAt, it.note, it.type) }.values
+            normalized.groupBy { it.recordedAt to it.note }.forEach { (tag, readings) ->
+                dao.deleteMatchingWhoopMetrics(tag.first.toEpochDay(), tag.second, readings.map { it.type })
+            }
             extraReadings.map { it.recordedAt.toEpochDay() }.toSet()
                 .forEach { dao.deleteWhoopWorkoutMetricsForDay(it) }
-            (WhoopMapper.toReadings(snapshots) + extraReadings).forEach { reading ->
+            (normalized + extraReadings).forEach { reading ->
                 dao.insertMetric(
                     MetricEntryEntity(
                         type = reading.type,
@@ -272,30 +333,15 @@ class HealthRepository @Inject constructor(
     }
 
     /**
-     * Removes every sample WHOOP reading. Called when real data arrives so a leftover sample row
-     * on a day the export doesn't cover (e.g. today, synced before the import) can never be shown
-     * as if it were the user's real data.
-     */
-    suspend fun clearSampleWhoopReadings() {
-        dao.deleteSampleWhoopMetrics()
-    }
-
-    /**
      * Regenerates a day's plan after the data source changed (e.g. real CSV data replacing
      * sample data) or today's cycle replaced a holding plan: not-yet-completed generated
      * activities are replaced, completed ones stay as history, and actions the user added stay.
-     * One transaction, so Today never observes the half-way empty day. Returns the replaced
-     * activities that had a snooze or reschedule reminder armed, for the caller to cancel.
+     * One transaction, so Today never observes the half-way empty day. Returns reminder IDs
+     * for replaced activities and any workouts set aside by the revised guidance.
      */
     suspend fun reseedDailyPlan(plan: DailyPlan): List<String> {
         val armed = database.withTransaction {
-            val replaced = dao.activitiesForDay(plan.dateEpochDay)
-                .filter {
-                    it.ruleId != ActionPlaybook.USER_ADDED_RULE &&
-                        (it.status == ActivityStatus.SNOOZED || it.status == ActivityStatus.RESCHEDULED)
-                }
-                .map { it.id }
-            dao.deleteNonCompletedActivitiesForDay(plan.dateEpochDay)
+            val replaced = removeOpenGeneratedItems(plan.dateEpochDay, plan)
             plan.activities.forEach { dao.insertActivityIfAbsent(it.toEntity(plan.dateEpochDay)) }
             replaced
         }
@@ -309,12 +355,39 @@ class HealthRepository @Inject constructor(
      * history (disconnecting never silently destroys data — deletion lives in Privacy).
      */
     suspend fun clearImportedWhoopSource() {
-        dao.deleteWhoopCycles()
-        dao.deleteWhoopWorkouts()
-        logAudit("DATA", "WHOOP_IMPORT_SOURCE_CLEARED")
+        database.withTransaction {
+            dao.deleteWhoopCycles()
+            dao.deleteWhoopWorkouts()
+            logAudit("DATA", "WHOOP_IMPORT_SOURCE_CLEARED")
+        }
+        invalidateWhoopSource()
     }
 
     // --- Daily plan / check-in ---
+    /** Identify a sample plan on upgrade from versions without a persisted source marker. */
+    suspend fun hasSampleRecovery(day: Long) = dao.recoveryFrom(day, SAMPLE_WHOOP_NOTE) != null
+
+    /** Disconnect removes wearable suggestions. Local pain guidance, history and personal actions stay. */
+    suspend fun clearOpenPlan(day: Long): List<String> = database.withTransaction { removeOpenGeneratedItems(day) }
+
+    private suspend fun removeOpenGeneratedItems(day: Long, replacement: DailyPlan? = null): List<String> {
+        val saved = dao.activitiesForDay(day)
+        val keepPain = replacement == null || replacement.activities.any { it.ruleId == RuleIds.PAIN_DELOAD }
+        val guidance = saved.filter { keepPain && it.ruleId == RuleIds.PAIN_DELOAD }
+        // An expired snooze may already be PLANNED with a notification still on screen.
+        // Dismiss it even for a retained personal workout, without changing the user's row.
+        val promptable = (saved.map { it.toDomain() } + replacement?.activities.orEmpty())
+            .forPlanPrompts().mapTo(hashSetOf()) { it.id }
+        val reminders = saved.filter { row ->
+            row.id !in promptable || (row.ruleId != ActionPlaybook.USER_ADDED_RULE && row !in guidance &&
+                (row.status == ActivityStatus.SNOOZED || row.status == ActivityStatus.RESCHEDULED))
+        }.map { it.id }
+        dao.deleteNonCompletedActivitiesForDay(day)
+        // Preserve post-report choices, including skipping the guidance or snoozing it.
+        guidance.forEach { dao.insertActivityIfAbsent(it) }
+        return reminders
+    }
+
     /** Seeds the day's generated activities once; never overwrites the user's check-in state. */
     suspend fun seedDailyPlanIfNeeded(plan: DailyPlan) {
         if (dao.activityCountForDay(plan.dateEpochDay) > 0) return
@@ -328,6 +401,23 @@ class HealthRepository @Inject constructor(
     }
 
     suspend fun removeActivity(id: String) = dao.deleteActivity(id)
+
+    suspend fun dueActivity(id: String, day: Long, now: Long): DailyActivity? =
+        dao.dueActivity(id, day, now)?.toDomain()?.takeIf {
+            activitiesForDay(day).forPlanPrompts().any { allowed -> allowed.id == id }
+        }
+
+    /** Check and apply a notification tap atomically, so a stale Snooze cannot reopen a done row. */
+    suspend fun applyReminderAction(id: String, day: Long, now: Long, snoozeUntil: Long?): DailyActivity? =
+        database.withTransaction {
+            val activity = dueActivity(id, day, now) ?: return@withTransaction null
+            if (snoozeUntil == null) {
+                updateActivityStatus(id, ActivityStatus.DONE, completedAtMillis = now)
+            } else {
+                updateActivityStatus(id, ActivityStatus.SNOOZED, snoozedUntilMillis = snoozeUntil)
+            }
+            activity
+        }
 
     /** Returns expired snoozes to PLANNED so the plan never silently loses activities. */
     suspend fun reactivateExpiredSnoozes() {
@@ -352,6 +442,14 @@ class HealthRepository @Inject constructor(
     }
 
     // --- Integration connections (consent) ---
+    /** A token left by an older install is insufficient. Only an active OAuth grant,
+     * never the local CSV or sample connection, authorizes a live request. */
+    suspend fun hasWhoopConsent(): Boolean = connections.first().any { connection ->
+        connection.provider == IntegrationProvider.WHOOP &&
+            connection.status == ConnectionStatus.CONNECTED && connection.consentGrantedAtMillis != null &&
+            connection.scopes.split(' ').containsAll(WhoopConfig.DEFAULT_SCOPES)
+    }
+
     suspend fun setConnection(
         provider: IntegrationProvider,
         status: ConnectionStatus,
@@ -363,8 +461,12 @@ class HealthRepository @Inject constructor(
             IntegrationConnectionEntity(
                 provider = provider,
                 status = status,
-                consentGrantedAtMillis = if (status == ConnectionStatus.CONNECTED)
-                    existing?.consentGrantedAtMillis ?: System.currentTimeMillis() else existing?.consentGrantedAtMillis,
+                consentGrantedAtMillis = when {
+                    status != ConnectionStatus.CONNECTED -> existing?.consentGrantedAtMillis
+                    existing?.status == ConnectionStatus.CONNECTED && existing.scopes == scopes ->
+                        existing.consentGrantedAtMillis ?: System.currentTimeMillis()
+                    else -> System.currentTimeMillis()
+                },
                 scopes = scopes.ifBlank { existing?.scopes ?: "" },
                 lastSyncMillis = existing?.lastSyncMillis,
                 accountLabel = accountLabel ?: existing?.accountLabel,
@@ -431,7 +533,7 @@ class HealthRepository @Inject constructor(
         // fabricated abnormal readings presented as their own record.
         if (!BuildConfig.DEBUG) return
         if (dao.metricCount() > 0) return
-        dao.upsertProfile(UserProfileEntity(displayName = "You", heightCm = 177.0))
+        if (profile.first() == null) dao.upsertProfile(UserProfileEntity(displayName = "You", heightCm = 177.0))
         val today = LocalDate.now()
         addMetric(MetricType.FASTING_GLUCOSE, 108.0, "Seed demo data", today)
         addMetric(MetricType.TRIGLYCERIDES, 134.0, "Seed demo data", today)
@@ -444,13 +546,9 @@ class HealthRepository @Inject constructor(
         addMetric(MetricType.BMI, 25.9, "Seed demo data", today)
         addMetric(MetricType.SYSTOLIC_BP, 102.0, "Seed demo data", today)
         addMetric(MetricType.DIASTOLIC_BP, 67.0, "Seed demo data", today)
-        addMetric(MetricType.APOB, null, "Pending", today)
-        addMetric(MetricType.LPA, null, "Pending", today)
-        addMetric(MetricType.CAC, null, "Pending scheduling", today)
-
-        dao.upsertTarget(TargetEntity(metricType = MetricType.VITAMIN_D_25OH, minValue = 30.0, note = "Personal target"))
-        dao.upsertTarget(TargetEntity(metricType = MetricType.RESTING_HEART_RATE, maxValue = 60.0, note = "Personal fitness target"))
-        dao.upsertTarget(TargetEntity(metricType = MetricType.TG_HDL_RATIO, maxValue = 2.5, note = "Personal optimization target"))
+        addMetric(MetricType.APOB, null, "Seed demo data", today)
+        addMetric(MetricType.LPA, null, "Seed demo data", today)
+        addMetric(MetricType.CAC, null, "Seed demo data", today)
     }
 
     companion object {
@@ -459,5 +557,10 @@ class HealthRepository @Inject constructor(
          * queries match), so anything shown from them can say "Sample data".
          */
         const val SAMPLE_WHOOP_NOTE = "WHOOP (sample)"
+
+        // The existing database uses these exact notes as source tags. A manually entered
+        // note must remain personal, even if the user types the name of a data provider.
+        val SOURCE_TAGS = listOf(SAMPLE_WHOOP_NOTE, "Seed demo data", "WHOOP", "WHOOP workouts")
+        fun manualNote(note: String): String = if (note in SOURCE_TAGS) "Personal · $note" else note
     }
 }

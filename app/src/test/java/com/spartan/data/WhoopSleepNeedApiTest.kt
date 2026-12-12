@@ -4,6 +4,7 @@ import com.spartan.data.whoop.WhoopResponseMapper
 import com.spartan.data.whoop.WhoopSleepNeeded
 import com.spartan.data.whoop.WhoopSleepRecord
 import com.spartan.data.whoop.WhoopSleepScore
+import com.spartan.data.whoop.WhoopStageSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -65,5 +66,39 @@ class WhoopSleepNeedApiTest {
         val main = sleep(WhoopSleepNeeded(baselineMilli = 8 * hour))
         val nap = sleep(WhoopSleepNeeded(baselineMilli = 2 * hour), nap = true, end = "2024-01-02T15:00:00Z")
         assertEquals(8.0, needFor(main, nap)!!, 1e-9)
+    }
+
+    @Test
+    fun malformedOrOverflowingBreakdownsDoNotProduceANeed() {
+        val invalid = listOf(
+            WhoopSleepNeeded(baselineMilli = -1),
+            WhoopSleepNeeded(baselineMilli = hour, needFromSleepDebtMilli = -1),
+            WhoopSleepNeeded(baselineMilli = hour, needFromRecentStrainMilli = -1),
+            WhoopSleepNeeded(baselineMilli = hour, needFromRecentNapMilli = Long.MIN_VALUE),
+            WhoopSleepNeeded(baselineMilli = hour, needFromRecentNapMilli = -2 * hour),
+            WhoopSleepNeeded(baselineMilli = Long.MAX_VALUE, needFromSleepDebtMilli = 1),
+        )
+        for (need in invalid) assertNull(needFor(sleep(need)))
+    }
+
+    @Test
+    fun longestMainSleepWinsAndOnlyItsDuplicateCanFillInMissingFields() {
+        val main = sleep(null).copy(
+            score = WhoopSleepScore(stageSummary = WhoopStageSummary(8 * hour, hour / 2)),
+        )
+        val duplicate = sleep(WhoopSleepNeeded(baselineMilli = 8 * hour))
+        val short = sleep(null, end = "2024-01-02T12:00:00Z").copy(
+            start = "2024-01-02T11:00:00Z",
+            score = WhoopSleepScore(sleepPerformancePercentage = 55.0, respiratoryRate = 13.0,
+                stageSummary = WhoopStageSummary(hour, 0)),
+        )
+        for (records in listOf(listOf(main, duplicate, short), listOf(short, duplicate, main))) {
+            val snapshot = mapper.toSnapshots(emptyList(), records, emptyList()).single()
+            assertEquals(85, snapshot.sleepPerformance)
+            assertEquals(7.5, snapshot.sleepDurationHours!!, 0.0)
+            assertEquals(8.0, snapshot.sleepNeedHours!!, 0.0)
+            assertEquals(7 * 60, snapshot.wakeMinuteOfDay)
+            assertNull(snapshot.respiratoryRate)
+        }
     }
 }

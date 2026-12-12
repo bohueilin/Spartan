@@ -1,8 +1,10 @@
 package com.spartan.data.whoop
 
 import com.spartan.domain.model.WhoopSnapshot
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.math.abs
 
 /**
@@ -21,40 +23,90 @@ class WhoopResponseMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
         val byDay = sortedMapOf<Long, Builder>()
         fun at(day: Long) = byDay.getOrPut(day) { Builder(day) }
 
-        recovery.forEach { r ->
-            val day = epochDay(r.createdAt) ?: return@forEach
+        recovery.ordered(WhoopRecoveryRecord::scoreState, WhoopRecoveryRecord::createdAt).forEach { r ->
+            val day = local(r.createdAt)?.toLocalDate()?.toEpochDay() ?: return@forEach
             val s = r.score ?: return@forEach
+            val recovery = s.recoveryScore.percent()
+            val hrv = s.hrvRmssdMilli.measurement()
+            val rhr = s.restingHeartRate.measurement()
+            if (recovery == null && hrv == null && rhr == null) return@forEach
             at(day).apply {
-                recoveryScore = s.recoveryScore?.toInt() ?: recoveryScore
-                hrvMs = s.hrvRmssdMilli ?: hrvMs
-                restingHeartRate = s.restingHeartRate ?: restingHeartRate
+                recoveryScore = recoveryScore ?: recovery
+                hrvMs = hrvMs ?: hrv
+                restingHeartRate = restingHeartRate ?: rhr
             }
         }
-        sleep.filterNot { it.nap }.forEach { sl ->
-            val day = epochDay(sl.end ?: sl.start) ?: return@forEach
+        sleep.filterNot { it.nap }.ordered(
+            WhoopSleepRecord::scoreState,
+            { it.end ?: it.start },
+            { it.score?.stageSummary.asleepMillis() },
+        ).forEach { sl ->
+            val wake = local(sl.end)
+            val bed = local(sl.start)
+            val day = (wake ?: bed?.takeIf { sl.end == null })?.toLocalDate()?.toEpochDay() ?: return@forEach
             val s = sl.score ?: return@forEach
-            at(day).apply {
-                sleepPerformance = s.sleepPerformancePercentage?.toInt() ?: sleepPerformance
-                respiratoryRate = s.respiratoryRate ?: respiratoryRate
-                val inBed = s.stageSummary?.totalInBedMilli
-                val awake = s.stageSummary?.totalAwakeMilli ?: 0L
-                if (inBed != null) sleepDurationHours = (inBed - awake).coerceAtLeast(0L) / 3_600_000.0
-                s.sleepNeeded?.needFromSleepDebtMilli?.let { sleepDebtHours = it / 3_600_000.0 }
-                s.sleepNeeded?.let { totalNeedMilli(it) }?.let { sleepNeedHours = it / 3_600_000.0 }
-                // Local bed/wake anchor the scheduling window so nudges never land in sleep.
-                bedMinuteOfDay = minuteOfDay(sl.start) ?: bedMinuteOfDay
-                wakeMinuteOfDay = minuteOfDay(sl.end) ?: wakeMinuteOfDay
+            val performance = s.sleepPerformancePercentage.percent()
+            val rate = s.respiratoryRate.measurement()
+            val duration = s.stageSummary.asleepMillis()
+            val debt = s.sleepNeeded?.needFromSleepDebtMilli?.takeIf { it >= 0 }
+            val need = s.sleepNeeded?.let(::totalNeedMilli)
+            if (performance == null && rate == null && duration == null && debt == null && need == null) return@forEach
+
+            // Match the CSV path's main-sleep rule. A duplicate of that same sleep can supply
+            // missing fields, but a different session cannot replace its bed or wake time.
+            val window = bed to wake
+            val target = at(day)
+            if (target.sleepWindow != null && target.sleepWindow != window) return@forEach
+            target.apply {
+                sleepWindow = window
+                sleepPerformance = sleepPerformance ?: performance
+                respiratoryRate = respiratoryRate ?: rate
+                sleepDurationHours = sleepDurationHours ?: duration?.div(3_600_000.0)
+                sleepDebtHours = sleepDebtHours ?: debt?.div(3_600_000.0)
+                sleepNeedHours = sleepNeedHours ?: need?.div(3_600_000.0)
+                bedMinuteOfDay = bed?.minuteOfDay()
+                wakeMinuteOfDay = wake?.minuteOfDay()
             }
         }
-        cycle.forEach { c ->
-            val day = epochDay(c.start) ?: return@forEach
+        cycle.ordered(WhoopCycleRecord::scoreState, { it.end ?: it.start }).forEach { c ->
+            val day = local(c.start)?.toLocalDate()?.toEpochDay() ?: return@forEach
             val s = c.score ?: return@forEach
+            val strain = s.strain.measurement()
+            val energy = s.kilojoule.measurement()
+            if (strain == null && energy == null) return@forEach
             at(day).apply {
-                dayStrain = s.strain ?: dayStrain
-                s.kilojoule?.let { energyKcal = it * KJ_TO_KCAL }
+                dayStrain = dayStrain ?: strain
+                energyKcal = energyKcal ?: energy?.times(KJ_TO_KCAL)
             }
         }
         return byDay.values.map { it.build() }
+    }
+
+    /**
+     * Do not rely on response page order. Prefer an explicitly scored record, then the longest
+     * main sleep where relevant, then the most recent timestamp. Equal records keep page order.
+     * Missing score_state is supported by existing fixtures, but an explicit non-scored state
+     * must never turn a placeholder number into a measurement.
+     */
+    private fun <T> List<T>.ordered(
+        state: (T) -> String?,
+        timestamp: (T) -> String?,
+        duration: (T) -> Long? = { null },
+    ): List<T> = filter { state(it) == null || state(it).equals("SCORED", ignoreCase = true) }
+        .sortedWith(
+            compareByDescending<T> { state(it) != null }
+                .thenByDescending(duration)
+                .thenByDescending { local(timestamp(it)) },
+        )
+
+    private fun Double?.measurement(): Double? = this?.takeIf { it.isFinite() && it >= 0.0 }
+
+    private fun Double?.percent(): Int? = measurement()?.takeIf { it <= 100.0 }?.toInt()
+
+    private fun WhoopStageSummary?.asleepMillis(): Long? {
+        val inBed = this?.totalInBedMilli ?: return null
+        val awake = totalAwakeMilli?.takeIf { it in 0L..inBed } ?: return null
+        return inBed - awake
     }
 
     /**
@@ -63,26 +115,25 @@ class WhoopResponseMapper(private val zone: ZoneId = ZoneId.systemDefault()) {
      * off whichever sign it arrives with. Null without a baseline: the add-ons alone are no need.
      */
     private fun totalNeedMilli(need: WhoopSleepNeeded): Long? {
-        val baseline = need.baselineMilli ?: return null
-        return baseline + (need.needFromSleepDebtMilli ?: 0L) + (need.needFromRecentStrainMilli ?: 0L) -
-            abs(need.needFromRecentNapMilli ?: 0L)
+        val baseline = need.baselineMilli?.takeIf { it > 0 } ?: return null
+        val debt = need.needFromSleepDebtMilli ?: 0L
+        val strain = need.needFromRecentStrainMilli ?: 0L
+        val nap = need.needFromRecentNapMilli ?: 0L
+        if (debt < 0 || strain < 0 || nap == Long.MIN_VALUE) return null
+        if (debt > Long.MAX_VALUE - baseline || strain > Long.MAX_VALUE - baseline - debt) return null
+        return (baseline + debt + strain - abs(nap)).takeIf { it > 0 }
     }
 
-    private fun epochDay(iso: String?): Long? = try {
-        if (iso.isNullOrBlank()) null
-        else Instant.parse(iso).atZone(zone).toLocalDate().toEpochDay()
-    } catch (_: Exception) {
+    private fun local(iso: String?): ZonedDateTime? = try {
+        iso?.let { Instant.parse(it).atZone(zone) }
+    } catch (_: DateTimeException) {
         null
     }
 
-    private fun minuteOfDay(iso: String?): Int? = try {
-        if (iso.isNullOrBlank()) null
-        else Instant.parse(iso).atZone(zone).toLocalTime().let { it.hour * 60 + it.minute }
-    } catch (_: Exception) {
-        null
-    }
+    private fun ZonedDateTime.minuteOfDay(): Int = hour * 60 + minute
 
     private class Builder(val day: Long) {
+        var sleepWindow: Pair<ZonedDateTime?, ZonedDateTime?>? = null
         var recoveryScore: Int? = null
         var hrvMs: Double? = null
         var restingHeartRate: Double? = null

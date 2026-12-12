@@ -1,122 +1,96 @@
-# Spartan — Design System (Android)
+# Spartan Android design system
 
-The canonical reference for how Spartan's Android UI is built. Code is the source of truth:
-`ui/theme/` (tokens, colors, type) and `ui/components/Components.kt` (the shared building blocks).
-Brand palette and marketing assets live in [VISUAL_AND_VIDEO_GUIDE.md](VISUAL_AND_VIDEO_GUIDE.md).
+The [Android v2 contract](SPARTAN_ANDROID_V2_SPEC.md) governs this interface. Use
+`ui/theme/Theme.kt`, `Tokens.kt`, `Typography.kt` and `ui/components/` for the
+implementation. The private design package stays outside the repository.
 
-The direction is Material 3 Expressive, restrained (`SPARTAN_WORLD_CLASS_SPEC.md`, 2026-10-25):
-one hero per screen, one primary action per screen, one emphasised headline per screen, and
-everything else quieter. A barely-tinted canvas, flat outlined cards (no stacked shadows), a
-filled deep-teal hero, colour that means something (the recovery zone, always with its word and
-number), and nothing on screen that the user can't act on or doesn't need.
+## What each screen should answer
 
-## 1. Product principle: every number leads to an action
+Keep one headline and one main task per screen. The four root destinations retain visible
+labels. Details and settings use the existing navigation graph and a labelled Back control.
 
-A number on its own is trivia. Every signal Spartan shows answers three questions, in order:
-
-1. **Where am I?** The latest value, read against *your own normal*: the middle half (25th–75th
-   percentile) of your prior days, not a population average. Shown as a shaded, labelled band on
-   the chart ("Your usual 49–78%") and as a plain status: *In your usual range* (only when it is),
-   *Above your usual*, *Below your usual*, or still learning (until there are 5 prior days).
-2. **What does it mean?** One safe, plain-language sentence (`insightMeaningRes` in
-   `InsightsScreen.kt`, shared by metric detail; Recovery's line also follows its zone). It never
-   diagnoses and follows the AGENTS.md health-safety rules.
-3. **What do I do?** At most one concrete action from `ActionPlaybook`, unique across the cards
-   on screen (`ActionPlaybook.uniqueFirstActions`), with an **Add** button. The added activity
-   lands in today's plan, the row flips to *In today's plan*, and a snackbar offers **Undo**.
-
-Domain code: `domain/engine/Signals.kt` (`SignalEngine`, `ActionPlaybook`, `SleepPlanner`).
-User-added activities carry `ruleId = "USER_ADDED"` so they never stop the daily plan from being
-generated and survive a plan regeneration.
-
-## 2. Information architecture
-
-Four tabs. The bottom bar shows only on tab roots; pushed pages are immersive.
-
-| Tab | Job | Key surfaces |
+| Destination | User question | Presentation |
 |---|---|---|
-| **Today** | What to do now | Hero verdict (ring to the real score + zone word + number) · one primary action (start / next / set bedtime / add wind-down) · 3–5 checkable actions · Why today? · Tonight (always an action) · Last 7 days · the one in-context safety line |
-| **Insights** | Make sense of the data | One card per daily signal, each in its own colour: value, status, chart with labelled usual band, day labels and latest point, one plain line, at most one unique "Try" · weekday patterns · lab results (no blood pressure) |
-| **Progress** | Is it working? | Goal hero (ring vs. weekly target, or goal setup as the primary action) · week stats with definitions · forgiving consistency · projection range bands with the illustrative-estimate disclaimer · weekly review · trends · training week |
-| **You** | Settings and trust | Profile header · Your plan (goal, weekly plan, plan settings, reminders, high-pressure windows) · Data and devices (connections, healthy ranges) · Display · Privacy · one About row (version, full disclaimer, licences) |
+| Today | What fits today? | Plain date pill, greeting, one verdict, a button naming the next action, a checkable plan, a short reason, tonight’s plan and recent history. A completed action keeps its full text and gains a filled teal check. |
+| Insights | What has changed? | Time and metric filters, a counted signal pager, one chart at a time, a quiet value and trend line, an optional plan action and recorded lab results. Distinguish an empty filter from a complete absence of readings. |
+| Progress | How is my goal going? | One goal or a setup invitation, defined statistics for the last seven days, forgiving consistency and a weekly review when recent sessions exist. Hide progress judgments without supporting observations. Keep projections off screen. |
+| You | What can I control? | Circular photo or initials, name, goal and grouped Plan, Data, Display, Privacy and About settings. The user can change or remove the private photo here. |
 
-Pushed pages: metric detail, add/edit metric, workout log, connections, reminders, privacy,
-training week, pressure windows, healthy ranges, about, diagnostics (debug only).
+### Data and copy
 
-## 3. Tokens
+- Tell the user whether a value comes from an import, a signed-in refresh or an example.
+  A file alone cannot establish an active account connection. Sign-in appears only in a
+  separately configured personal debug build. Default and release builds offer local imports.
+- Reserve the sample label for visible sample values. Keep sample readings out of personal
+  baselines and journal comparisons. A missing night has no measured value. Give an
+  appropriate next step without a zero, warning colour or fabricated status.
+- Compare each daily signal with the middle half of the user's prior observations.
+  `SignalEngine` needs at least five prior days. Show a learning state before that.
+  Explain observed differences without inferring causes from a journal entry.
+- Label both axes in text, including the metric, units and actual dates. Put the latest
+  point label outside the plotted line and label the personal band. Provide a single
+  TalkBack summary with the date span, value, unit, direction and usual range when known.
+- Show recorded lab values and personal history only. Keep clinical ranges and
+  classifications out of the interface. Use the general healthcare-professional prompt and
+  the complete disclaimer in the [wellness contract](SPARTAN_ANDROID_V2_SPEC.md).
+- Clearly identify optional external videos, their creators and the destination before
+  opening YouTube. Keep the action instructions usable offline without video playback.
 
-| Token | Value | Notes |
-|---|---|---|
-| Spacing | 4 / 8 / 12 / 16 / 20 / 24, section 32 | `Spacing.xs…xxl`, `Spacing.section`; page gutter is 24 (`PageGutter`) |
-| Radius | chip 8 · tile 12 · card 20 · hero 28 | Buttons and pills are fully round (`CircleShape`) |
-| Touch target | 48dp (`MinTouchTarget`) | Every action row and icon button, even when the visible icon is smaller |
-| Motion | springs: `Motion.measure()` (no overshoot — rings, charts, progress), `settle()` (state changes); the check pop is the Lottie completion morph | Only on a state change; `rememberReducedMotion()` (system setting or Calmer theme) shows the final state. Opacity fades keep 140 / 220 / 420 ms tweens. A reduced-motion sight still uses a one-shot up. |
-| Canvas | light `#F6F8F7` · dark `#0A0F0E` | iOS `spartanBackground` still has the pre-redesign value |
-| Colour | primary `#0B5B4F`, onSurfaceVariant `#46564F`, hero `#0B5B4F`, zones (text / mark / on-hero) | `SpartanBands`, `SpartanZones`, `heroColors()`, `metricAccent()`; every pair checked by `TokenContrastTest` |
+## Tokens
 
-Every Material 3 color role is defined for light and dark in `Theme.kt`, so no baseline purple
-can leak through a default component.
-
-## 4. Type
-
-Inter (variable, OFL; license in `docs/licenses/Inter-OFL.txt`), defined in `Typography.kt`.
-
-| Role | Size / line / weight | Used for |
-|---|---|---|
-| displaySmall | 34 / 40 / 800 | Hero values (metric detail), onboarding headline |
-| headlineLarge | 30 / 36 / 700 | Tab page titles, Today greeting |
-| headlineMedium | 26 / 32 / 700 | Pushed-page titles |
-| headlineSmall | 22 / 28 / 700 | Sheet titles |
-| titleLarge → titleSmall | 20 / 17 / 15, 600 | Section headers, card titles, row titles |
-| bodyLarge → bodySmall | 16 / 15 / 13 | Copy |
-| labelLarge / Medium / Small | 15 / 13 / 11 | Buttons, pills, eyebrows (labelSmall is +0.04em, uppercase use only) |
-
-Rule: screens use the scale and never override `fontWeight`. (The Glance widget is the one
-exception; it can't use Compose typography.)
-
-## 5. Components (`ui/components/Components.kt`)
-
-| Component | Use it for |
+| Role | Default Android value |
 |---|---|
-| `SpartanCard` | The one card: flat, 20dp, a hairline outline, no shadow, both themes. Optional `onClick` with an `onClickLabel`. |
-| `HeroCard` | The one filled deep-teal surface per screen (28dp). Text uses `heroColors()`; the zone uses `zoneOnHeroColor`. |
-| `ScreenTitle` | Tab root title (the screen's one headline) + optional subtitle and trailing slot (e.g. `SampleDataChip`). |
-| `SectionHeader` | Section title with an optional text action. |
-| `StatusPill` + `Tone` | Calm status: POSITIVE, NEUTRAL, CAUTION, ALERT, INFO. Replaces red borders and shouty caps. |
-| `IconTile` | Rounded 44dp icon tile tinted by category or status. |
-| `ListRow` | Settings-style row: icon tile, title, subtitle, chevron. |
-| `PrimaryButton` / `SecondaryButton` / `HeroTextButton` | 52dp minimum, fully round, centred labels that grow with font scale. One primary per page; `onHero = true` inverts it on a hero. |
-| `DetailScaffold` / `DetailPage` | Every pushed page: quiet back arrow, large title in the content, optional sticky bottom action bar (the "Reserve" pattern). |
-| `TrendChart` (`Charts.kt`) | A metric's days: labelled "your usual" band, line, day labels that thin evenly at large text, the latest point labelled, one TalkBack summary, draws in once per session. |
-| `RecoveryRing` / `MeasureRing` (`Charts.kt`) | A ring that fills to exactly the value (butt caps), sweeping once with no overshoot; final state under reduced motion. |
-| `CompletionCheck` / `rememberCompletionMorph` (`LottieMoments.kt`) | The green check pop and the done row's faint green, rounder card. No strikethrough. |
+| Canvas, ink, secondary text | `#FFFFFF`, `#222222`, `#484848` |
+| Primary and hero tint | `#0B5D4E`, `#E7F3F0` |
+| Green, Yellow and Red text on the hero | `#15693C`, `#875200`, `#B3261E` |
+| Spacing | 4, 8, 12, 16, 20 and 24dp. Use 16dp side gutters and 24–32dp between sections. |
+| Corners | 14dp tiles, 20dp cards, 28dp heroes and fully rounded pill selectors |
+| Touch targets | At least 48 × 48dp for every action, including chips and icon buttons. Primary and secondary buttons have a 52dp minimum height. |
 
-Also shared: `SampleDataChip` (provenance; required on every surface showing sample data) and
-`SafetyBanner` (calm info banner with a polite live region).
+Use the Material 3 roles from `SpartanTheme` for dark mode, Calmer and optional wallpaper
+colours. `heroColors()` keeps the recovery zone readable on the hero. Every scored zone
+has a word, a number and a visual mark. Colour alone never conveys the verdict.
+`TokenContrastTest` checks built-in text pairs at 4.5∶1 and meaningful non-text marks
+at 3∶1. Check device-generated wallpaper palettes separately.
 
-## 6. Interaction patterns
+### Type
 
-- **Activity sheet over hidden menus.** Tapping a plan card opens one sheet with everything about
-  that activity (why, what it improves, numbered steps, safety note, follow-along video) and every
-  action: **Mark as done** (primary), Find a time, Snooze 1 hour, Skip today. No overflow menus.
-- **Reversible by default.** Check-off, skip, snooze and add all confirm with a snackbar and Undo.
-- **Status, not alarm.** Overdue and due are pills, not red card borders. Required is an INFO pill.
-- **Adaptive copy.** The Tonight card changes to "Lights out soon" when the target has passed
-  instead of showing a time already gone.
-- **Insets are padded once.** The root Scaffold consumes the system-bar insets it pads for, so a
-  pushed page's own Scaffold doesn't pad them a second time.
+Use [Inter under the SIL Open Font License](licenses/Inter-OFL.txt) through the Compose
+typography roles. Allow text to grow and wrap. A date, a status pill or an action must
+be able to move to another line when space runs out.
 
-## 7. Accessibility contract
+| Role | Size / line height in sp | Weight |
+|---|---|---|
+| Display small | 34 / 40 | 800 |
+| Headline large, medium, small | 30 / 36, 26 / 32, 22 / 28 | 700 |
+| Title large, medium, small | 20 / 26, 17 / 24, 15 / 20 | 600 |
+| Body large, medium, small | 16 / 24, 15 / 22, 14 / 20 | 400 |
+| Label large, medium, small | 15 / 20, 14 / 20, 12 / 18 | 600 |
 
-- 48dp minimum touch targets (the plan check is a 28dp visual in a 48dp target).
-- Cards and tiles that open something carry an `onClickLabel` naming the destination ("Open HRV details").
-- Status text wraps instead of truncating at large font scales. It's the part that matters.
-- Headings carry `heading()` semantics. Every chart is one TalkBack node whose description is the
-  takeaway in a sentence ("Recovery 64%, Yellow zone, within your usual of 49 to 78%, rising over
-  7 days"); its marks are not read one by one.
-- Colour is never alone: the zone is always its word and number; done is a filled check plus the
-  "Completed" state.
-- Verified on the emulator (2026-10-25) in light, dark and Calmer, at 200% font, with no clickable
-  smaller than 48dp on any tab.
+## Reusable behavior
 
-See also [ACCESSIBILITY.md](ACCESSIBILITY.md).
+- Use `ScreenTitle` and `SectionHeader` for hierarchy, `SpartanCard` for outlined content,
+  `HeroCard` for the main decision, and `DetailPage` or `DetailScaffold` for secondary pages.
+  An interactive tile should name the destination both visually and in its accessibility action.
+- Give the signal and step pagers previous and next controls with a position and total.
+  Keep pills that look selectable interactive. The Today date label has no menu affordance.
+- Keep the plan actions and numbered steps together. Show immediate confirmation and offer
+  Undo for reversible changes. Regenerating a plan preserves completed and user-added items.
+- Use `Motion.measure()` for measured fills and `Motion.settle()` for state changes.
+  Draw the ring to the actual score on reveal. Use `CompletionCheck` for a new check-off
+  only. A restored completion or a recomposition must stay still.
+- `rememberReducedMotion()` observes Android’s animator duration and Calmer.
+  Show the final state immediately when motion is disabled, including mid-animation.
+- The photo picker accepts a single image. The in-app square crop previews the circle,
+  labels each slider and disables movement where no extra image area exists.
+  Cancel keeps the previous file. Remove restores initials without affecting the gallery.
+
+## Acceptance
+
+Exercise small phones, tablets, rotation and 200% font scale, including open dialogs.
+Verify keyboard and TalkBack traversal, selected states, chart summaries, the check-off
+announcement, grayscale interpretation and reduced motion. Test missing readings,
+offline startup, permission denial, disconnection and deletion across a restart.
+Record the exact build and device for each check. An automated semantics assertion cannot
+establish the quality of spoken output. See the [device record](V2_DEVICE_ACCEPTANCE.md)
+and [store gates](V2_STORE_READINESS.md) for historical evidence and remaining checks.

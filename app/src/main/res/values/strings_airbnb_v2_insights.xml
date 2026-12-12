@@ -8,6 +8,11 @@
     <string name="v2_insights_recovery">Recovery</string>
     <string name="v2_insights_strain">Strain</string>
     <string name="v2_insights_no_readings">No readings for this selection yet.</string>
+    <string name="v2_insights_empty_import">Import the CSV files from your WHOOP export to see your signals here.</string>
+    <string name="v2_insights_empty_recent">No readings in the last 30 days. Import a more recent WHOOP export to see your signals here.</string>
+    <string name="v2_insights_connections">Open Connections</string>
+    <string name="v2_insights_adjust_filters">Try another period or choose All.</string>
+    <string name="v2_insights_compare_month">Choose Month to compare recent readings.</string>
     <string name="v2_insights_one_reading">A trend will appear when more readings are available.</string>
     <string name="v2_insights_previous">Previous signal</string>
     <string name="v2_insights_next">Next signal</string>
@@ -17,7 +22,14 @@
     <string name="v2_history_up">Up from your previous entry of %1$s.</string>
     <string name="v2_history_down">Down from your previous entry of %1$s.</string>
     <string name="v2_history_steady">Unchanged from your previous entry of %1$s.</string>
-    <string name="v2_chart_dates">Date axis from %1$s to %2$s</string>
-    <string name="v2_chart_dates_unknown">Reading order from oldest to newest; dates unavailable</string>
-    <string name="v2_chart_axes">%1$s. %4$s axis: observed values from %2$s to %3$s</string>
+    <!-- Visible axis captions and the chart's one spoken description use different phrasing. -->
+    <string name="v2_chart_dates">Dates · %1$s</string>
+    <string name="v2_chart_date">Date · %1$s</string>
+    <string name="v2_chart_dates_unknown">Oldest to newest · Dates unavailable</string>
+    <string name="v2_chart_values">%1$s · %2$s</string>
+    <string name="v2_chart_dates_spoken">from %1$s to %2$s</string>
+    <string name="v2_chart_date_spoken">on %1$s</string>
+    <string name="v2_chart_dates_unknown_spoken">in order from oldest to newest. Dates unavailable</string>
+    <string name="v2_chart_insights_summary">%1$s. %2$d readings %3$s, lowest %4$s, highest %5$s.</string>
+    <string name="v2_chart_detail_summary">%1$s. Readings %2$s.</string>
 </resources>

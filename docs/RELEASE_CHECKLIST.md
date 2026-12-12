@@ -36,20 +36,13 @@ export ANDROID_HOME="$HOME/android-sdk"
   git grep -iE 'client_secret|api[_-]?key.*=.*[A-Za-z0-9]{16,}' -- ':!*.md' ':!.env.example'
   ```
   Only `.env.example` (placeholders) may be tracked.
-- [ ] **Version bumped.** `app/build.gradle.kts` already reads `versionName = "1.0.0"` /
-      `versionCode = 1` for this release; every subsequent upload needs a strictly higher
-      `versionCode`.
-- [ ] **Decide `USE_MOCK_*` for the shipped build.** Flags: `SPARTAN_USE_MOCK_WHOOP` /
-      `SPARTAN_USE_MOCK_CALENDAR` → `BuildConfig.USE_MOCK_WHOOP` / `USE_MOCK_CALENDAR`
-      (default `true` ⇒ mock/stub).
-  - **1.0 may honestly ship in sample-data mode** (both flags `true`): the UI already labels mock
-    data clearly, no network calls are made, and no credentials are needed. If you do this, the
-    store listing and the app must both say "sample data" plainly — no implication that live WHOOP
-    sync is active.
-  - Shipping with real integrations (`false`) requires the in-app sign-in flow to be wired (today
-    *Connect* only records a status; nothing launches `authorizationIntent()`) and **production**
-    OAuth apps for WHOOP and Google (§5), which have external review lead time. Do not flip the
-    flags until §5 is complete.
+- [ ] **Verify the version.** The current local version is `1.1.0` with code `2`.
+      Verify the release code against prior Console uploads before submission.
+- [ ] **Verify integration availability in the exact artifact.** Default builds use sample
+      data or an on-device WHOOP export and a stub calendar. WHOOP authorization is limited
+      to the explicitly configured personal debug build in §5. Release must have blank WHOOP
+      credentials, disabled callback and no sign-in button, including with local opt-in values.
+      Keep Health Connect off. Check the final merged manifest and installed behavior.
 - [ ] **Manifest posture unchanged.** `allowBackup="false"`, `dataExtractionRules` excluding the
       database/prefs/DataStore, cleartext traffic disabled. (Verified present; do not regress.)
 - [ ] **Security gate.** Complete the "Pre-release gate" section of
@@ -183,17 +176,21 @@ Artifacts:
 
 Skip this section entirely if 1.0 ships in sample-data mode, but read the lead-time notes in §8.
 
-### 5.1 WHOOP developer app
+### 5.1 WHOOP personal debug only
 
-- [ ] Create a production app in the WHOOP developer dashboard.
-- [ ] Redirect URI: **`com.spartan.oauth://whoop`** (must match `.env.example` and
-      `BuildConfig.WHOOP_REDIRECT_URI` verbatim).
-- [ ] Scopes (least privilege, read-only): `read:recovery read:sleep read:workout read:cycles
-      read:profile offline`. Do **not** request `read:body_measurement` (omitted from MVP).
-- [ ] Put `WHOOP_CLIENT_ID` / `WHOOP_CLIENT_SECRET` in `local.properties` on the build machine
-      only; confirm neither appears in `git status` or the AAB's string resources.
-- [ ] Confirm any WHOOP developer-program review/approval requirements for production apps and
-      their turnaround time.
+Release builds always use mock WHOOP and contain no WHOOP client credentials.
+There are no production credentials or production approval in this setup. A public integration
+requires a separate security, privacy and provider review before release.
+
+- [ ] The owner must verify that WHOOP accepts exactly `com.spartan.oauth://whoop`
+      (`WhoopConfig.REDIRECT_URI`) in the developer dashboard. If HTTPS is mandatory, stop.
+      A verified App Link would need separate implementation and acceptance.
+- [ ] Register only `read:recovery read:sleep read:cycles read:profile offline`.
+- [ ] For a personal debug build only, set `SPARTAN_USE_MOCK_WHOOP=false`,
+      `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in untracked `local.properties` or the environment.
+      Never distribute the resulting debug APK. It contains the secret.
+- [ ] Verify the consent, cancellation, refresh, revocation, disconnect and erasure flows on
+      the owner’s device. Confirm that release still has mock WHOOP and blank credentials.
 
 ### 5.2 Google Cloud OAuth consent screen
 
@@ -251,10 +248,11 @@ Skip this section entirely if 1.0 ships in sample-data mode, but read the lead-t
        respects quiet hours.
 5. [ ] Skip and reschedule an activity; verify the schedule flow proposes a free/busy gap and the
        card shows its scheduled time.
-6. [ ] Connect/disconnect flow: consent screen shows plain-language scopes; disconnect returns the
-       integration to not-connected and (Phase 2) clears tokens.
-7. [ ] **Delete all data:** run the in-app delete → every table and preference cleared → app
-       returns to first-run state; no residue after relaunch.
+6. [ ] Check that importing a file shows **IMPORTED**. Confirming removal clears the imported
+       source and preserves normalized history. A separate personal debug sign-out clears local
+       tokens and preserves any imported file. Cancel either action and verify no changes.
+7. [ ] Delete local data and relaunch. Confirm first-run state, no active tokens, photos, health
+       records or pending reminders, and no automatic return of samples after onboarding.
 8. [ ] **Dark/light:** toggle system theme; every screen readable in both, no unreadable
        contrast, no clipped layouts.
 9. [ ] **TalkBack pass:** navigate onboarding → Today → check off an activity entirely by

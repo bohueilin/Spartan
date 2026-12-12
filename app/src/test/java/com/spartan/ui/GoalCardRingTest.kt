@@ -25,17 +25,21 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.domain.engine.Goal
+import com.spartan.domain.engine.GoalBaselines
 import com.spartan.domain.engine.GoalEngine
 import com.spartan.domain.engine.GoalPreset
 import com.spartan.domain.engine.GoalProgress
 import com.spartan.domain.engine.GoalStatus
 import com.spartan.domain.engine.GoalType
+import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.OneShotKey
 import com.spartan.ui.screens.GOAL_RING_STROKE
 import com.spartan.ui.screens.GoalCard
+import com.spartan.ui.screens.GoalWizardSheet
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.progressReadings
 import com.spartan.ui.theme.SpartanTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -143,13 +147,13 @@ class GoalCardRingTest {
         showGoalCard(MainUiState(activeGoal = fitness(5.0), goalProgress = progress))
 
         // Not "5 of 5": the ring is full, but the words count every session.
-        composeRule.onNodeWithContentDescription("7 of 5 this week").assertExists()
+        composeRule.onNodeWithContentDescription("7 of 5 in the last 7 days").assertExists()
         composeRule.onNodeWithText("Resting HR -1.5 bpm since your goal started").assertExists()
         composeRule.onNodeWithText("baseline", substring = true).assertDoesNotExist()
         // The engine's summary repeats the count, so it is not under the ring.
         composeRule.onNodeWithText(progress.summary).assertDoesNotExist()
         val spoken = strings(unmerged = false)
-        assertEquals(spoken.toString(), listOf("7 of 5 this week"), spoken.filter { weeklyCount.containsMatchIn(it) })
+        assertEquals(spoken.toString(), listOf("7 of 5 in the last 7 days"), spoken.filter { weeklyCount.containsMatchIn(it) })
         composeRule.onNodeWithText("On track").assertExists()
         composeRule.onNodeWithText("Get fitter", substring = true).assertExists()
     }
@@ -160,12 +164,73 @@ class GoalCardRingTest {
         val progress = GoalEngine.progress(fitness(3.0), emptyList(), today)
         showGoalCard(MainUiState(activeGoal = fitness(3.0), goalProgress = progress))
 
-        composeRule.onNodeWithContentDescription("None yet this week, 3 to go").assertExists()
+        composeRule.onNodeWithContentDescription("None logged in the last 7 days, 3 to go").assertExists()
         val spoken = strings(unmerged = false)
-        assertEquals(spoken.toString(), listOf("None yet this week, 3 to go"), spoken.filter { weeklyCount.containsMatchIn(it) })
+        assertEquals(spoken.toString(), listOf("None logged in the last 7 days, 3 to go"), spoken.filter { weeklyCount.containsMatchIn(it) })
         // Neither TalkBack nor the screen says "0 of 3", nor shows a lone 0.
         (spoken + strings(unmerged = true)).forEach { assertFalse(it, it.contains("0 of")) }
         composeRule.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("On track").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewHabitGoalDoesNotEarnAStatusJustBecauseItIsNew() {
+        val goal = fitness(3.0).copy(startEpochDay = today)
+        showGoalCard(MainUiState(activeGoal = goal, goalProgress = GoalEngine.progress(goal, emptyList(), today)))
+
+        composeRule.onNodeWithContentDescription("None logged in the last 7 days, 3 to go").assertExists()
+        composeRule.onNodeWithText("On track").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+    }
+
+    @Test
+    fun sleepGoal_waitsForANewNightBeforeShowingPaceOrADelta() {
+        val goal = Goal("g", GoalType.SLEEP_RECOVERY, 5.0, 81.0, today, today + 14)
+        val history = (0..13).map {
+            MetricReading(MetricType.SLEEP_PERFORMANCE, if (it < 7) 80.0 else 82.0, LocalDate.ofEpochDay(today - it))
+        }
+        val nextDay = today + 1
+        assertTrue(goal.progressReadings(history, nextDay).isEmpty())
+        val updated = history + MetricReading(MetricType.SLEEP_PERFORMANCE, 87.0, LocalDate.ofEpochDay(nextDay))
+        assertEquals(updated, goal.progressReadings(updated, nextDay))
+        val progress = GoalEngine.progress(goal, goal.progressReadings(history, today), today)
+        showGoalCard(MainUiState(activeGoal = goal, goalProgress = progress))
+
+        composeRule.onNodeWithText("Sleep better", substring = true).assertExists()
+        composeRule.onNodeWithText("Your starting average is set. Check back after your next recorded night.").assertExists()
+        composeRule.onNodeWithText("On track").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("since your goal started", substring = true).assertDoesNotExist()
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(OneShotKey), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun oneLateWeightEntryIsABaselineEvenWhenRepeatedOrMixedWithOtherMetrics() {
+        val goal = Goal("g", GoalType.WEIGHT_LOSS, 6.0, 78.0, today - 3, today + 25)
+        val first = MetricReading(MetricType.WEIGHT, 78.0, LocalDate.ofEpochDay(today - 2))
+        val entries = listOf(
+            first, first.copy(value = 78.1), first.copy(recordedAt = LocalDate.ofEpochDay(today + 1)),
+            MetricReading(MetricType.SLEEP_PERFORMANCE, 80.0, LocalDate.ofEpochDay(today)),
+        )
+        assertTrue(goal.progressReadings(entries, today).isEmpty())
+        val updated = entries + first.copy(value = 77.5, recordedAt = LocalDate.ofEpochDay(today))
+        assertEquals(updated, goal.progressReadings(updated, today))
+        val progress = GoalEngine.progress(goal, goal.progressReadings(entries, today), today)
+        showGoalCard(MainUiState(activeGoal = goal, goalProgress = progress))
+        composeRule.onNodeWithText("Log your weight on another day to see how it changes.").assertExists()
+        composeRule.onNodeWithText("On track").assertDoesNotExist()
+    }
+
+    @Test
+    fun oldHistoryDoesNotClaimAHabitChangeButTheRollingCountIsPreserved() {
+        val goal = fitness(3.0).copy(startEpochDay = today - 1)
+        val entries = listOf(MetricReading(MetricType.RESTING_HEART_RATE, 60.0, LocalDate.ofEpochDay(today - 1)))
+        val progress = GoalEngine.progress(goal, goal.progressReadings(entries, today), today, trainingSessionsThisWeek = 1)
+        assertEquals(1, progress.sessionsThisWeek)
+        assertEquals(null, progress.contextNote)
+        val updated = entries + MetricReading(MetricType.RESTING_HEART_RATE, 61.0, LocalDate.ofEpochDay(today))
+        assertEquals(updated, goal.progressReadings(updated, today))
     }
 
     @Test
@@ -231,7 +296,72 @@ class GoalCardRingTest {
 
         composeRule.onNodeWithText("On track").assertDoesNotExist()
         composeRule.onNodeWithText("Keep going").assertDoesNotExist()
-        composeRule.onNodeWithText("Import a recent WHOOP export to track this goal.").assertExists()
+        composeRule.onNodeWithText("Import your WHOOP export with sleep performance from the last 7 days.").assertExists()
+    }
+
+    @Test
+    fun pausedSleepGoalWithoutReadings_keepsItsRelativeTarget() {
+        val paused = Goal("g", GoalType.SLEEP_RECOVERY, 13.333, null, today, today + 21, GoalStatus.PAUSED)
+        showGoalCard(MainUiState(pausedGoal = paused))
+        composeRule.onNodeWithText("Paused · Sleep better · about 13% above your starting average").assertExists()
+        composeRule.onNodeWithText("Resume").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp")
+    fun sleepWizardWithoutHistory_stepperAndPreviewDescribeTheSavedGain() {
+        var saved: Double? = null
+        composeRule.setContent {
+            SpartanTheme {
+                GoalWizardSheet(
+                    state = MainUiState(), initialPreset = GoalPreset.SLEEP_BETTER,
+                    onStart = { _, gain, _, _ -> saved = gain }, onCustomGoal = {}, onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("About 13% above your starting average").assertExists()
+        composeRule.onNodeWithText("85%", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Raise the target").performClick()
+        composeRule.onNodeWithText("About 20% above your starting average").assertExists()
+        repeat(2) { composeRule.onNodeWithText("Next").performClick() }
+        composeRule.onNodeWithText("about 20% above your starting average", substring = true).assertExists()
+        composeRule.onNodeWithText("Start this plan").performClick()
+        assertEquals(20.0, saved)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp")
+    fun personalWorkoutAverage_isNotLabelledAsSampleWhenTheWearableFeedIsMock() {
+        val state = MainUiState(
+            whoopIsMock = true,
+            signals = SignalEngine.signals(listOf(MetricReading(MetricType.RECOVERY_SCORE, 55.0, LocalDate.now()))),
+            goalBaselines = GoalBaselines(trainingSessionsPerWeek = 2.0),
+        )
+        composeRule.setContent {
+            SpartanTheme {
+                GoalWizardSheet(
+                    state = state, initialPreset = GoalPreset.GET_FITTER,
+                    onStart = { _, _, _, _ -> }, onCustomGoal = {}, onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("one more than your usual 2", substring = true).assertExists()
+        composeRule.onNodeWithText("your own recent average", substring = true).assertExists()
+        composeRule.onNodeWithText("sample data", substring = true, ignoreCase = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun weightGoalWithoutPersonalReadings_pointsToManualEntry() {
+        val goal = Goal("g", GoalType.WEIGHT_LOSS, 4.0, null, today, today + 28)
+        showGoalCard(MainUiState(activeGoal = goal, goalProgress = GoalEngine.progress(goal, emptyList(), today)))
+
+        composeRule.onNodeWithText("On track").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("In Insights, choose Add a result to log your weight.").assertExists()
     }
 
     @Test

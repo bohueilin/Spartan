@@ -211,7 +211,7 @@ fun TrendChart(
     usualLabel: String? = null,
     drawKey: String? = null,
     chartHeight: Dp = 96.dp,
-    axisDescription: String? = null,
+    axisCaptions: List<String> = emptyList(),
 ) {
     if (values.size < 2) return
     val reducedMotion = rememberReducedMotion()
@@ -228,7 +228,7 @@ fun TrendChart(
     val labelStyle = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface)
     // Larger text gets a taller plot (up to 1.5×), so the label's lane never squashes the line.
     val plotHeight = chartHeight * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = listOfNotNull(summary, axisDescription).joinToString(". ") }) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }) {
         if (usualLabel != null && usualLow != null && usualHigh != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -302,9 +302,12 @@ fun TrendChart(
             }
         }
         DayLabels(dayLabels, inset = 6.dp, modifier = Modifier.padding(top = Spacing.xs))
-        axisDescription?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(top = Spacing.sm))
+        if (axisCaptions.isNotEmpty()) {
+            Column(Modifier.padding(top = Spacing.sm)) {
+                axisCaptions.forEach { caption ->
+                    Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
         }
     }
 }

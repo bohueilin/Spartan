@@ -16,12 +16,12 @@
 
     <!-- Step 2: SMART, anchored to the user's own recent average -->
     <string name="wizard_smart_title">Make it specific</string>
-    <string name="wizard_smart_anchored">This starts from your own recent average, not an ideal. Nudge it until it feels doable.</string>
-    <!-- Sample-data build: the anchor is the sample series' average, never "your own" -->
-    <string name="wizard_smart_anchored_sample">This starts from the sample data\'s recent average, not yours. Import your WHOOP data export to start from your own. Nudge it until it feels doable.</string>
+    <string name="wizard_smart_anchored">This starts from your own recent average. Adjust it until it feels doable.</string>
+    <string name="wizard_smart_sleep_learning" formatted="false">Once you add personal sleep readings, Spartan will show your target as a share of your sleep need, up to 100%.</string>
     <string name="wizard_smart_learning">Spartan is still learning your usual, so this starts from a typical default. Nudge it until it feels doable.</string>
     <string name="wizard_smart_sleep_note">Sleep performance is how much of the sleep you need you actually got. WHOOP estimates that need for you each night, so the target is yours, not a fixed number of hours.</string>
     <string name="wizard_target_label">Target</string>
+    <string name="wizard_target_sleep_gain">About %1$d%% above your starting average</string>
     <string name="wizard_target_sleep_value">%1$d%% of the sleep you need</string>
     <string name="wizard_target_lower">Lower the target</string>
     <string name="wizard_target_higher">Raise the target</string>
@@ -86,7 +86,7 @@
     <string name="wizard_goal_new">Set a new goal</string>
     <string name="wizard_goal_change">Change goal</string>
     <string name="wizard_goal_title_weight">Lose weight · %1$d lb</string>
-    <string name="wizard_goal_title_sleep">Sleep better · +%1$d%% sleep performance</string>
+    <string name="wizard_goal_title_sleep">Sleep better · about %1$d%% above your starting average</string>
     <!-- The absolute target the wizard promised, when the goal's baseline is known -->
     <string name="wizard_goal_title_sleep_target">Sleep better · %1$d%% of your sleep need</string>
     <plurals name="wizard_goal_title_stress">

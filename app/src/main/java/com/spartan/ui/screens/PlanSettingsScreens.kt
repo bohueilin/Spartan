@@ -452,16 +452,12 @@ internal fun GoalWizardSheet(
                 Modifier.weight(1f, fill = false).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.wizard_step_of, shownStep, WIZARD_STEPS),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // The sheet covers the screen's own chip: its averages are sample data until WHOOP connects.
-                    if (state.showsSampleData) SampleDataChip()
-                }
+                // Goal baselines use personal readings and logs, even while Today shows sample data.
+                Text(
+                    stringResource(R.string.wizard_step_of, shownStep, WIZARD_STEPS),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 if (draft == null) {
                     WizardPickStep(selected = null, onSelect = { preset = it }, onCustomGoal = onCustomGoal)
                 } else {
@@ -480,7 +476,6 @@ internal fun GoalWizardSheet(
                         2 -> WizardSmartStep(
                             draft = draft,
                             baselines = state.goalBaselines,
-                            isSample = state.whoopIsMock,
                             targetOverride = targetOverride,
                             weeksOverride = weeksOverride,
                             onTarget = { targetOverride = it },
@@ -618,8 +613,7 @@ private fun presetDescription(preset: GoalPreset): String = stringResource(
 )
 
 /**
- * Step 2: the SMART sentence, anchored to the user's own recent average (said to be the sample
- * data's when [isSample]), with steppers for the target and the review date. The steppers ask
+ * Step 2: show the saved gain until a personal sleep average is available. The steppers ask
  * [GoalPlanning.draft] what a tap would give rather than copying its safe limits, so a button is
  * live only when tapping it changes the goal.
  */
@@ -627,13 +621,13 @@ private fun presetDescription(preset: GoalPreset): String = stringResource(
 private fun WizardSmartStep(
     draft: GoalDraft,
     baselines: GoalBaselines,
-    isSample: Boolean,
     targetOverride: Double?,
     weeksOverride: Int?,
     onTarget: (Double) -> Unit,
     onWeeks: (Int) -> Unit,
 ) {
     val sleep = draft.preset == GoalPreset.SLEEP_BETTER
+    val relativeSleep = sleep && draft.baselineDisplayValue == null
     val targetStep = if (sleep) WIZARD_SLEEP_TARGET_STEP else WIZARD_SESSION_TARGET_STEP
     fun targetAt(value: Double) = GoalPlanning.draft(draft.preset, baselines, value, weeksOverride).targetDisplayValue
     fun weeksAt(value: Int) = GoalPlanning.draft(draft.preset, baselines, targetOverride, value).weeks
@@ -659,9 +653,8 @@ private fun WizardSmartStep(
     WizardBody(
         stringResource(
             when {
+                relativeSleep -> R.string.wizard_smart_sleep_learning
                 draft.baselineDisplayValue == null -> R.string.wizard_smart_learning
-                // Sample data is never presented as the user's own average.
-                isSample -> R.string.wizard_smart_anchored_sample
                 else -> R.string.wizard_smart_anchored
             },
         ),
@@ -669,10 +662,10 @@ private fun WizardSmartStep(
     if (sleep) WizardBody(stringResource(R.string.wizard_smart_sleep_note))
     WizardStepper(
         label = stringResource(R.string.wizard_target_label),
-        value = if (sleep) {
-            stringResource(R.string.wizard_target_sleep_value, target)
-        } else {
-            pluralStringResource(R.plurals.wizard_sessions_week, target, target)
+        value = when {
+            relativeSleep -> stringResource(R.string.wizard_target_sleep_gain, draft.targetValue.roundToInt())
+            sleep -> stringResource(R.string.wizard_target_sleep_value, target)
+            else -> pluralStringResource(R.plurals.wizard_sessions_week, target, target)
         },
         decreaseLabel = stringResource(R.string.wizard_target_lower),
         increaseLabel = stringResource(R.string.wizard_target_higher),

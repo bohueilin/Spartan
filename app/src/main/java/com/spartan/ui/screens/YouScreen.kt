@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -272,6 +274,7 @@ fun YouScreen(
 internal const val YOU_PRIVACY_CARD_TAG = "you-privacy-card"
 
 /** Profile identity only: large private photo/initials, name and the user's selected goal. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
     val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
@@ -303,17 +306,28 @@ private fun ProfileHeader(state: MainUiState, onEdit: () -> Unit, onPickPhoto: (
             else profileGoalName(goal.type),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onPickPhoto, enabled = !photo.isWorking, modifier = Modifier.heightIn(min = MinTouchTarget)) {
-            Text(stringResource(if (photo.hasSavedPhoto) R.string.profile_photo_change else R.string.profile_photo_add))
-        }
-        if (photo.hasSavedPhoto) {
-            TextButton(onClick = onRemovePhoto, enabled = !photo.isWorking, modifier = Modifier.heightIn(min = MinTouchTarget)) {
-                Text(stringResource(R.string.profile_photo_remove))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            val action = Modifier.heightIn(min = MinTouchTarget).widthIn(min = MinTouchTarget)
+            val padding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)
+            TextButton(onClick = onPickPhoto, enabled = !photo.isWorking, modifier = action, contentPadding = padding) {
+                Text(stringResource(if (photo.hasSavedPhoto) R.string.profile_photo_change else R.string.profile_photo_add))
             }
-        }
-        TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = MinTouchTarget)
-            .semantics { this.onClick(label = editLabel, action = null) }) {
-            Text(stringResource(R.string.profile_photo_edit_profile))
+            if (photo.hasSavedPhoto) {
+                TextButton(onClick = onRemovePhoto, enabled = !photo.isWorking, modifier = action, contentPadding = padding) {
+                    Text(stringResource(R.string.profile_photo_remove))
+                }
+            }
+            TextButton(
+                onClick = onEdit,
+                modifier = action.semantics { this.onClick(label = editLabel, action = null) },
+                contentPadding = padding,
+            ) {
+                Text(stringResource(R.string.profile_photo_edit_profile))
+            }
         }
         Text(stringResource(when {
             photo.isWorking -> R.string.profile_photo_working

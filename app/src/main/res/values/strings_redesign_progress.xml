@@ -4,12 +4,18 @@
 <resources>
     <!-- Goal hero, no goal yet: what a focused goal does; the button reuses progress_goal_empty_title. -->
     <string name="progress_goal_hero_empty_title">One focused goal shapes your week</string>
-    <string name="progress_goal_hero_empty_body">Pick what matters most right now. Spartan checks it against safe, sustainable rates, then bends each day\'s plan toward it.</string>
+    <string name="progress_goal_hero_empty_body">Choose what matters most right now. Your daily actions will reflect that goal, and you can adjust it each week.</string>
+
+    <string name="progress_goal_sleep_next">Your starting average is set. Check back after your next recorded night.</string>
+    <string name="progress_goal_weight_next">Log your weight on another day to see how it changes.</string>
+    <string name="progress_goal_sleep_reading">Import your WHOOP export with sleep performance from the last 7 days.</string>
+    <string name="progress_goal_weight_reading">In Insights, choose Add a result to log your weight.</string>
 
     <!-- Goal hero ring. Inside the ring: the sessions done and "of 3", or at zero the sessions to go. -->
     <string name="progress_goal_ring_of">of %1$d</string>
     <string name="progress_goal_ring_to_go">to go</string>
-    <string name="progress_goal_ring_none_a11y">None yet this week, %1$d to go</string>
+    <string name="progress_goal_ring_count_a11y">%1$d of %2$d in the last 7 days</string>
+    <string name="progress_goal_ring_none_a11y">None logged in the last 7 days, %1$d to go</string>
     <!-- Outcome goals: the engine's real share of the way to the goal, uncapped in words. Worded so
          it cannot be read as the metric itself (a sleep goal's title already holds a percentage).
          The label is wider than the ring's inner circle, so it sits under the ring. -->
@@ -32,11 +38,11 @@
         <item quantity="other">Overnight heart rate variability, averaged over %1$d nights</item>
     </plurals>
     <string name="progress_strength_def">Strength workouts you logged in these 7 days</string>
-    <string name="progress_strength_none">None yet this week</string>
+    <string name="progress_strength_none">None logged</string>
 
     <!-- Consistency: runs only. The active-day count is the stat tile's and a habit goal's weekly
          count the hero ring's. A one-day run that is not a comeback is never named as "1 day". -->
-    <string name="progress_consistency_run_started">Your run has started. Each active day adds to it.</string>
+    <string name="progress_consistency_run_started">Your activity streak has started.</string>
 
     <!-- Projections: low consistency leads with the lever, not the numbers. The active-day count is
          already on the stat tile, so the lever does not repeat it. -->

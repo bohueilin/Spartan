@@ -6,14 +6,28 @@ import androidx.test.core.app.ApplicationProvider
 import com.spartan.data.local.AppDatabase
 import com.spartan.data.local.DailyActivityEntity
 import com.spartan.data.local.DailyReflectionEntity
+import com.spartan.data.local.GoalEntity
 import com.spartan.data.local.HealthDao
+import com.spartan.data.local.ConnectionStatus
+import com.spartan.data.local.IntegrationProvider
+import com.spartan.data.whoop.WhoopConfig
 import com.spartan.data.local.MetricEntryEntity
 import com.spartan.data.local.PreferencesStore
+import com.spartan.data.local.toDomain
 import com.spartan.data.repository.HealthRepository
 import com.spartan.data.whoop.WhoopClient
+import com.spartan.data.whoop.WhoopFetch
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.CoachingEngine
+import com.spartan.domain.engine.GoalBaselines
+import com.spartan.domain.engine.GoalEngine
+import com.spartan.domain.engine.GoalPlanning
+import com.spartan.domain.engine.GoalPreset
+import com.spartan.domain.engine.GoalStatus
+import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.RuleIds
+import com.spartan.domain.engine.forPlanPrompts
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.ActivityStatus
@@ -25,7 +39,12 @@ import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.ReflectionMood
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.domain.model.WhoopSnapshot
+import com.spartan.domain.model.WorkoutLog
+import com.spartan.domain.model.WorkoutType
 import com.spartan.domain.usecase.DailyPlanSync
+import com.spartan.ui.widget.currentWidgetVerdict
+import kotlinx.coroutines.CoroutineStart
+import com.spartan.ui.screens.personalGoalHistory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -73,6 +92,95 @@ class HealthDaoTest {
     @After
     fun tearDown() {
         db.close()
+    }
+
+    private val waitingGoal = GoalEntity("sleep", GoalType.SLEEP_RECOVERY, 10.0, null, today - 10, today + 18, GoalStatus.ACTIVE)
+
+    @Test
+    fun lateSleepImport_usesTheOriginalBaselineWindowAndStartsShowingProgress() = runBlocking<Unit> {
+        dao.upsertGoal(waitingGoal)
+        val start = waitingGoal.startEpochDay
+        val rows = repository.goals.first()
+        val empty = repository.personalGoalHistory(rows, emptyList(), today)
+        assertNull(empty.goals.single().baselineValue)
+        repository.persistWhoopReadings(
+            listOf(start - 14 to 50, start - 13 to 70, start to 90, today to 88).map { (day, score) ->
+                WhoopSnapshot(day, sleepPerformance = score, isMock = false)
+            },
+        )
+
+        val history = repository.personalGoalHistory(rows, repository.metricReadings().first(), today)
+        val goal = history.goals.single()
+        assertEquals(80.0, goal.baselineValue)
+        assertEquals(goal, repository.goals.first().single())
+        assertEquals(1.0, GoalEngine.progress(goal.toDomain(), history.readings, today).fraction, 0.0001)
+    }
+
+    @Test
+    fun sleepHistory_backfillsAPausedGoalWithoutRewritingAnUnattributedLegacyBaseline() = runBlocking<Unit> {
+        val draft = GoalPlanning.draft(GoalPreset.SLEEP_BETTER, GoalBaselines())
+        val paused = waitingGoal.copy(status = GoalStatus.PAUSED, targetValue = draft.targetValue)
+        val legacy = waitingGoal.copy(id = "legacy", baselineValue = 75.0)
+        dao.upsertGoal(paused)
+        dao.upsertGoal(legacy)
+        val start = LocalDate.ofEpochDay(paused.startEpochDay)
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, 75.0, HealthRepository.SAMPLE_WHOOP_NOTE, start)
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, 60.0, "WHOOP", start.plusDays(1))
+
+        repository.personalGoalHistory(repository.goals.first(), repository.metricReadings().first(), today)
+
+        val rows = repository.goals.first().associateBy { it.id }
+        assertEquals(legacy, rows.getValue(legacy.id))
+        val saved = rows.getValue(paused.id)
+        assertEquals(paused.copy(baselineValue = 60.0), saved)
+        assertEquals(68.0, GoalPlanning.sleepTargetPercent(saved.toDomain())!!, 1e-9)
+    }
+
+    @Test
+    fun firstLaterWeight_isFixedEvenAcrossAPauseAndALateBackfill() = runBlocking<Unit> {
+        val weight = waitingGoal.copy(type = GoalType.WEIGHT_LOSS, targetValue = 4.0)
+        dao.upsertGoal(weight)
+        val staleRows = repository.goals.first()
+        repository.addMetric(MetricType.WEIGHT, 72.0, date = LocalDate.ofEpochDay(today - 3))
+        repository.addMetric(MetricType.WEIGHT, 71.0, date = LocalDate.ofEpochDay(today))
+        repository.updateGoalStatus(weight.id, GoalStatus.PAUSED)
+
+        val history = repository.personalGoalHistory(staleRows, repository.metricReadings().first(), today)
+        val expected = weight.copy(status = GoalStatus.PAUSED, baselineValue = 72.0)
+        assertEquals(expected, history.goals.single())
+        assertEquals(expected, repository.goals.first().single())
+        repository.addMetric(MetricType.WEIGHT, 73.0, date = LocalDate.ofEpochDay(weight.startEpochDay))
+        repository.personalGoalHistory(staleRows, repository.metricReadings().first(), today)
+        assertEquals(expected, repository.goals.first().single())
+    }
+
+    @Test
+    fun demoSampleInvalidAndFutureReadings_cannotBecomeAPersonalBaseline() = runBlocking<Unit> {
+        dao.upsertGoal(waitingGoal)
+        val day = LocalDate.ofEpochDay(today)
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, 60.0, "Seed demo data", day)
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, 50.0, HealthRepository.SAMPLE_WHOOP_NOTE, day)
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, Double.POSITIVE_INFINITY, "WHOOP", day)
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, 80.0, "WHOOP", day.plusDays(1))
+
+        val history = repository.personalGoalHistory(repository.goals.first(), repository.metricReadings().first(), today)
+        assertTrue(history.readings.isEmpty())
+        assertNull(history.goals.single().baselineValue)
+        assertNull(repository.goals.first().single().baselineValue)
+    }
+
+    @Test
+    fun staleGoalRows_cannotRewriteRetiredOrDeletedGoals() = runBlocking<Unit> {
+        dao.upsertGoal(waitingGoal)
+        val staleRows = repository.goals.first()
+        repository.addMetric(MetricType.SLEEP_PERFORMANCE, 80.0, "WHOOP", LocalDate.ofEpochDay(today))
+        val readings = repository.metricReadings().first()
+        repository.updateGoalStatus(waitingGoal.id, GoalStatus.ABANDONED)
+        repository.personalGoalHistory(staleRows, readings, today)
+        assertEquals(waitingGoal.copy(status = GoalStatus.ABANDONED), repository.goals.first().single())
+        dao.deleteGoals()
+        repository.personalGoalHistory(staleRows, readings, today)
+        assertTrue(repository.goals.first().isEmpty())
     }
 
     private fun activity(
@@ -317,6 +425,369 @@ class HealthDaoTest {
 
     private fun syncWith(client: WhoopClient) =
         DailyPlanSync(repository, client, CoachingEngine(), PreferencesStore(context), context)
+
+    @Test
+    fun editingCannotTurnAnImportedOrSampleReadingIntoAPersonalEntry() = runBlocking<Unit> {
+        val type = MetricType.SLEEP_DURATION
+        for (tag in listOf("WHOOP", "WHOOP (sample)", "WHOOP workouts", "Seed demo data")) {
+            assertFalse(HealthRepository.manualNote(tag) in HealthRepository.SOURCE_TAGS)
+            repository.addMetric(type, 6.5, tag)
+            val saved = dao.observeMetric(type).first().single { it.note == tag }
+            repository.updateMetric(saved.id, type, 2.0, "")
+            assertEquals(saved, dao.observeMetric(type).first().single { it.id == saved.id })
+        }
+        repository.addMetric(type, 7.0, "manual")
+        val manual = dao.observeMetric(type).first().single { it.note == "manual" }
+        repository.updateMetric(manual.id, type, 7.5, "corrected")
+        val updated = dao.observeMetric(type).first().single { it.id == manual.id }
+        assertEquals("corrected", updated.note)
+        assertEquals(7.5, updated.value!!, 0.0)
+    }
+
+    @Test
+    fun onlyCurrentFullLiveConsentAllowsFetching() = runBlocking<Unit> {
+        val provider = IntegrationProvider.WHOOP
+        val granted = ConnectionStatus.CONNECTED
+        assertFalse(repository.hasWhoopConsent())
+        for (scope in listOf("csv:cycles", "sample", "read:recovery", "read:recovery1 read:sleep read:cycles read:profile offline")) {
+            repository.setConnection(provider, granted, scope)
+            assertFalse(repository.hasWhoopConsent())
+        }
+        repository.setConnection(provider, granted, WhoopConfig.DEFAULT_SCOPES.joinToString(" "))
+        assertTrue(repository.hasWhoopConsent())
+        repository.setConnection(provider, ConnectionStatus.NOT_CONNECTED)
+        assertFalse(repository.hasWhoopConsent())
+        repository.setConnection(provider, granted, "sample")
+        assertFalse(repository.hasWhoopConsent())
+    }
+
+    private fun personalFeed(source: WhoopSource, score: Int? = null, fails: Boolean = false) =
+        object : WhoopClient {
+            override val isMock = false
+            override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> {
+                if (fails) throw java.io.IOException("offline")
+                return listOfNotNull(score?.let { night.copy(isMock = false, recoveryScore = it) })
+            }
+            override suspend fun fetchWithSource(days: Int) = WhoopFetch(fetchRecentDays(days), source)
+        }
+
+    @Test
+    fun loggingPainImmediatelyAppliesTheLocalPlanWithoutRefetchingOrLosingHistory() = runBlocking<Unit> {
+        val original = syncWith(personalFeed(WhoopSource.IMPORT, score = 82)).sync(today)
+        val generation = repository.erasureGeneration
+        val rows = repository.activitiesForDay(today)
+        val strength = rows.first { it.intensity == Intensity.HARD }
+        val done = rows.first { it.id != strength.id }
+        repository.updateActivityStatus(done.id, ActivityStatus.DONE)
+        repository.updateActivityStatus(strength.id, ActivityStatus.RESCHEDULED, scheduledEpochMinute = Long.MAX_VALUE / 60000L)
+        dao.upsertActivity(activity("personal", ruleId = ActionPlaybook.USER_ADDED_RULE))
+        val offline = syncWith(object : WhoopClient {
+            override val isMock = false
+            override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> = throw AssertionError("unexpected network")
+        })
+        val log = WorkoutLog(WorkoutType.STRENGTH, 30, 15, 5, true, LocalDate.ofEpochDay(today))
+        assertNull(offline.logWorkout(log.copy(painFlag = false), generation, original.readiness, original.latestSnapshot))
+        assertTrue(original.isCurrent(repository, generation))
+        val revised = offline.logWorkout(log, generation, original.readiness, original.latestSnapshot)!!
+        assertFalse(original.isCurrent(repository, generation))
+        assertTrue(revised.replacedForPain)
+        assertEquals(WhoopSource.IMPORT, revised.source)
+        assertEquals(listOf(strength.id), revised.replacedReminderIds)
+        val saved = repository.activitiesForDay(today)
+        assertTrue(saved.any { it.ruleId == RuleIds.PAIN_DELOAD })
+        assertFalse(saved.any { it.id == strength.id })
+        assertEquals(ActivityStatus.DONE, saved.single { it.id == done.id }.status)
+        assertTrue(saved.any { it.id == "personal" })
+        assertEquals(2, repository.workoutLogsSince(today).size)
+        repository.beginErasure()
+        assertNull(offline.logWorkout(log, generation, original.readiness, original.latestSnapshot))
+        assertEquals(2, repository.workoutLogsSince(today).size)
+    }
+
+    @Test
+    fun aSavedPlanCannotKeepHardTrainingAfterPainEvenWhenTheSourceDidNotChange() = runBlocking<Unit> {
+        val sync = syncWith(personalFeed(WhoopSource.IMPORT, score = 82))
+        sync.sync(today)
+        val strength = repository.activitiesForDay(today).first { it.intensity == Intensity.HARD }
+        repository.updateActivityStatus(strength.id, ActivityStatus.SNOOZED, snoozedUntilMillis = System.currentTimeMillis() + 600_000L)
+        repository.addWorkout(WorkoutLog(WorkoutType.ZONE_2, 20, 15, 5, true, LocalDate.ofEpochDay(today)))
+        val result = sync.sync(today)
+        val saved = repository.activitiesForDay(today)
+        assertTrue(saved.any { it.ruleId == RuleIds.PAIN_DELOAD })
+        assertFalse(saved.any { it.intensity == Intensity.HARD })
+        assertEquals(listOf(strength.id), result.replacedReminderIds)
+        val gentle = saved.first { it.ruleId == RuleIds.PAIN_DELOAD }
+        repository.updateActivityStatus(gentle.id, ActivityStatus.SKIPPED)
+        assertTrue(sync.sync(today).replacedReminderIds.isEmpty())
+        assertEquals(ActivityStatus.SKIPPED, repository.activitiesForDay(today).single { it.id == gentle.id }.status)
+    }
+
+    @Test
+    fun oldOpenSessionIsRetiredEvenIfTheNextWearableFetchFails() = runBlocking<Unit> {
+        syncWith(personalFeed(WhoopSource.LIVE, score = 82)).sync(today)
+        repository.addWorkout(WorkoutLog(WorkoutType.ZONE_2, 20, 15, 5, true, LocalDate.ofEpochDay(today)))
+        val sync = syncWith(personalFeed(WhoopSource.LIVE, fails = true))
+        assertTrue(sync.sync(today).failed)
+        val saved = repository.activitiesForDay(today)
+        assertTrue(saved.any { it.ruleId == RuleIds.PAIN_DELOAD })
+        assertFalse(saved.any { it.intensity == Intensity.HARD })
+    }
+
+    private fun painReport() = WorkoutLog(WorkoutType.ZONE_2, 20, 15, 5, true, LocalDate.ofEpochDay(today))
+
+    private fun personalSession(id: String = "personal") =
+        activity(id, ruleId = ActionPlaybook.USER_ADDED_RULE).copy(intensity = Intensity.MODERATE)
+
+    @Test
+    fun painCancelsAlreadyPostedAndPendingWorkoutNotificationsWithoutDeletingPersonalActions() = runBlocking<Unit> {
+        val sync = syncWith(personalFeed(WhoopSource.IMPORT, score = 82))
+        val original = sync.sync(today)
+        // An expired snooze can already be PLANNED while its notification is still visible.
+        dao.upsertActivity(personalSession("posted").copy(status = ActivityStatus.SNOOZED, snoozedUntilMillis = 1L))
+        repository.reactivateExpiredSnoozes()
+        dao.upsertActivity(personalSession("later").copy(status = ActivityStatus.RESCHEDULED, scheduledEpochMinute = 123L))
+        dao.upsertActivity(activity("easy", ruleId = ActionPlaybook.USER_ADDED_RULE, status = ActivityStatus.SNOOZED))
+        dao.upsertActivity(personalSession("done").copy(status = ActivityStatus.DONE))
+        val before = dao.activitiesForDay(today).filter { it.ruleId == ActionPlaybook.USER_ADDED_RULE }.toSet()
+        assertNotNull(repository.dueActivity("posted", today, 1L))
+
+        val revised = sync.logWorkout(painReport(), repository.erasureGeneration, original.readiness, original.latestSnapshot)!!
+
+        assertTrue(revised.replacedReminderIds.containsAll(listOf("posted", "later")))
+        assertFalse(revised.replacedReminderIds.any { it == "done" || it == "easy" })
+        assertEquals(before, dao.activitiesForDay(today).filter { it.ruleId == ActionPlaybook.USER_ADDED_RULE }.toSet())
+        assertNull(repository.dueActivity("posted", today, 1L))
+    }
+
+    @Test
+    fun disconnectAndRepeatedOfflineRefreshKeepPainGuidanceAndUserChoices() = runBlocking<Unit> {
+        val sync = syncWith(personalFeed(WhoopSource.IMPORT, score = 82))
+        val original = sync.sync(today)
+        val personal = personalSession()
+        dao.upsertActivity(personal)
+        sync.logWorkout(painReport(), repository.erasureGeneration, original.readiness, original.latestSnapshot)
+        val guidance = dao.activitiesForDay(today).single { it.ruleId == RuleIds.PAIN_DELOAD }
+        repository.updateActivityStatus(guidance.id, ActivityStatus.SKIPPED)
+        repository.clearOpenPlan(today)
+        assertNull(repository.dueActivity(personal.id, today, 1L))
+
+        val offline = syncWith(personalFeed(WhoopSource.NONE))
+        repeat(2) {
+            val outcome = offline.sync(today)
+            assertEquals(WhoopSource.NONE, outcome.source)
+            assertNull(outcome.readiness)
+            val saved = repository.activitiesForDay(today)
+            assertEquals(setOf(personal.id, guidance.id), saved.map { it.id }.toSet())
+            assertEquals(ActivityStatus.SKIPPED, saved.single { it.id == guidance.id }.status)
+            assertFalse(saved.forPlanPrompts().any { it.id == personal.id })
+            assertNull(repository.dueActivity(personal.id, today, 1L))
+        }
+    }
+
+    @Test
+    fun loggingPainWithOnlyAPersonalSessionAddsOnlyLocalGuidance() = runBlocking<Unit> {
+        val sync = syncWith(personalFeed(WhoopSource.NONE))
+        sync.sync(today)
+        dao.upsertActivity(personalSession())
+        val revised = sync.logWorkout(painReport(), repository.erasureGeneration, null, null)
+        assertNotNull(revised)
+        assertEquals(WhoopSource.NONE, revised!!.source)
+        assertTrue("personal" in revised.replacedReminderIds)
+        val saved = repository.activitiesForDay(today)
+        assertEquals(setOf(ActionPlaybook.USER_ADDED_RULE, RuleIds.PAIN_DELOAD), saved.map { it.ruleId }.toSet())
+        assertNull(repository.dueActivity("personal", today, 1L))
+    }
+
+    @Test
+    fun migratedPersonalOnlyPlanRespectsPainWhileSignedOut() = runBlocking<Unit> {
+        dao.upsertActivity(personalSession())
+        repository.addWorkout(painReport())
+        val result = syncWith(personalFeed(WhoopSource.NONE)).sync(today)
+        assertTrue(result.replacedForPain)
+        assertTrue("personal" in result.replacedReminderIds)
+        assertNull(repository.dueActivity("personal", today, 1L))
+        assertEquals(RuleIds.PAIN_DELOAD, repository.activitiesForDay(today).forPlanPrompts().single().ruleId)
+    }
+
+    @Test
+    fun migratedPlanWithPainCannotKeepHardTrainingWhenLiveReturnsNoRows() = runBlocking<Unit> {
+        syncWith(personalFeed(WhoopSource.LIVE, score = 82)).sync(today)
+        repository.addWorkout(painReport())
+        val result = syncWith(personalFeed(WhoopSource.LIVE)).sync(today)
+        assertFalse(result.failed)
+        assertTrue(result.replacedForPain)
+        assertEquals(WhoopSource.LIVE, result.source)
+        assertNull(result.readiness)
+        val saved = repository.activitiesForDay(today)
+        assertTrue(saved.any { it.ruleId == RuleIds.PAIN_DELOAD })
+        assertFalse(saved.any { it.intensity == Intensity.HARD })
+    }
+
+    @Test
+    fun liveDataAfterAnEmptyResponseCompletesThePlanWithoutResettingLocalGuidance() = runBlocking<Unit> {
+        repository.addWorkout(painReport())
+        val empty = syncWith(personalFeed(WhoopSource.LIVE))
+        empty.sync(today)
+        val guidance = repository.activitiesForDay(today).single { it.ruleId == RuleIds.PAIN_DELOAD }
+        repository.updateActivityStatus(guidance.id, ActivityStatus.SKIPPED)
+        val live = syncWith(personalFeed(WhoopSource.LIVE, score = 82))
+        val plan = live.sync(today).plan!!
+        val saved = repository.activitiesForDay(today)
+        assertTrue(plan.activities.size > 1)
+        assertEquals(plan.activities.map { it.id }.toSet(), saved.map { it.id }.toSet())
+        assertEquals(ActivityStatus.SKIPPED, saved.single { it.id == guidance.id }.status)
+        assertFalse(saved.any { it.intensity == Intensity.HARD })
+    }
+
+    @Test
+    fun switchingFromSampleToSignedOutRetiresOnlyOpenGeneratedItems() = runBlocking<Unit> {
+        syncWith(FixedFeed(listOf(night))).sync(today)
+        dao.upsertActivity(activity("snoozed", status = ActivityStatus.RESCHEDULED))
+        dao.upsertActivity(activity("custom", ruleId = ActionPlaybook.USER_ADDED_RULE))
+        dao.upsertActivity(activity("completed", status = ActivityStatus.DONE))
+        val result = syncWith(personalFeed(WhoopSource.NONE)).sync(today)
+        assertNull(result.plan)
+        assertEquals(listOf("snoozed"), result.replacedReminderIds)
+        assertEquals(setOf("completed", "custom"), dao.activitiesForDay(today).map { it.id }.toSet())
+    }
+
+    @Test
+    fun failedFirstPersonalSyncCannotKeepLegacySampleActions() = runBlocking<Unit> {
+        // The previous install predates the source marker, but has tagged sample metrics.
+        PreferencesStore(context).clear()
+        repository.persistWhoopReadings(listOf(night))
+        dao.upsertActivity(activity("old-sample", status = ActivityStatus.SNOOZED))
+        val result = syncWith(personalFeed(WhoopSource.LIVE, fails = true)).sync(today)
+        assertTrue(result.failed)
+        assertEquals(listOf("old-sample"), result.replacedReminderIds)
+        assertTrue(dao.activitiesForDay(today).isEmpty())
+    }
+
+    @Test
+    fun personalPlanSurvivesTransientFailureAndEmptyResponseFromSameProvider() = runBlocking<Unit> {
+        val original = syncWith(personalFeed(WhoopSource.LIVE, score = 73)).sync(today)
+        assertNotNull(original.plan)
+        val expected = dao.activitiesForDay(today)
+        assertTrue(syncWith(personalFeed(WhoopSource.LIVE, fails = true)).sync(today).failed)
+        assertEquals(expected, dao.activitiesForDay(today))
+        syncWith(personalFeed(WhoopSource.LIVE)).sync(today)
+        assertEquals(expected, dao.activitiesForDay(today))
+    }
+
+    @Test
+    fun freshLiveVerdictReplacesAReadyExportPlanOnceWithoutResettingLaterEdits() = runBlocking<Unit> {
+        syncWith(personalFeed(WhoopSource.IMPORT, score = 90)).sync(today)
+        dao.upsertActivity(activity("import-only", status = ActivityStatus.RESCHEDULED))
+        val live = syncWith(personalFeed(WhoopSource.LIVE, score = 12))
+        val result = live.sync(today)
+        assertEquals(listOf("import-only"), result.replacedReminderIds)
+        assertEquals(result.plan!!.activities.map { it.id }.toSet(), dao.activitiesForDay(today).map { it.id }.toSet())
+        dao.upsertActivity(activity("rescheduled", status = ActivityStatus.RESCHEDULED))
+        assertTrue(live.sync(today).replacedReminderIds.isEmpty())
+        assertTrue(dao.activitiesForDay(today).any { it.id == "rescheduled" })
+    }
+
+    @Test
+    fun workerPublishesOneConsistentDayAndLateConsumersRejectItAfterDisconnect() = runBlocking<Unit> {
+        val sync = syncWith(FixedFeed(listOf(night)))
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { sync.backgroundUpdates.first() }
+        val result = sync.syncInBackground(today, repository.erasureGeneration)
+        val update = waiting.await()
+        assertEquals(today, update.day)
+        assertEquals(result, update.outcome)
+        assertEquals(result.plan?.dateEpochDay, update.outcome.readiness?.dateEpochDay)
+        assertEquals(72, update.outcome.latestSnapshot?.recoveryScore)
+        assertTrue(update.outcome.isCurrent(repository, update.erasureGeneration))
+        repository.clearImportedWhoopSource()
+        assertFalse(update.outcome.isCurrent(repository, update.erasureGeneration))
+        assertTrue(sync.backgroundUpdates.replayCache.isEmpty())
+    }
+
+    @Test
+    fun widgetFollowsCurrentVerdictRatherThanManualOrDisconnectedHistory() = runBlocking<Unit> {
+        val prefs = PreferencesStore(context)
+        prefs.setOnboardingComplete(true)
+        try {
+            repository.persistWhoopReadings(listOf(night.copy(isMock = false, recoveryScore = 87)))
+            syncWith(FixedFeed(listOf(night))).sync(today)
+            repository.addMetric(MetricType.RECOVERY_SCORE, 66.0, "manual", LocalDate.ofEpochDay(today))
+            assertEquals(72, currentWidgetVerdict(dao, prefs, today)?.recoveryScore)
+            assertTrue(currentWidgetVerdict(dao, prefs, today)!!.isSample)
+            assertNull(currentWidgetVerdict(dao, prefs, today + 1))
+            prefs.recordVerdictSource(today, WhoopSource.LIVE)
+            assertEquals(87, currentWidgetVerdict(dao, prefs, today)?.recoveryScore)
+            prefs.recordVerdictSource(today, WhoopSource.NONE)
+            assertNull(currentWidgetVerdict(dao, prefs, today))
+            assertTrue(repository.metrics.first().isNotEmpty())
+            syncWith(FixedFeed(listOf(night.copy(recoveryScore = null)))).sync(today)
+            assertNull(currentWidgetVerdict(dao, prefs, today))
+            prefs.clearAfterErasure()
+            assertNull(currentWidgetVerdict(dao, prefs, today))
+        } finally {
+            prefs.clear()
+        }
+    }
+
+    @Test
+    fun sparseLiveDayOnlyReplacesTheReceivedFields() = runBlocking<Unit> {
+        repository.persistWhoopReadings(listOf(night.copy(isMock = false)))
+        repository.persistWhoopReadings(listOf(WhoopSnapshot(today, dayStrain = 7.2)))
+        repository.persistWhoopReadings(listOf(WhoopSnapshot(today, dayStrain = 9.3)))
+        val rows = repository.metrics.first()
+        assertEquals(72.0, rows.single { it.type == MetricType.RECOVERY_SCORE }.value!!, 0.0)
+        assertEquals(88.0, rows.single { it.type == MetricType.SLEEP_PERFORMANCE }.value!!, 0.0)
+        assertEquals(9.3, rows.single { it.type == MetricType.DAY_STRAIN }.value!!, 0.0)
+    }
+
+    @Test
+    fun fallbackDoesNotOverwriteNewerHistoryWithAnOlderExport() = runBlocking<Unit> {
+        repository.persistWhoopReadings(listOf(night.copy(isMock = false)))
+        val cached = object : WhoopClient {
+            override val isMock = false
+            override suspend fun fetchRecentDays(days: Int) =
+                listOf(night.copy(isMock = false, recoveryScore = 46))
+            override suspend fun fetchWithSource(days: Int) =
+                WhoopFetch(fetchRecentDays(days), WhoopSource.IMPORT, usedImportFallback = true, liveFailed = true)
+        }
+        val result = syncWith(cached).sync(today)
+        assertTrue(result.usedImportFallback)
+        assertTrue(result.liveFailed)
+        assertFalse(result.failed)
+        assertEquals(46, result.readiness!!.recoveryScore)
+        assertEquals(72.0, dao.latestReadingOnDay(MetricType.RECOVERY_SCORE, today)?.value!!, 0.0)
+    }
+
+    @Test
+    fun afterErasure_newSyncCannotRefillTheStoreWithSamplesUntilExplicitlyEnabled() = runBlocking<Unit> {
+        val prefs = PreferencesStore(context)
+        prefs.clearAfterErasure()
+        try {
+            val result = syncWith(FixedFeed(listOf(night))).sync(today)
+            assertFalse(result.failed)
+            assertNull(result.plan)
+            assertTrue(dao.observeMetrics().first().isEmpty())
+            assertTrue(dao.activitiesForDay(today).isEmpty())
+            prefs.setSampleDataEnabled(true)
+            assertNotNull(syncWith(FixedFeed(listOf(night))).sync(today).plan)
+        } finally {
+            prefs.clear()
+        }
+    }
+
+    @Test
+    fun refreshFetchedBeforeDisconnect_cannotRestoreReadingsOrSeedAPlan() = runBlocking<Unit> {
+        val lateFeed = object : WhoopClient {
+            override val isMock = false
+            override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> {
+                repository.clearImportedWhoopSource()
+                return listOf(night.copy(isMock = false))
+            }
+        }
+        val result = syncWith(lateFeed).sync(today)
+        assertTrue(result.superseded)
+        assertTrue(dao.observeMetrics().first().isEmpty())
+        assertTrue(dao.activitiesForDay(today).isEmpty())
+    }
 
     @Test
     fun sync_erasedWhileFetching_writesNothing_andIsSuperseded() = runBlocking<Unit> {

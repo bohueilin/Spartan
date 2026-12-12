@@ -1,9 +1,8 @@
 package com.spartan.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,7 +57,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.spartan.R
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.ActionPlaybook
+import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.engine.MetricGlossary
 import com.spartan.domain.engine.RecoveryZone
 import com.spartan.domain.engine.Signal
@@ -74,6 +76,7 @@ import com.spartan.domain.model.MetricAssessment
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.PageGutter
+import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.ScreenTitle
 import com.spartan.ui.components.SectionHeader
 import com.spartan.ui.components.SecondaryButton
@@ -129,14 +132,18 @@ fun InsightsScreen(
     onOpenMetric: (MetricType) -> Unit,
     onAddAction: (SuggestedAction, MetricType) -> Unit,
     onAddLabResult: () -> Unit,
+    onOpenConnections: () -> Unit = {},
 ) {
     val labs = state.assessments.filter { it.reading.type !in WEARABLE && it.reading.type !in HIDDEN_METRICS }
     var period by rememberSaveable { mutableStateOf(InsightPeriod.WEEK) }
     var category by rememberSaveable { mutableStateOf(InsightCategory.ALL) }
     val today = rememberCurrentDay()
     val selected = selectedSignals(state.signals, period, category, today)
+    val hasRecent = selected.isNotEmpty() ||
+        selectedSignals(state.signals, InsightPeriod.MONTH, InsightCategory.ALL, today).isNotEmpty()
     // One action per card in the order the cards appear, never the same one twice on the screen.
-    val actions = ActionPlaybook.uniqueFirstActions(state.signals.map { it.metric })
+    val actions = if (state.todayActivities.isGentlePlan()) emptyMap()
+    else ActionPlaybook.uniqueFirstActions(state.signals.map { it.metric })
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 600.dp).fillMaxSize(),
@@ -147,12 +154,14 @@ fun InsightsScreen(
                 ScreenTitle(
                     stringResource(R.string.insights_title),
                     stringResource(R.string.insights_subtitle),
-                    trailing = { if (state.showsSampleData) SampleDataChip() },
+                    trailing = if (state.showsSampleData && selected.isNotEmpty()) { { SampleDataChip() } } else null,
                 )
             }
-            state.whoopImportInfo?.let { info -> item(key = "import") { WhoopImportBanner(info) } }
+            if (state.whoopSource != WhoopSource.LIVE) {
+                state.whoopImportInfo?.let { info -> item(key = "import") { WhoopImportBanner(info) } }
+            }
 
-            item(key = "selectors") {
+            if (hasRecent) item(key = "selectors") {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     InsightSelectors(InsightPeriod.entries, period, { period = it }) { stringResource(it.label) }
                     InsightSelectors(InsightCategory.entries, category, { category = it }) { stringResource(it.label) }
@@ -166,8 +175,21 @@ fun InsightsScreen(
                 item(key = "signals-header") { SectionHeader(stringResource(R.string.insights_signals)) }
                 if (selected.isEmpty()) {
                     item(key = "signals-empty") {
+                        val emptyText = when {
+                            hasRecent -> R.string.v2_insights_no_readings
+                            state.whoopSignedIn -> R.string.v2_insights_wait
+                            state.whoopSignInAvailable -> R.string.today_personal_prompt_body
+                            state.signals.any { presentationSignal(it, today) != null } -> R.string.v2_insights_empty_recent
+                            else -> R.string.v2_insights_empty_import
+                        }
                         SpartanCard {
-                            Text(stringResource(R.string.v2_insights_no_readings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(emptyText), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (hasRecent) {
+                                Text(stringResource(R.string.v2_insights_adjust_filters), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Spacer(Modifier.height(Spacing.lg))
+                                PrimaryButton(stringResource(R.string.v2_insights_connections), onOpenConnections, Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 } else {
@@ -197,7 +219,7 @@ fun InsightsScreen(
                                         stringResource(R.string.v2_insights_page, pager.currentPage + 1, selected.size, MetricGlossary.entry(shown)?.name ?: shown.label),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
                                     )
                                     IconButton(onClick = { scope.launch { if (reducedMotion) pager.scrollToPage(pager.currentPage + 1) else pager.animateScrollToPage(pager.currentPage + 1) } }, enabled = pager.currentPage < selected.lastIndex, modifier = Modifier.size(MinTouchTarget)) {
                                         Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.v2_insights_next))
@@ -245,7 +267,7 @@ fun InsightsScreen(
                     }
                 }
             } else {
-                items(labs, key = { "lab-" + it.reading.type.name }) { LabRow(it, state.readings, onOpenMetric) }
+                items(labs, key = { "lab-" + it.reading.type.name }) { LabRow(it, state.readings, today, onOpenMetric) }
                 item(key = "healthcare-prompt") {
                     Text(stringResource(R.string.v2_healthcare_prompt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -302,9 +324,14 @@ internal fun selectedSignals(signals: List<Signal>, period: InsightPeriod, categ
         signal.takeIf { matches && insightSeries(signal, period, today).values.isNotEmpty() }
     }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> InsightSelectors(options: List<T>, selected: T, onSelect: (T) -> Unit, label: @Composable (T) -> String) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
         options.forEach { option ->
             FilterChip(
                 selected = selected == option,
@@ -342,7 +369,8 @@ private fun SignalCard(
     val series = insightSeries(signal, period, today)
     val facts = glossaryFacts(signal, state, period.days, series)
     val accent = signalAccent(signal)
-    val meaning = stringResource(insightMeaningRes(signal))
+    val gentle = state.todayActivities.isGentlePlan()
+    val meaning = stringResource(if (gentle) R.string.insights_gentle_plan else insightMeaningRes(signal))
     SpartanCard(
         onClick = { onOpenMetric(signal.metric) },
         onClickLabel = stringResource(R.string.checkin_open_metric, facts.name),
@@ -353,22 +381,33 @@ private fun SignalCard(
             Text(facts.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         }
         if (series.charted) {
+            val axes = chartAxes(series, signal.metric)
             TrendChart(
                 values = series.values,
                 dayLabels = rememberDetailDayLabels(series.dates),
                 color = accent,
-                summary = facts.cardSummary,
+                summary = stringResource(
+                    R.string.v2_chart_insights_summary, facts.cardSummary, series.values.size, axes.spokenDates,
+                    formatMetricValue(series.values.min(), signal.metric), formatMetricValue(series.values.max(), signal.metric),
+                ),
                 latestLabel = facts.value,
                 modifier = Modifier.padding(top = Spacing.lg),
                 usualLow = signal.normalLow,
                 usualHigh = signal.normalHigh,
                 usualLabel = facts.usualLabel,
                 drawKey = "insights-${signal.metric.name}-${period.name}",
-                axisDescription = chartAxisDescription(series, signal.metric),
+                axisCaptions = axes.captions,
             )
-        }
-        if (!series.charted) {
-            Text(stringResource(R.string.v2_insights_one_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.md))
+        } else {
+            val hint = if (period != InsightPeriod.MONTH && insightSeries(signal, InsightPeriod.MONTH, today).charted)
+                R.string.v2_insights_compare_month else R.string.v2_insights_one_reading
+            val date = series.dates.singleOrNull()?.takeUnless { it == today }?.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
+            Text(
+                listOfNotNull(date, stringResource(hint)).joinToString(stringResource(R.string.glossary_separator)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.md),
+            )
         }
         Column(Modifier.padding(top = Spacing.lg).clearAndSetSemantics { if (!series.charted) contentDescription = facts.cardSummary }) {
             // One quiet value-and-trend line; flow naturally at larger text sizes.
@@ -388,7 +427,7 @@ private fun SignalCard(
             }
         }
         Text(
-            facts.advice?.let { stringResource(R.string.insights_sentences, meaning, it) } ?: meaning,
+            facts.advice?.takeUnless { gentle }?.let { stringResource(R.string.insights_sentences, meaning, it) } ?: meaning,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Spacing.md).testTag(signalCardTag(signal.metric, SIGNAL_LINE)),
@@ -736,12 +775,12 @@ internal fun GlossaryFactLines(facts: GlossaryFacts) {
 /** "TRY · 5-minute breathing protocol · 5 min" with an Add button, or a calm "In today's plan". */
 @Composable
 internal fun ActionLine(action: SuggestedAction, planned: Boolean, onAdd: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.insights_try), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text(action.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            Text(stringResource(R.string.insights_minutes, action.minutes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    val summary: @Composable () -> Unit = {
+        Text(stringResource(R.string.insights_try), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Text(action.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(R.string.insights_minutes, action.minutes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val control: @Composable () -> Unit = {
         if (planned) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -753,7 +792,7 @@ internal fun ActionLine(action: SuggestedAction, planned: Boolean, onAdd: () -> 
             FilledTonalButton(
                 onClick = onAdd,
                 shape = CircleShape,
-                modifier = Modifier.semantics { contentDescription = addLabel },
+                modifier = Modifier.heightIn(min = MinTouchTarget).semantics { contentDescription = addLabel },
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Spacing.xs))
@@ -761,15 +800,42 @@ internal fun ActionLine(action: SuggestedAction, planned: Boolean, onAdd: () -> 
             }
         }
     }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (LocalDensity.current.fontScale >= 1.3f || maxWidth < 280.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Column { summary() }
+                control()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = Spacing.sm)) { summary() }
+                control()
+            }
+        }
+    }
 }
+
+/** The most recent same-day entry wins, matching the wearable signal engine. */
+internal fun metricHistory(type: MetricType, readings: List<MetricReading>): List<MetricReading> =
+    readings.filter { it.type == type }
+        .sortedWith(compareByDescending<MetricReading> { it.recordedAt }.thenByDescending { it.id })
+
+/** Summaries skip future/nonfinite values, but an explicitly pending lab stays pending. */
+internal fun metricDisplayHistory(
+    newestFirst: List<MetricReading>,
+    today: LocalDate,
+    assessment: MetricAssessment?,
+): List<MetricReading> = newestFirst.ifEmpty { listOfNotNull(assessment?.reading) }
+    .filter { it.recordedAt <= today && it.value?.isFinite() != false }
 
 /**
  * A lab or body-metric entry uses neutral value-and-history copy. Stored clinical assessments
  * stay out of the presentation.
  */
 @Composable
-private fun LabRow(assessment: MetricAssessment, readings: List<MetricReading>, onOpenMetric: (MetricType) -> Unit) {
+private fun LabRow(assessment: MetricAssessment, readings: List<MetricReading>, today: LocalDate, onOpenMetric: (MetricType) -> Unit) {
     val type = assessment.reading.type
+    val history = metricDisplayHistory(metricHistory(type, readings), today, assessment)
     val tone = Tone.NEUTRAL
     SpartanCard(onClick = { onOpenMetric(type) }, onClickLabel = stringResource(R.string.checkin_open_metric, type.label)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -778,24 +844,21 @@ private fun LabRow(assessment: MetricAssessment, readings: List<MetricReading>, 
             Column(Modifier.weight(1f)) {
                 Text(type.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    assessment.reading.value?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
+                    history.firstOrNull()?.value?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Text(historyTrendLine(type, readings), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
+        Text(historyTrendLine(type, history), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
     }
 }
 
 /** Compares only this person's recorded values; no population reference or interpretation. */
 @Composable
 internal fun historyTrendLine(type: MetricType, readings: List<MetricReading>): String {
-    val values = readings.filter { it.type == type && it.value?.isFinite() == true }
-        .sortedWith(compareBy({ it.recordedAt }, { it.id })).mapNotNull { it.value }
-    if (values.size < 2) return stringResource(R.string.v2_history_learning)
-    val previous = values[values.lastIndex - 1]
-    val latest = values.last()
+    val latest = readings.firstOrNull()?.value ?: return stringResource(R.string.v2_history_learning)
+    val previous = readings.asSequence().drop(1).firstNotNullOfOrNull { it.value } ?: return stringResource(R.string.v2_history_learning)
     val direction = when {
         latest > previous -> R.string.v2_history_up
         latest < previous -> R.string.v2_history_down
@@ -804,14 +867,42 @@ internal fun historyTrendLine(type: MetricType, readings: List<MetricReading>): 
     return stringResource(direction, formatMetricValue(previous, type))
 }
 
-/** Axis descriptions carry actual dates, units and observed values to TalkBack. */
-@Composable
-internal fun chartAxisDescription(series: ChartSeries, metric: MetricType): String {
-    val dates = if (series.dates.isEmpty()) stringResource(R.string.v2_chart_dates_unknown) else {
-        val format = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
-        stringResource(R.string.v2_chart_dates, series.dates.first().format(format), series.dates.last().format(format))
+/** Preserve the year and avoid repeating a shared month, year or date. */
+internal fun compactChartDates(first: LocalDate, last: LocalDate, locale: Locale): String {
+    fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, locale))
+    return when {
+        first == last -> first.label("MMM d, yyyy")
+        first.year != last.year -> "${first.label("MMM d, yyyy")} – ${last.label("MMM d, yyyy")}"
+        first.month != last.month -> "${first.label("MMM d")} – ${last.label("MMM d, yyyy")}"
+        else -> "${first.label("MMM d")}–${last.label("d, yyyy")}"
     }
-    return stringResource(R.string.v2_chart_axes, dates, formatMetricValue(series.values.min(), metric), formatMetricValue(series.values.max(), metric), "${metric.label} (${metric.unit.ifBlank { "score" }})")
+}
+
+internal data class ChartAxes(val captions: List<String>, val spokenDates: String)
+
+/** Keep the visual axes terse. The spoken summary gives both dates in full and the range once. */
+@Composable
+internal fun chartAxes(series: ChartSeries, metric: MetricType): ChartAxes {
+    val dateCaption: String
+    val spokenDates: String
+    if (series.dates.isEmpty()) {
+        dateCaption = stringResource(R.string.v2_chart_dates_unknown)
+        spokenDates = stringResource(R.string.v2_chart_dates_unknown_spoken)
+    } else {
+        val first = series.dates.first()
+        val last = series.dates.last()
+        val locale = Locale.getDefault()
+        val full = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+        val title = if (first == last) R.string.v2_chart_date else R.string.v2_chart_dates
+        dateCaption = stringResource(title, compactChartDates(first, last, locale))
+        spokenDates = if (first == last) stringResource(R.string.v2_chart_date_spoken, first.format(full))
+        else stringResource(R.string.v2_chart_dates_spoken, first.format(full), last.format(full))
+    }
+    val low = series.values.min()
+    val high = formatMetricValue(series.values.max(), metric)
+    val range = if (formatMetricValue(low, metric) == high) high
+        else stringResource(R.string.glossary_range, formatNumber(low, metric), high)
+    return ChartAxes(listOf(dateCaption, stringResource(R.string.v2_chart_values, metric.label, range)), spokenDates)
 }
 
 /**

@@ -1,6 +1,6 @@
 # Spartan v2 — wellness and store readiness
 
-Review date: 2026-10-26. Local preparation only; no Console declarations, publication, or approval are implied. This checklist supersedes older release-document claims about clinical presentation, SDKs, and Data safety.
+Local build review updated December 12, 2026. The policy references below retain their original review date. Console declarations, publication and approval remain unverified. This checklist supersedes older release-document claims about clinical presentation, SDKs, and Data safety.
 
 ## Decision
 
@@ -18,9 +18,9 @@ The visible disclaimer in About and onboarding, and the full store description, 
 | Data safety | **Not submitted/verified.** Review every runtime SDK and the exact release flags. Do not infer “no collection” from “no Spartan server.” Third-party transmission counts even if the developer receives nothing; Google's definitions include specific exceptions that must be assessed per flow. |
 | Wearable disclosure | Describe WHOOP data export as the current real-data source. A WHOOP device/account is needed to obtain the user's own WHOOP export; sample mode requires neither. The phone does not measure recovery, HRV, sleep, or lab values. No affiliation or endorsement is claimed. |
 | Health Connect | Adapter dependency exists; default `USE_HEALTH_CONNECT=false`, no health permissions. Keep off in this candidate. Any activation needs separate permissions, consent, disclosure, feature validation and declaration review. |
-| Live integrations | WHOOP and Calendar adapters are flag-gated; default mock/stub flags are true. Do not advertise live sync or real Calendar availability as enabled in this candidate. A release with changed flags requires another data-flow review. |
+| Live integrations | WHOOP sign-in is limited to [explicitly configured personal debug builds](ANDROID_PERSONAL_SYNC.md). Release compiles empty WHOOP credentials and disables its callback. Calendar stays stubbed by default. Do not advertise live sync or real Calendar availability. Recheck the exact artifact before submission. |
 | Privacy controls | Verify import consent, disconnect, export destination notice, local delete, private-photo removal, and backup/transfer exclusions on the final release build. User-created exports and provider-held data remain under the user's control outside Spartan. |
-| Device and accessibility checks | Recorded emulator evidence covers 48dp controls, large fonts, Reduce Motion, photo lifecycle/restart and offline flow; see the implementation and follow-up device acceptance reports. Human TalkBack spoken-output review, physical-device picker feedback and Accessibility Scanner remain open. |
+| Device and accessibility checks | Recorded emulator evidence covers 48dp controls, large fonts, Reduce Motion, photo lifecycle/restart and offline flow; see the implementation and follow-up device acceptance reports. See [the latest Android evidence](ANDROID_BUILD_REPORT.md) for emulator focus traversal. Human spoken-output review, physical-device picker feedback and Accessibility Scanner remain open. |
 
 ## SDK and data-flow inventory
 
@@ -32,6 +32,7 @@ Source: `app/build.gradle.kts`, `MainActivity`, integration adapters, export for
 | Lifecycle runtime/viewmodel Compose 2.8.7; Navigation Compose 2.8.5 | Local state/navigation. |
 | Room KTX 2.6.1; DataStore Preferences 1.1.1 | On-device readings, profile, plans, preferences and journal/reflection records. |
 | WorkManager runtime KTX 2.10.0; Hilt Android 2.52; Hilt Work 1.2.0; Hilt Navigation Compose 1.2.0 | Local work scheduling and dependency injection. Review merged scheduling permissions. |
+| AndroidX concurrent-futures KTX 1.1.0 and Guava 31.1-android | Await local WorkManager schedule changes. Guava is explicitly available at compile time and resolved separately through runtime dependencies. Neither change introduces a network service. |
 | Glance AppWidget 1.1.1 | Local home-screen widget; user-selected surface can reveal an activity title. |
 | Lottie Compose 6.6.2 | Bundled local animation JSON. No remote animations or tracking. |
 | Security Crypto 1.1.0 | Keystore-backed OAuth token storage. Hardware backing depends on the device; do not promise it universally. |
@@ -49,7 +50,7 @@ Explicit user actions also cross app boundaries: opening a YouTube video, openin
 
 The app source declares `POST_NOTIFICATIONS` (optional local reminders) and `INTERNET` (flag-gated integrations; do not treat it as consent). The merged artifact also contains WorkManager's `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, and AndroidX's app-scoped dynamic-receiver signature permission. These support local workers/restoration. No camera, location, contacts, media-library/storage, body-sensor, or Health Connect permission is required for this version.
 
-`FOREGROUND_SERVICE` came from WorkManager but no `setForeground`, `ForegroundInfo`, or foreground service invocation exists in app code. The source manifest removes that unused merged permission. Reinspect the newly built merged release manifest, then run scheduled-reminder/device smoke checks. Future long-running work must separately justify its permission and service type.
+`FOREGROUND_SERVICE` came from WorkManager but no `setForeground`, `ForegroundInfo`, or foreground service invocation exists in app code. The source manifest removes that unused merged permission. Repeat the manifest audit and reminder checks on the final signed candidate. Future long-running work must separately justify its permission and service type.
 
 ## Official references checked on 2026-10-26
 

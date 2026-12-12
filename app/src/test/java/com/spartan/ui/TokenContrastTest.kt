@@ -16,6 +16,7 @@ import com.spartan.ui.theme.SpartanBands
 import com.spartan.ui.theme.SpartanZones
 import com.spartan.ui.theme.StandardHero
 import com.spartan.ui.theme.zoneOnHeroColor
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
@@ -100,9 +101,13 @@ class TokenContrastTest {
     }
 
     @Test
-    fun secondaryText_isTheDarkenedSpecGrey() {
-        // The spec's #46564F, 7.77:1 on white: well clear of 4.5:1, not the old lighter grey.
-        assertTrue(contrast(LightColors.onSurfaceVariant, Color.White) > 7.5)
+    fun standardPalette_keepsTheV2TextAndHeroValues() {
+        assertEquals(Color.White, LightColors.surface)
+        assertEquals(Color(0xFF222222), LightColors.onSurface)
+        assertEquals(Color(0xFF484848), LightColors.onSurfaceVariant)
+        assertEquals(Color(0xFF0B5D4E), LightColors.primary)
+        assertEquals(Color(0xFFE7F3F0), StandardHero.container)
+        assertTrue(contrast(LightColors.onSurfaceVariant, Color.White) > 9.0)
         assertTrue(contrast(DarkColors.onSurfaceVariant, DarkColors.surface) > 7.0)
     }
 

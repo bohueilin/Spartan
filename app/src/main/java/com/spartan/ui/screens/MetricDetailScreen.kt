@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -35,7 +34,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.spartan.R
+import com.spartan.data.repository.HealthRepository
 import com.spartan.domain.engine.ActionPlaybook
+import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.engine.MetricExplainers
 import com.spartan.domain.engine.MetricGlossary
 import com.spartan.domain.engine.Signal
@@ -93,21 +94,18 @@ fun MetricDetailScreen(
     onAddAction: (SuggestedAction, MetricType) -> Unit,
 ) {
     val today = rememberCurrentDay()
-    val signal = if (type in WEARABLE_DETAIL) SignalEngine.signal(type, state.readings)
-        ?.let { presentationSignal(it, today) } else null
-    val assessment = state.assessments.firstOrNull {
-        it.reading.type == type && (type !in WEARABLE_DETAIL ||
-            (it.reading.recordedAt <= today && it.reading.value?.isFinite() != false))
-    }
-    // Keep the original entries below for inspection/editing; summaries use valid history only.
-    val history = state.readings.filter { it.type == type }.sortedByDescending { it.recordedAt }
-    val displayHistory = history.filter {
-        it.value?.isFinite() == true && (type !in WEARABLE_DETAIL || it.recordedAt <= today)
-    }
-    val actions = ActionPlaybook.forMetric(type)
+    // Keep manual entries editable. Future or invalid rows must not change the latest value or
+    // displace valid days from SignalEngine's rolling history before it computes the usual band.
+    val history = metricHistory(type, state.readings)
+    val displayHistory = metricDisplayHistory(history, today, state.assessments.firstOrNull { it.reading.type == type })
+    val signal = if (type in WEARABLE_DETAIL) SignalEngine.signal(type, displayHistory) else null
+    val gentle = state.todayActivities.isGentlePlan()
+    val actions = if (gentle) emptyList() else ActionPlaybook.forMetric(type)
     val topAction = actions.firstOrNull()
     val explainer = MetricExplainers.forMetric(type)
-    val training = VideoLibrary.recommend(type, TrainingProfile(ageYears = state.userAgeYears, offTargetMetrics = state.offTargetMetrics))
+    val training = if (gentle) null else VideoLibrary.recommend(
+        type, TrainingProfile(ageYears = state.userAgeYears, offTargetMetrics = state.offTargetMetrics),
+    )
     val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
     // Coached WHOOP metrics carry a plain-language glossary entry; labs and body metrics do not.
     val glossary = MetricGlossary.entry(type)
@@ -127,7 +125,7 @@ fun MetricDetailScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconTile(metricIcon(type), accent, size = 52.dp)
                     Spacer(Modifier.weight(1f))
-                    if (state.showsSampleData && type in WEARABLE_DETAIL) SampleDataChip()
+                    if (state.showsSampleData && signal != null) SampleDataChip()
                 }
                 // Human language before numbers: the one sentence leads, even before the first reading.
                 glossary?.let {
@@ -143,7 +141,7 @@ fun MetricDetailScreen(
                     }
                 } else {
                     Text(
-                        (signal?.latest ?: assessment?.reading?.value)?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
+                        displayHistory.firstOrNull()?.value?.let { formatMetricValue(it, type) } ?: stringResource(R.string.common_pending),
                         style = MaterialTheme.typography.displaySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(top = Spacing.lg),
@@ -173,11 +171,14 @@ fun MetricDetailScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
+                    val axes = chartAxes(series, type)
                     TrendChart(
                         values = series.values,
                         dayLabels = rememberDetailDayLabels(series.dates),
                         color = accent,
-                        summary = detailChartSummary(title, series.values, type, signal),
+                        summary = stringResource(
+                            R.string.v2_chart_detail_summary, detailChartSummary(title, series.values, type, signal), axes.spokenDates,
+                        ),
                         latestLabel = formatMetricValue(series.values.last(), type),
                         modifier = Modifier.padding(top = Spacing.md),
                         usualLow = signal?.normalLow,
@@ -185,7 +186,7 @@ fun MetricDetailScreen(
                         usualLabel = facts?.usualLabel,
                         drawKey = "detail-${type.name}",
                         chartHeight = 160.dp,
-                        axisDescription = chartAxisDescription(series, type),
+                        axisCaptions = axes.captions,
                     )
                     // A collapsed usual draws no band, so there is nothing for the legend to point at.
                     if (signal?.normalLow != null && signal.normalLow != signal.normalHigh) {
@@ -198,7 +199,11 @@ fun MetricDetailScreen(
         item(key = "meaning") {
             SectionHeader(stringResource(R.string.detail_meaning))
             Text(
-                signal?.let { stringResource(insightMeaningRes(it)) } ?: stringResource(R.string.v2_healthcare_prompt),
+                when {
+                    signal == null -> stringResource(R.string.v2_healthcare_prompt)
+                    gentle -> stringResource(R.string.insights_gentle_plan)
+                    else -> stringResource(insightMeaningRes(signal))
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag(DETAIL_MEANING_TAG),
@@ -228,9 +233,8 @@ fun MetricDetailScreen(
                 Text(training.intro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(training.guides, key = { "video-" + it.id }) { guide ->
-                val uriHandler = LocalUriHandler.current
                 SpartanCard(
-                    onClick = { uriHandler.openUri(guide.url) },
+                    onClick = videoClick(guide),
                     onClickLabel = stringResource(R.string.metrics_train_open_video, guide.title),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,8 +288,16 @@ fun MetricDetailScreen(
                         )
                         Text(reading.recordedAt.format(dateFormat), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { onEdit(reading) }) {
-                        Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.metrics_edit_entry))
+                    if (reading.note in HealthRepository.SOURCE_TAGS) {
+                        Text(
+                            if (reading.isSampleReading) stringResource(R.string.sample_data_a11y) else "WHOOP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        IconButton(onClick = { onEdit(reading) }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.metrics_edit_entry))
+                        }
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

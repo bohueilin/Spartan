@@ -15,7 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import com.spartan.ui.components.SpartanSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -114,6 +116,7 @@ internal fun ProfilePhotoCropDialog(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CropControl(
     label: String,
@@ -124,9 +127,11 @@ private fun CropControl(
     onChange: (Float) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Slider(value = value, onValueChange = onChange, valueRange = range, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).semantics { contentDescription = label })
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { invisibleToUser() })
+        SpartanSlider(
+            value = value, onValueChange = onChange, valueRange = range, enabled = enabled,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
         if (!enabled && disabledHint != null) {
             Text(disabledHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

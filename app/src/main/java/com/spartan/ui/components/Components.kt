@@ -2,12 +2,15 @@ package com.spartan.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,12 +54,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +73,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.domain.model.ActivityCategory
@@ -150,14 +157,16 @@ fun WellnessFooter(modifier: Modifier = Modifier) {
     )
 }
 
-/** Top-of-tab title block: a confident headline, an optional supporting line, optional trailing slot. */
+/** Let the source label wrap as a unit before it can squeeze a greeting or split a date range. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(top = Spacing.xxl, bottom = Spacing.sm),
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column {
             Text(
                 title,
                 style = MaterialTheme.typography.headlineLarge,
@@ -415,4 +424,34 @@ fun metricIcon(metric: MetricType): ImageVector = when (metric) {
     MetricType.EXERCISE_MINUTES, MetricType.STRENGTH_SESSIONS -> Icons.Outlined.Timer
     MetricType.WEIGHT, MetricType.WAIST_CIRCUMFERENCE, MetricType.BMI, MetricType.WAIST_TO_HEIGHT_RATIO -> Icons.Outlined.Straighten
     else -> Icons.Outlined.Bloodtype
+}
+
+/** Material sizes the slider's focus node from the thumb, independently of the outer padding. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SpartanSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    steps: Int = 0,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        modifier = modifier,
+        enabled = enabled,
+        steps = steps,
+        interactionSource = interactions,
+        thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = interactions,
+                enabled = enabled,
+                thumbSize = DpSize(4.dp, MinTouchTarget),
+            )
+        },
+    )
 }

@@ -11,10 +11,9 @@ import your own WHOOP export).
 | Full app UI | ✅ Emulator or device (Paths A–C below) | Needs one Xcode pass (see the iOS section) |
 | Shared coaching core (rules, safety, CSV parser, video library, CoachingGym) | ✅ `./gradlew :app:testDebugUnitTest` — the full suite | ✅ `swift run SpartanChecks` — the full suite, no Xcode needed |
 | Real WHOOP data via CSV import | ✅ In-app (Connections screen) | Domain layer ported; UI wiring lands with the Xcode pass |
-| Follow-along training videos | ✅ Activity cards + "Train this metric" | Library ported (9 verified videos); UI wiring pending |
+| Follow-along training videos | ✅ Activity cards and optional video guides in Metric Detail | Library ported (9 verified videos); UI wiring pending |
 
-Current test and check counts live in the README's
-["Engineering, verified"](../README.md#engineering-verified) table.
+See the [Android build report](ANDROID_BUILD_REPORT.md#validation) for Android test results.
 
 The two platforms share one coaching spec: the same rules, thresholds, safety engine, CSV
 parsing, video catalog, and the same CoachingGym reward bar (see `docs/COACH_GYM.md`). If a
@@ -22,38 +21,34 @@ behavior differs between platforms, that's a bug — the dual test suites exist 
 
 ## What you'll see
 
-Spartan is a daily health-coaching app for WHOOP users: it turns recovery/sleep/strain data into a
-short daily plan of concrete activities. On first launch you complete a one-screen onboarding, then
-land on the **Daily check-in** — the hero screen. Everything below is driven by the built-in
-sample WHOOP client, so the numbers are deterministic and safe to poke at.
+Spartan is an independent general-wellness planner for people using WHOOP exports.
+Complete onboarding with a display name. The default install uses labelled sample
+data until you import readings or turn off the example feed.
 
-| Screen | How to get there | What to inspect |
+| Screen | Where | Check |
 | --- | --- | --- |
-| Onboarding | First launch | Name + optional weight, tone of the medical disclaimer |
-| Daily check-in | Home tab | Readiness ring (42, "Take it easy"), activity cards, debrief sheet after checking off a training activity, snooze / skip / find-a-time overflow menu |
-| Metrics + detail | Metrics tab → tap a metric | Trend chart, "what is this / why it matters" explainers, **"Train this metric"** — guided video sessions, with an explicit callout when the reading is outside your range |
-| Follow-along videos | Expand any training activity card | "Follow along: …" opens a specific curated YouTube session matching the activity (e.g. the 35-min strength day links a 30-min beginner strength video) |
-| Review | Review tab | Weekly trends, consistency, "Where this can take you" projection card |
-| Connections | Settings → Connections | Consent UX, "Sample data" labels on WHOOP/Calendar, **Import WHOOP export (.csv)** |
-| Settings | Settings tab | About, privacy/export/delete sheet, debug-only Diagnostics |
-| Widget | Long-press home screen → Widgets → Spartan | "Next activity" glanceable card |
-| Notifications | Wait or fake the clock | 07:15 morning digest, 19:00 evening nudge, snooze wake-up |
+| Daily plan | Today | Recovery word, number, ring and source, plan reason, activities, snooze, undo and debrief |
+| Trends | Insights | Today, Week and Month filters, one signal with its own history, chart summary and Metric Detail |
+| Goal | Progress | Goal, last seven days with sample counts, weekly review and consistency |
+| Profile | You | Photo or initials, personal goal and grouped settings |
+| Preferences | You → Plan settings | Time available, sleep window and activities to avoid |
+| Sources | You → Connections | Consent, CSV import, status, disconnect and the optional debug-only personal sign-in |
+| Local data | You → Privacy | Export preview, Android share chooser, cancel and erase |
+| Widget | Android home screen → Widgets → Spartan | Today’s next activity and the source of a current verdict |
+| Notifications | You → Reminders | Plan summaries, exercise and logging are separate choices. Android controls delivery. |
 
-### Use your REAL WHOOP data (no credentials needed)
+### Use a WHOOP export without credentials
 
-WHOOP lets every member export their data as CSV: **WHOOP app → App Settings → Data Export**, and
-a zip arrives by email. Unzip it, then:
+Unzip your export on a device you trust. In **You → Connections → Import WHOOP export**,
+select the relevant CSV files in the Android document picker. Use a synthetic export on a shared emulator.
+Check the accepted day count and date range. A pending cycle should stay pending.
+Once the provider scores it, import the updated data to see the completed verdict.
 
-```bash
-# push the CSVs to the emulator/device Downloads folder
-adb push my_whoop_data_*/physiological_cycles.csv my_whoop_data_*/sleeps.csv \
-        my_whoop_data_*/workouts.csv my_whoop_data_*/journal_entries.csv /sdcard/Download/
-```
+Removing an import stops using its raw cycles and workouts. Recorded history stays local.
+Use **You → Privacy → Delete local data** to erase that history. After deletion the next
+profile starts empty. The app requires an explicit choice to use sample data again.
 
-In the app: **Settings → Connections → Import WHOOP export (.csv)**, multi-select the four files
-(long-press the first one in the picker). Today's plan regenerates from your real recovery/sleep/
-strain history, the Metrics tab fills with your actual trends, and the "Sample data" labels
-disappear. Disconnecting WHOOP deletes the imported data and returns the app to sample mode.
+For local setup and acceptance of optional automatic sync, see [Personal WHOOP sync](ANDROID_PERSONAL_SYNC.md).
 
 ## Path A (recommended): Android Studio
 
@@ -73,20 +68,20 @@ Homebrew JDK on this path.
 4. **Create an emulator** — *Tools → Device Manager → Add a new device (+)* → pick a **Pixel 7**
    (any Pixel is fine) → choose a system image, **API 34 or 35, arm64** → Finish.
 5. **Run** — select the device in the toolbar and press **Run ▶**.
-6. **Expected first launch** — splash → onboarding (enter any name, weight optional) → Daily
-   check-in with the readiness ring at **42 / "Take it easy"** and a rest-leaning plan. Android
-   13+ will ask for notification permission; allow it if you want to see the reminders.
+6. **First launch** — Enter a display name. Height and age are optional. The sample day in
+   Today shows **42% · Recovery · Yellow**. On Android 13 and later, turning on a reminder
+   requests notification permission.
 
 ## Path B: pure command line (no Android Studio)
 
-This machine already builds the app green from the CLI; the only missing pieces are the emulator
-package and `sdkmanager` itself (`~/android-sdk` has no `cmdline-tools/`).
+Set `ANDROID_HOME` to your installed Android SDK. If your local `local.properties` defines
+`sdk.dir`, it should point to that same directory. The example uses the Android Studio default on macOS.
 
 1. **Environment** (put in `~/.zshrc` if you like):
 
    ```bash
    export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
-   export ANDROID_HOME="$HOME/android-sdk"
+   export ANDROID_HOME="$HOME/Library/Android/sdk"
    export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
    ```
 
@@ -102,7 +97,7 @@ package and `sdkmanager` itself (`~/android-sdk` has no `cmdline-tools/`).
 3. **Install the emulator and an arm64 system image** (Apple silicon — do not pick x86_64):
 
    ```bash
-   sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"
+   sdkmanager "platform-tools" "platforms;android-36" "emulator" "system-images;android-35;google_apis;arm64-v8a"
    sdkmanager --licenses   # review and accept the SDK licenses when prompted
    ```
 
@@ -118,7 +113,6 @@ package and `sdkmanager` itself (`~/android-sdk` has no `cmdline-tools/`).
    can race when parallelized):
 
    ```bash
-   cd <repo root>
    ./gradlew --no-daemon :app:assembleDebug
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
@@ -143,9 +137,9 @@ package and `sdkmanager` itself (`~/android-sdk` has no `cmdline-tools/`).
    ```
 
 3. Build and install exactly as in Path B step 5.
-4. Notes: on Android 13+ the app asks for **notification permission** on first launch — the
-   07:15/19:00 reminders and snooze wake-ups are silent if you decline. Real hardware is the best
-   place to judge the widget and notification UX.
+4. On Android 13 and later, enable a reminder to request notification permission.
+   Denial keeps notifications off. Opt-in plan reminders target 07:15 and 18:00 local time.
+   WorkManager can run late. Test the widget and scheduled delivery on physical hardware.
 
 ## iOS: test the shared core now, the app with Xcode
 
@@ -191,9 +185,9 @@ cd ios/SpartanKit && swift run SpartanChecks
 ## Inspecting and tweaking the UI
 
 - **Screens** live in `app/src/main/java/com/spartan/ui/screens/` — `CheckInScreen.kt` (hero),
-  `ExerciseDebriefSheet.kt`, `MetricExplainerSection.kt`, `TrajectoryCard.kt`,
-  `ConnectionsScreen.kt`, `DiagnosticsScreen.kt`, and `Screens.kt` (Onboarding, Metrics,
-  MetricDetail, Review, Settings). Navigation is in `ui/navigation/SpartanRoot.kt`; the
+  `InsightsScreen.kt`, `ProgressScreen.kt`, `YouScreen.kt`, `PlanSettingsScreens.kt`,
+  `MetricDetailScreen.kt`, `ConnectionsScreen.kt` and `Screens.kt`.
+  Navigation lives in `ui/navigation/SpartanRoot.kt` and the
   home-screen widget in `ui/widget/NextActivityWidget.kt`.
 - **Design tokens** (colors, readiness bands, spacing) are in `ui/theme/Tokens.kt` and
   `ui/theme/Theme.kt` — edit here for app-wide visual changes.
@@ -206,33 +200,31 @@ cd ios/SpartanKit && swift run SpartanChecks
   watch the layouts reflow.
 - **TalkBack**: *Settings → Accessibility → TalkBack* — the ring, cards, and menus all carry
   content descriptions (see `docs/ACCESSIBILITY.md`).
-- **Diagnostics screen**: in debug builds only, *Settings → Diagnostics* shows the operational
+- **Diagnostics screen**: in debug builds only, *You → Diagnostics* shows the operational
   log (scheduling decisions, worker runs) — useful for understanding why a reminder fired.
 
 ## Quick verification checklist
 
-- [ ] Onboarding completes with just a name; disclaimer copy reads as wellness, not medical.
-- [ ] Readiness ring shows **42** with the **"Take it easy"** band.
-- [ ] A **"Sample data"** label is visible on WHOOP/Calendar in Connections.
-- [ ] Checking off a training activity opens the **debrief sheet** (effort + pain questions).
-- [ ] Snoozing an activity updates its status line ("Snoozed until HH:MM").
-- [ ] Review shows trend rows plus the **"Where this can take you"** projection card.
-- [ ] A metric detail screen shows its explainer sections below the chart.
-- [ ] Expanding a training activity shows a **"Follow along: …"** video button that opens YouTube.
-- [ ] A metric outside its range (e.g. resting HR above a target) shows the highlighted **"Train this metric"** callout with video session cards.
-- [ ] The next-activity widget (listed as **Spartan** in the widget picker) adds to the home screen and shows the top activity.
-- [ ] Tapping a notification deep-links into the app (Today screen).
-- [ ] Settings → privacy sheet → **Delete local data** wipes state and returns to onboarding.
+- [ ] Onboarding shows the general-wellness disclaimer. Confirm the source label matches the displayed data.
+- [ ] On a completed day, Today and Metric Detail agree on the latest reading. A missing night stays unscored.
+- [ ] Check an action, open a training debrief, undo a skip and verify a snooze time.
+- [ ] Compare a chart’s dates, unit and usual band with the TalkBack description.
+- [ ] Test the filters on a compact phone at 200% font scale. Turn off animations and confirm final states appear immediately.
+- [ ] Confirm Progress shows the selected goal and explains which days count toward each average.
+- [ ] Cancel, save, replace and remove a photo. Check that the gallery originals remain.
+- [ ] Decline notifications and verify the planner still works. Separately opt in and check that a plan notification opens Today.
+- [ ] Cancel sharing in Privacy. Only test confirmed deletion with disposable data.
 
 ## Troubleshooting
 
 - **Gradle fails with a JDK/toolchain error** — `JAVA_HOME` isn't set in that shell. Re-export it
   (Path B step 1) and retry. `java -version` should report 17.
-- **"SDK location not found"** — `local.properties` must contain `sdk.dir=/Users/<you>/android-sdk`
-  (already set in this checkout; Android Studio rewrites it if it uses its own SDK).
+- **"SDK location not found"** — Check `ANDROID_HOME` and any `sdk.dir` value in the ignored
+  `local.properties` file. Both should refer to the SDK directory on this computer.
 - **Emulator won't start / crawls on Apple silicon** — you installed an `x86_64` image. Delete the
   AVD and recreate it with the `arm64-v8a` image from Path B step 3.
 - **First build is slow** — Gradle downloads the whole dependency tree once (several minutes).
   Later builds are incremental. Keep `--no-daemon` and run tasks one at a time.
-- **Want a clean slate** — Settings → privacy sheet → *Delete local data*, or
-  `adb uninstall com.spartan` and reinstall; onboarding starts over.
+- **Want a clean slate** — On a disposable test profile, use You → Privacy → *Delete local data*.
+  Keep existing installations with personal data intact. If an update reports a signing mismatch,
+  stop and check the signing key before continuing.

@@ -2,7 +2,30 @@ package com.spartan.domain.engine
 
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.ActivityStatus
+import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
+
+/** A score on its own must never overrule the plan's existing gentle guidance. */
+internal val DailyActivity.isGentleGuidance: Boolean
+    get() = ruleId == RuleIds.PAIN_DELOAD || ruleId == RuleIds.CLINICIAN_REFERRAL
+
+internal fun List<DailyActivity>.isGentlePlan(): Boolean = any { it.isGentleGuidance }
+
+/** Recorded status affects the count and undo controls, never whether to offer coaching. */
+internal val DailyActivity.fitsGentlePlan: Boolean
+    get() = intensity == Intensity.REST || intensity == Intensity.EASY
+
+/**
+ * Keep the user's history and additions intact, but never promote a strenuous session after
+ * the planner has selected gentle movement. This also covers undoing a prior completion.
+ */
+internal fun List<DailyActivity>.forPlanPrompts(): List<DailyActivity> {
+    if (!isGentlePlan()) return this
+    return filter {
+        it.status == ActivityStatus.DONE || it.status == ActivityStatus.SKIPPED || it.fitsGentlePlan
+    }
+}
 
 /** How overdue an incomplete plan item has become as the day passes. */
 enum class PlanUrgency { NONE, DUE, OVERDUE }
@@ -32,21 +55,17 @@ object PlanClock {
     }
 }
 
-/**
- * Short, wellness-framed phrase for what improving a metric does for the user — surfaced on plan
- * cards ("Improves your recovery") so every recommended activity says which number it moves.
- * Only the WHOOP metrics Spartan coaches on have a phrase; anything else returns null.
- */
+/** One plain-language definition for each metric linked from plan steps. */
 object MetricBenefits {
     private val phrases = mapOf(
-        MetricType.RECOVERY_SCORE to "how ready your body is each morning",
-        MetricType.HRV_RMSSD to "your heart-rate variability and stress balance",
-        MetricType.RESTING_HEART_RATE to "how settled your heart is at rest",
-        MetricType.SLEEP_PERFORMANCE to "how well you sleep against your need",
-        MetricType.SLEEP_DURATION to "the sleep you get each night",
-        MetricType.SLEEP_DEBT to "how quickly you clear sleep debt",
-        MetricType.DAY_STRAIN to "how well today's load matches your recovery",
-        MetricType.RESPIRATORY_RATE to "your breathing steadiness overnight",
+        MetricType.RECOVERY_SCORE to "WHOOP’s estimate of your readiness for the day",
+        MetricType.HRV_RMSSD to "how much the time between heartbeats varies",
+        MetricType.RESTING_HEART_RATE to "your heart rate while resting",
+        MetricType.SLEEP_PERFORMANCE to "how much of your estimated sleep need you met",
+        MetricType.SLEEP_DURATION to "how long you slept",
+        MetricType.SLEEP_DEBT to "the gap between your estimated sleep need and recorded sleep",
+        MetricType.DAY_STRAIN to "WHOOP’s estimate of your effort over the day",
+        MetricType.RESPIRATORY_RATE to "your average breaths per minute while asleep",
     )
 
     fun forMetric(type: MetricType): String? = phrases[type]

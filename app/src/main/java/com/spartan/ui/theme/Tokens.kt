@@ -137,9 +137,8 @@ object SpartanBands {
  * own 14% band with the 18% area on top, not just against white (TokenContrastTest). Green #1B7A4D
  * and red #B3261E are the spec's values (3.48 / 3.92:1 there). The spec's amber #C47A00 is only
  * 2.45:1 there (3.43:1 on white), so the amber mark is the darker #A36500 (3.19:1 on its band,
- * 4.75:1 on white). Dark surfaces reuse the dark band colours. The spec's amber fill #F7C948 is
- * 1.57:1 on white, so it appears only on the deep-teal hero ([amberOnHero]). The on-hero colours
- * are ≥4.5:1 on both hero containers, so they may also be text there.
+ * 4.75:1 on white). Dark surfaces reuse the dark band colours. Each hero zone colour
+ * meets 4.5:1 against the standard and calmer tints for both labels and marks.
  */
 object SpartanZones {
     val greenMarkLight = Color(0xFF1B7A4D)
@@ -206,7 +205,7 @@ data class HeroColors(
     val container: Color,
     val content: Color,
     val contentVariant: Color,
-    /** The ring track: white at 16% over the container, ≥3:1 under each on-hero zone colour. */
+    /** Each zone arc must remain distinguishable from this track at 3:1 or better. */
     val track: Color,
 )
 

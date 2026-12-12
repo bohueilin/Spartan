@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
+import com.spartan.data.local.PreferencesStore
 import com.spartan.data.repository.HealthRepository
 import com.spartan.diagnostics.DebugLog
 import dagger.hilt.EntryPoint
@@ -32,7 +33,6 @@ class ActivityActionReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         if (action != ActivityActionHandler.ACTION_DONE && action != ActivityActionHandler.ACTION_SNOOZE) return
         val activityId = intent.getStringExtra(ActivityActionHandler.EXTRA_ACTIVITY_ID) ?: return
-        val title = intent.getStringExtra(ActivityActionHandler.EXTRA_ACTIVITY_TITLE) ?: ""
         val notificationId = intent.getIntExtra(ActivityActionHandler.EXTRA_NOTIFICATION_ID, 0)
 
         // Dismiss the notification immediately — feedback first.
@@ -43,7 +43,8 @@ class ActivityActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                handler.handle(action, activityId, title)
+                if (!PreferencesStore(context.applicationContext).onboardingComplete.enabled()) return@launch
+                handler.handle(action, activityId)
                 DebugLog.log("receiver", "notification action $action for activity")
             } finally {
                 pending.finish()
