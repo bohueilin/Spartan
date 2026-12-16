@@ -556,32 +556,43 @@ internal val TRAINING_WORKOUTS: Set<WorkoutType> = setOf(WorkoutType.ZONE_2, Wor
 /** Logged workout types that count toward a recovery goal's sessions. */
 internal val RECOVERY_WORKOUTS: Set<WorkoutType> = setOf(WorkoutType.MOBILITY)
 
-/**
- * Sessions of [types] logged in the trailing week — today and the six days before, the same window
- * the calm-session count uses — for a habit goal's "2 of 3 this week".
- */
-internal fun sessionsThisWeek(logs: List<WorkoutLog>, todayEpochDay: Long, types: Set<WorkoutType>): Int =
-    logs.count { it.type in types && it.completedAt.toEpochDay() in (todayEpochDay - 6)..todayEpochDay }
-
 /** Today check-offs in these categories count toward a fitness goal's sessions. */
 internal val TRAINING_CATEGORIES: Set<ActivityCategory> = setOf(ActivityCategory.ZONE2, ActivityCategory.STRENGTH)
 
 /**
  * Today check-offs in these categories count toward a recovery goal's sessions: mobility, the
  * gentle recovery cards and the sleep wind-down. The "In bed by" anchor is not a session; the
- * count itself leaves it out ([HealthRepository.completedActivityCount]).
+ * count itself leaves it out ([HealthRepository.completedActivitiesByDay]).
  */
 internal val RECOVERY_CATEGORIES: Set<ActivityCategory> =
     setOf(ActivityCategory.MOBILITY, ActivityCategory.RECOVERY, ActivityCategory.SLEEP)
 
 /**
- * A habit goal's sessions this week from the two places a session is recorded: Today check-offs
- * ([checkOffs]) and logged workouts ([logged]). A debriefed check-off is in both, so the two are
- * never added — the larger wins. That credits check-offs left un-debriefed (and wind-downs, which
- * have no debrief) and sessions logged outside Today without counting one session twice; it can
- * only undercount a week that mixes the two on different sessions.
+ * A habit goal's sessions over today and the six days before, from the two places a session is
+ * recorded, each counted per local day: Today check-offs ([checkOffsByDay]) and logged workouts
+ * ([loggedByDay]). A debriefed check-off is in both on its day, so each day counts the larger of the
+ * two and the seven days are added: a Monday check-off and a Wednesday log are two sessions. Nothing
+ * links a log to its check-off, so unrelated same-day sessions from the two sources can be
+ * undercounted, and one session recorded on two local days (a debrief saved after midnight, or a
+ * Training-week log entered the next day) counts twice.
  */
-internal fun habitSessionsThisWeek(checkOffs: Int, logged: Int): Int = maxOf(checkOffs, logged)
+internal fun habitSessionsThisWeek(checkOffsByDay: Map<Long, Int>, loggedByDay: Map<Long, Int>, todayEpochDay: Long): Int =
+    ((todayEpochDay - 6)..todayEpochDay).sumOf { day -> maxOf(checkOffsByDay[day] ?: 0, loggedByDay[day] ?: 0) }
+
+/**
+ * A habit goal's sessions in the last seven days, from saved rows: check-offs in [categories] and
+ * logged workouts of [types] per local day, combined by [habitSessionsThisWeek]. Nothing is cached,
+ * so a restart derives the same count.
+ */
+internal suspend fun HealthRepository.habitSessionsInWindow(
+    categories: Set<ActivityCategory>,
+    types: Set<WorkoutType>,
+    todayEpochDay: Long,
+): Int = habitSessionsThisWeek(
+    checkOffsByDay = completedActivitiesByDay(categories, todayEpochDay - 6, todayEpochDay),
+    loggedByDay = workoutsByDay(types, todayEpochDay - 6, todayEpochDay),
+    todayEpochDay = todayEpochDay,
+)
 
 /**
  * Everything needed to put an activity back exactly as it was before a snooze/skip/reschedule.
@@ -805,15 +816,11 @@ class MainViewModel @Inject constructor(
                     readings = it.progressReadings(readings, day),
                     todayEpochDay = day,
                     breathworkThisWeek = breathworkThisWeek,
-                    // Check-offs and logged workouts, never both for one session (see habitSessionsThisWeek).
-                    trainingSessionsThisWeek = habitSessionsThisWeek(
-                        checkOffs = repository.completedActivityCount(TRAINING_CATEGORIES, day - 6, day),
-                        logged = sessionsThisWeek(inputs.logs, day, TRAINING_WORKOUTS),
-                    ),
-                    recoverySessionsThisWeek = habitSessionsThisWeek(
-                        checkOffs = repository.completedActivityCount(RECOVERY_CATEGORIES, day - 6, day),
-                        logged = sessionsThisWeek(inputs.logs, day, RECOVERY_WORKOUTS),
-                    ),
+                    // Check-offs and logged workouts per day (see habitSessionsThisWeek). These reads are
+                    // one-shot: they re-run because goalInputs carries workoutLogs() and the combine carries
+                    // dailyActivitiesFlow, so a debrief, a Training-week log, a check-off or an undo shows.
+                    trainingSessionsThisWeek = repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, day),
+                    recoverySessionsThisWeek = repository.habitSessionsInWindow(RECOVERY_CATEGORIES, RECOVERY_WORKOUTS, day),
                 )
             },
             windows = windows.map { it.toDomain() },

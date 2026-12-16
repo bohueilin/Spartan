@@ -7,6 +7,7 @@ import androidx.room.Query
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.WorkoutType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -210,17 +211,25 @@ interface HealthDao {
     suspend fun completedBreathworkCount(startDay: Long, endDay: Long): Int
 
     /**
-     * Completed sessions in [categories] in the window — a fitness or recovery habit goal's
-     * check-offs. The "In bed by …" sleep anchor and the clinician check-in are not sessions, so
-     * they never count, whatever their category.
+     * Completed sessions in [categories] per plan day in the window — a fitness or recovery habit
+     * goal's check-offs. The "In bed by …" sleep anchor and the clinician check-in are not sessions,
+     * so they never count, whatever their category. Days without one are absent.
      */
     @Query(
-        "SELECT COUNT(*) FROM daily_activities " +
+        "SELECT dateEpochDay AS day, COUNT(*) AS sessions FROM daily_activities " +
             "WHERE status = 'DONE' AND category IN (:categories) " +
             "AND ruleId NOT IN ('SLEEP_ANCHOR', 'CLINICIAN_REFERRAL') " +
-            "AND dateEpochDay BETWEEN :startDay AND :endDay",
+            "AND dateEpochDay BETWEEN :startDay AND :endDay GROUP BY dateEpochDay",
     )
-    suspend fun completedActivityCount(categories: Set<ActivityCategory>, startDay: Long, endDay: Long): Int
+    suspend fun completedActivitiesByDay(categories: Set<ActivityCategory>, startDay: Long, endDay: Long): List<DaySessions>
+
+    /** Logged workouts of [types] per local day in the window — a habit goal's logged sessions. */
+    @Query(
+        "SELECT completedAtEpochDay AS day, COUNT(*) AS sessions FROM workout_sessions " +
+            "WHERE type IN (:types) AND completedAtEpochDay BETWEEN :startDay AND :endDay " +
+            "GROUP BY completedAtEpochDay",
+    )
+    suspend fun workoutsByDay(types: Set<WorkoutType>, startDay: Long, endDay: Long): List<DaySessions>
 
     // --- Imported WHOOP data cleanup (disconnect / delete-all) ---
     @Query("DELETE FROM whoop_cycles")
@@ -337,6 +346,9 @@ interface WhoopCycleDao {
 }
 
 data class ImportedMinutes(val dateEpochDay: Long, val minutes: Long)
+
+/** One local day's session count (see [HealthDao.completedActivitiesByDay] and [HealthDao.workoutsByDay]). */
+data class DaySessions(val day: Long, val sessions: Int)
 
 /** Aggregate row backing the Metrics-tab import banner (see [WhoopCycleDao.observeImportInfo]). */
 data class WhoopImportInfoRow(

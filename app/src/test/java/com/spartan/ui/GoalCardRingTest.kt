@@ -39,6 +39,7 @@ import com.spartan.ui.screens.GOAL_RING_STROKE
 import com.spartan.ui.screens.GoalCard
 import com.spartan.ui.screens.GoalWizardSheet
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.habitSessionsThisWeek
 import com.spartan.ui.screens.progressReadings
 import com.spartan.ui.theme.SpartanTheme
 import org.junit.Assert.assertEquals
@@ -172,6 +173,32 @@ class GoalCardRingTest {
         composeRule.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithText("Keep going").assertDoesNotExist()
         composeRule.onNodeWithText("On track").assertDoesNotExist()
+    }
+
+    @Test
+    fun habitGoal_creditsACheckOffAndALogOnDifferentDays() {
+        // A check-off four days ago and a workout logged two days ago (as ProgressScreenTest shows them).
+        val sessions = habitSessionsThisWeek(mapOf(today - 4 to 1), mapOf(today - 2 to 1), today)
+        showGoalCard(MainUiState(activeGoal = fitness(3.0), goalProgress = GoalEngine.progress(fitness(3.0), emptyList(), today, trainingSessionsThisWeek = sessions)))
+
+        val spoken = strings(unmerged = false)
+        assertEquals(spoken.toString(), listOf("2 of 3 in the last 7 days"), spoken.filter { weeklyCount.containsMatchIn(it) })
+        composeRule.onNodeWithText("2", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("of 3", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("On track").assertExists()
+        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+    }
+
+    @Test
+    fun habitGoal_aCheckedAndDebriefedSessionCountsOnce() {
+        // Checked off and debriefed today: in both sources, one session.
+        val sessions = habitSessionsThisWeek(mapOf(today to 1), mapOf(today to 1), today)
+        showGoalCard(MainUiState(activeGoal = fitness(3.0), goalProgress = GoalEngine.progress(fitness(3.0), emptyList(), today, trainingSessionsThisWeek = sessions)))
+
+        val spoken = strings(unmerged = false)
+        assertEquals(spoken.toString(), listOf("1 of 3 in the last 7 days"), spoken.filter { weeklyCount.containsMatchIn(it) })
+        composeRule.onNodeWithText("Keep going").assertExists()
+        (spoken + strings(unmerged = true)).forEach { assertFalse(it, it.contains("2 of 3")) }
     }
 
     @Test

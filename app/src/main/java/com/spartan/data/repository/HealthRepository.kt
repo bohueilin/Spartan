@@ -38,6 +38,7 @@ import com.spartan.domain.model.ReflectionMood
 import com.spartan.domain.model.TargetValue
 import com.spartan.domain.model.WhoopSnapshot
 import com.spartan.domain.model.WorkoutLog
+import com.spartan.domain.model.WorkoutType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -252,11 +253,17 @@ class HealthRepository @Inject constructor(
         dao.completedBreathworkCount(startDay, endDay)
 
     /**
-     * Completed sessions in [categories] in [startDay, endDay] — a fitness or recovery habit goal's
-     * check-offs (the sleep anchor and the clinician check-in are not sessions and never count).
+     * Completed sessions in [categories] per plan day in [startDay, endDay] — a fitness or recovery
+     * habit goal's check-offs (the sleep anchor and the clinician check-in are not sessions and never
+     * count). Days without one are absent.
      */
-    suspend fun completedActivityCount(categories: Set<ActivityCategory>, startDay: Long, endDay: Long): Int =
-        if (categories.isEmpty()) 0 else dao.completedActivityCount(categories, startDay, endDay)
+    suspend fun completedActivitiesByDay(categories: Set<ActivityCategory>, startDay: Long, endDay: Long): Map<Long, Int> =
+        if (categories.isEmpty()) emptyMap()
+        else dao.completedActivitiesByDay(categories, startDay, endDay).associate { it.day to it.sessions }
+
+    /** Logged workouts of [types] per local day in [startDay, endDay]. Days without one are absent. */
+    suspend fun workoutsByDay(types: Set<WorkoutType>, startDay: Long, endDay: Long): Map<Long, Int> =
+        if (types.isEmpty()) emptyMap() else dao.workoutsByDay(types, startDay, endDay).associate { it.day to it.sessions }
 
     /** Oldest→today booleans for the trailing [days]: did each day have a completed activity? */
     suspend fun consistencyFlags(days: Int, todayEpochDay: Long): List<Boolean> {

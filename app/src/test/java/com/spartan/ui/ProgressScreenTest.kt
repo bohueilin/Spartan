@@ -35,6 +35,7 @@ import com.spartan.domain.model.WeeklyReviewSummary
 import com.spartan.ui.screens.DAY_CHECK_MILLIS
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.ProgressScreen
+import com.spartan.ui.screens.habitSessionsThisWeek
 import com.spartan.ui.screens.rememberCurrentDay
 import com.spartan.ui.theme.SpartanTheme
 import org.junit.Assert.assertEquals
@@ -261,6 +262,37 @@ class ProgressScreenTest {
         composeRule.onNodeWithText("Your weekly check-in").assertExists()
         composeRule.onNodeWithText("this week", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("goal session", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aHabitGoal_creditsSessionsOnDifferentDays_whileTheStripStillCountsDaysWithAnAction() {
+        val today = LocalDate.now()
+        val epoch = today.toEpochDay()
+        val fitness = Goal("g", GoalType.FITNESS, targetValue = 3.0, baselineValue = 62.0, startEpochDay = epoch - 7, targetEpochDay = epoch + 21)
+        // GoalCardRingTest's arrangement: a check-off four days ago and a workout logged two days ago.
+        val sessions = habitSessionsThisWeek(mapOf(epoch - 4 to 1), mapOf(epoch - 2 to 1), epoch)
+        show(state = state.copy(
+            activeGoal = fitness,
+            weeklyReviewDue = true,
+            goalProgress = GoalEngine.progress(fitness, emptyList(), epoch, trainingSessionsThisWeek = sessions),
+            // A logged workout never marks a day: only the check-off's day is active.
+            consistencyDays7 = 1,
+            consistencyFlags = listOf(false, false, true, false, false, false, false),
+        ))
+
+        val spoken = composeRule.onAllNodes(SemanticsMatcher("any node") { true }).fetchSemanticsNodes().flatMap { node ->
+            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } +
+                node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+        }
+        // The screen states one session count, the ring's, and the active days once, on their tile.
+        assertEquals(spoken.toString(), listOf("2 of 3 in the last 7 days"), spoken.filter { Regex("""\b\d+ of 3\b""").containsMatchIn(it) })
+        assertEquals(spoken.toString(), listOf("1 of 7"), spoken.filter { Regex("""\b\d+ of (the last )?7\b""").containsMatchIn(it) })
+        val fmt = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault())
+        composeRule.onNodeWithContentDescription("${today.minusDays(4).format(fmt)}, action completed", substring = true).assertExists()
+        composeRule.onNodeWithContentDescription("${today.minusDays(2).format(fmt)}, no action logged", substring = true).assertExists()
+        composeRule.onNodeWithText("On track").assertExists()
+        composeRule.onNodeWithText("Your weekly check-in").assertExists()
+        composeRule.onNodeWithText("this week", substring = true).assertDoesNotExist()
     }
 
     @Test

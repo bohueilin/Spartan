@@ -44,6 +44,12 @@ import com.spartan.domain.model.WorkoutType
 import com.spartan.domain.usecase.DailyPlanSync
 import com.spartan.ui.widget.currentWidgetVerdict
 import kotlinx.coroutines.CoroutineStart
+import com.spartan.ui.screens.CONSISTENCY_WINDOW_DAYS
+import com.spartan.ui.screens.RECOVERY_CATEGORIES
+import com.spartan.ui.screens.RECOVERY_WORKOUTS
+import com.spartan.ui.screens.TRAINING_CATEGORIES
+import com.spartan.ui.screens.TRAINING_WORKOUTS
+import com.spartan.ui.screens.habitSessionsInWindow
 import com.spartan.ui.screens.personalGoalHistory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -218,12 +224,18 @@ class HealthDaoTest {
         ruleId = RuleIds.LOW_RECOVERY,
     )
 
-    // --- completedActivityCount ---------------------------------------------------------------
+    // --- completedActivitiesByDay / workoutsByDay ---------------------------------------------
+
+    /** A logged workout on [day], as a debrief or the Training week saves it. */
+    private suspend fun logged(type: WorkoutType, day: Long, repo: HealthRepository = repository) {
+        repo.addWorkout(WorkoutLog(type, 30, 30, 5, false, LocalDate.ofEpochDay(day)))
+    }
 
     @Test
-    fun completedActivityCount_countsDoneSessionsInTheCategoriesAndWindowOnly() = runBlocking<Unit> {
+    fun completedActivitiesByDay_groupsDoneSessionsByPlanDay_withTheExistingExclusions() = runBlocking<Unit> {
         listOf(
             activity("z2-today", category = ActivityCategory.ZONE2, status = ActivityStatus.DONE),
+            activity("z2-today-2", category = ActivityCategory.ZONE2, status = ActivityStatus.DONE),
             activity(
                 "strength-6d",
                 day = today - 6,
@@ -248,15 +260,170 @@ class HealthDaoTest {
                 status = ActivityStatus.DONE,
                 ruleId = RuleIds.CLINICIAN_REFERRAL,
             ),
+            // In neither family: a calm session (the stress goal's own count) and a movement break.
+            activity("breathwork", category = ActivityCategory.BREATHWORK, status = ActivityStatus.DONE),
+            activity("movement", category = ActivityCategory.MOVEMENT, status = ActivityStatus.DONE),
         ).forEach { dao.upsertActivity(it) }
 
-        val training = setOf(ActivityCategory.ZONE2, ActivityCategory.STRENGTH)
-        val recovery = setOf(ActivityCategory.MOBILITY, ActivityCategory.RECOVERY, ActivityCategory.SLEEP)
-        assertEquals(2, repository.completedActivityCount(training, today - 6, today))
-        assertEquals(2, repository.completedActivityCount(recovery, today - 6, today))
-        assertEquals(3, repository.completedActivityCount(training, today - 7, today))
-        // No categories (a goal type with no sessions) is zero without a query.
-        assertEquals(0, repository.completedActivityCount(emptySet(), today - 6, today))
+        assertEquals(
+            mapOf(today to 2, today - 6 to 1),
+            repository.completedActivitiesByDay(TRAINING_CATEGORIES, today - 6, today),
+        )
+        // Mobility and the wind-down only.
+        assertEquals(mapOf(today to 2), repository.completedActivitiesByDay(RECOVERY_CATEGORIES, today - 6, today))
+        assertEquals(
+            mapOf(today to 2, today - 6 to 1, today - 7 to 1),
+            repository.completedActivitiesByDay(TRAINING_CATEGORIES, today - 7, today),
+        )
+        // No categories (a goal type with no sessions) is no days, without a query.
+        assertEquals(emptyMap<Long, Int>(), repository.completedActivitiesByDay(emptySet(), today - 6, today))
+        // The calm-session count is unchanged.
+        assertEquals(1, repository.completedBreathworkCount(today - 6, today))
+    }
+
+    @Test
+    fun workoutsByDay_groupsLogsByTheirLocalDay_forTheFamilysTypesInTheWindow() = runBlocking<Unit> {
+        logged(WorkoutType.ZONE_2, today)
+        logged(WorkoutType.ZONE_2, today)
+        logged(WorkoutType.STRENGTH, today - 6)
+        logged(WorkoutType.ZONE_2, today - 7) // eight days back: last week
+        logged(WorkoutType.STRENGTH, today + 1) // tomorrow: not logged yet
+        logged(WorkoutType.MOBILITY, today - 2)
+        logged(WorkoutType.MOBILITY, today - 8)
+        // The Training week's Sunday slots log RECOVERY and REVIEW: sessions for neither family.
+        logged(WorkoutType.RECOVERY, today)
+        logged(WorkoutType.REVIEW, today)
+
+        assertEquals(mapOf(today to 2, today - 6 to 1), repository.workoutsByDay(TRAINING_WORKOUTS, today - 6, today))
+        assertEquals(mapOf(today - 2 to 1), repository.workoutsByDay(RECOVERY_WORKOUTS, today - 6, today))
+        assertEquals(emptyMap<Long, Int>(), repository.workoutsByDay(emptySet(), today - 6, today))
+    }
+
+    // --- A habit goal's weekly count, from saved rows ----------------------------------------
+
+    // today is Friday 2024-10-04, so today - 4 is a Monday and today - 2 a Wednesday.
+    private fun mondayCheckOff() =
+        activity("mon", day = today - 4, category = ActivityCategory.ZONE2, status = ActivityStatus.DONE)
+
+    @Test
+    fun habitWeek_aCheckOffAndALogOnDifferentDays_areTwoSessions() = runBlocking<Unit> {
+        dao.upsertActivity(mondayCheckOff())
+        logged(WorkoutType.ZONE_2, today - 2)
+
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+        assertEquals(0, repository.habitSessionsInWindow(RECOVERY_CATEGORIES, RECOVERY_WORKOUTS, today))
+        // The strip still counts days with a check-off: the Wednesday log never marks a day.
+        assertEquals(1, repository.consistencyDays(CONSISTENCY_WINDOW_DAYS, today))
+        assertEquals(
+            listOf(false, false, true, false, false, false, false),
+            repository.consistencyFlags(CONSISTENCY_WINDOW_DAYS, today),
+        )
+    }
+
+    @Test
+    fun habitWeek_aDebriefedCheckOffIsOne_andTwoChecksWithOneLogAreTwo() = runBlocking<Unit> {
+        // A check-off and its debrief are one session, recorded twice on the same day.
+        dao.upsertActivity(activity("z2", category = ActivityCategory.ZONE2, status = ActivityStatus.DONE))
+        logged(WorkoutType.ZONE_2, today)
+        assertEquals(1, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+        // A second check-off that day, not debriefed: two sessions, not three.
+        dao.upsertActivity(activity("strength", category = ActivityCategory.STRENGTH, status = ActivityStatus.DONE))
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+
+        // Recovery: mobility and the wind-down count; the bedtime anchor, the clinician check-in and
+        // a Training-week RECOVERY log do not, whatever their category or type.
+        listOf(
+            activity("mobility", category = ActivityCategory.MOBILITY, status = ActivityStatus.DONE),
+            activity("wind-down", category = ActivityCategory.SLEEP, status = ActivityStatus.DONE),
+            activity("anchor", category = ActivityCategory.SLEEP, status = ActivityStatus.DONE, ruleId = RuleIds.SLEEP_ANCHOR),
+            activity(
+                "clinician",
+                category = ActivityCategory.RECOVERY,
+                status = ActivityStatus.DONE,
+                ruleId = RuleIds.CLINICIAN_REFERRAL,
+            ),
+        ).forEach { dao.upsertActivity(it) }
+        logged(WorkoutType.MOBILITY, today)
+        logged(WorkoutType.RECOVERY, today)
+        assertEquals(2, repository.habitSessionsInWindow(RECOVERY_CATEGORIES, RECOVERY_WORKOUTS, today))
+    }
+
+    @Test
+    fun habitWeek_countsOnlyTodayAndTheSixDaysBefore() = runBlocking<Unit> {
+        dao.upsertActivity(activity("8-days-back", day = today - 7, status = ActivityStatus.DONE))
+        logged(WorkoutType.ZONE_2, today - 7)
+        logged(WorkoutType.STRENGTH, today + 1) // dated tomorrow: not in this week
+        assertEquals(0, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+
+        dao.upsertActivity(activity("7-days-back", day = today - 6, status = ActivityStatus.DONE))
+        assertEquals(1, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+        logged(WorkoutType.ZONE_2, today)
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+    }
+
+    @Test
+    fun habitWeek_undoingACheckOff_dropsItsSession_butASavedDebriefStillCounts() = runBlocking<Unit> {
+        dao.upsertActivity(mondayCheckOff())
+        logged(WorkoutType.ZONE_2, today - 2)
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+
+        // "Mark not done" (uncompleteActivity) puts the row back to PLANNED.
+        repository.updateActivityStatus("mon", ActivityStatus.PLANNED)
+        assertEquals(1, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+
+        // Today's session, checked off and debriefed.
+        dao.upsertActivity(activity("t", category = ActivityCategory.ZONE2, status = ActivityStatus.DONE))
+        logged(WorkoutType.ZONE_2, today)
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+        // Undo removes only the check-off: the saved debrief keeps today's session.
+        repository.updateActivityStatus("t", ActivityStatus.PLANNED)
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+        // Checking it off again is still one session today, never two.
+        repository.updateActivityStatus("t", ActivityStatus.DONE, completedAtMillis = 1L)
+        assertEquals(2, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+    }
+
+    @Test
+    fun habitWeek_isRebuiltFromSavedRows_afterARestart() = runBlocking<Unit> {
+        val name = "habit-week-restart.db"
+        // A file-backed database, reopened as a fresh process would: nothing about the count is cached.
+        suspend fun <T> reopened(block: suspend (AppDatabase, HealthRepository) -> T): T {
+            val saved = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries().build()
+            try {
+                return block(saved, HealthRepository(saved.healthDao(), saved))
+            } finally {
+                saved.close()
+            }
+        }
+        context.deleteDatabase(name)
+        try {
+            reopened { saved, repo ->
+                saved.healthDao().upsertActivity(mondayCheckOff())
+                logged(WorkoutType.ZONE_2, today - 2, repo)
+            }
+            reopened { _, repo ->
+                assertEquals(2, repo.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
+                repo.updateActivityStatus("mon", ActivityStatus.PLANNED)
+            }
+            reopened { _, repo -> assertEquals(1, repo.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today)) }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun habitWeek_aPainReportKeepsTheCheckedOffSession_andCountsItOnce() = runBlocking<Unit> {
+        val sync = syncWith(personalFeed(WhoopSource.IMPORT, score = 82))
+        val original = sync.sync(today)
+        dao.upsertActivity(activity("z2-done", category = ActivityCategory.ZONE2, status = ActivityStatus.DONE))
+
+        // The debrief of that session reports pain: the plan is revised, the check-off stays.
+        assertNotNull(sync.logWorkout(painReport(), repository.erasureGeneration, original.readiness, original.latestSnapshot))
+        val saved = repository.activitiesForDay(today)
+        assertTrue(saved.any { it.ruleId == RuleIds.PAIN_DELOAD })
+        assertFalse(saved.any { it.intensity == Intensity.HARD })
+        assertEquals(ActivityStatus.DONE, saved.single { it.id == "z2-done" }.status)
+        assertEquals(1, repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, today))
     }
 
     // --- activitiesForDay ---------------------------------------------------------------------
