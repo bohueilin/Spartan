@@ -188,16 +188,20 @@ Artifacts, under the `--out` folder:
       copy's SHA-256 next to the unsigned hash (ledger O06). Leave `artifacts/` as it is: without
       `-signedjar`, `jarsigner` signs the file in place, which changes the file that was hashed and
       inspected. `<out>` is the `--out` folder. Put the copy outside it and outside the repository,
-      which does not ignore `.aab` files. First check that `shasum -a 256` prints the AAB hash
-      recorded in E01, so that the copy is made from the inspected file. The copy is good only if
-      `jarsigner -verify` prints `jar verified.` with no warning about unsigned entries, and
+      which does not ignore `.aab` files, at a path that does not exist yet (`ls` reports no such
+      file). Start again if `jarsigner` reports an error: a failed signing leaves an older file at
+      that path as it was, and an older signed copy passes every check below. First check that
+      `shasum -a 256` prints the AAB hash recorded in E01, so that the copy is made from the
+      inspected file. The copy is good only if `jarsigner -verify` prints `jar verified.` with no
+      warning about unsigned entries or about signed entries for files that do not exist, and
       `keytool -printcert -jarfile` shows the upload certificate's SHA-256 fingerprint, the one the
       last command shows once you enter the keystore password. `jarsigner -verify` alone also
       passes an unsigned file and a file signed with any other key.
   ```bash
   shasum -a 256 <out>/artifacts/app-release.aab
+  ls <signed copy>
   jarsigner -keystore ~/keystores/spartan-upload.jks \
-    -signedjar <signed copy, outside the --out folder and the repository> \
+    -signedjar <signed copy, a new path outside the --out folder and the repository> \
     <out>/artifacts/app-release.aab spartan-upload
   jarsigner -verify <signed copy>
   keytool -printcert -jarfile <signed copy>

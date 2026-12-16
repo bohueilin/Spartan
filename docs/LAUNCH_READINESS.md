@@ -24,10 +24,20 @@ Version bumped to 1.1.0 (versionCode 2).
 
 ## Verdict
 
-**Android: READY TO SUBMIT once the 6 human/account steps below are done and the owner lifts the
-distribution hold (ledger O13 in RELEASE_EVIDENCE.md). It cannot be *live* on Google Play
-tomorrow** — new apps and health-category apps go through Play review (typically days for a first
-submission). Submitting tomorrow is realistic; live-on-store is Google's clock.
+**Android: NOT READY TO SUBMIT.** The 6 human/account steps below are needed, but they do not
+cover every gate. Submit only once every row of the release ledger (RELEASE_EVIDENCE.md) has
+passed on the final candidate or the owner has accepted it, and the owner has lifted the
+distribution hold (ledger O13). Beyond the 6 steps:
+
+- Step 2's commit makes a new candidate. Step 3's build and inspection cover the checks behind
+  E01 and E15–E21; the emulator acceptance (E02–E14) must also run again on its QA copy.
+- E07 failed on the `7a7d86d` build: just after midnight the evening reflection sheet opened for
+  the new day. It needs its own fix and test. E09 failed too: at 200% text on a small screen,
+  some titles break inside a word.
+- The human reviews H01–H06 and the owner rows O05 and O08–O10 are open.
+
+Even then the app cannot be *live* on Google Play tomorrow: new apps and health-category apps go
+through Play review (typically days for a first submission).
 
 **iOS: core is built and validated; the app shell needs one Xcode pass.** The entire coaching
 domain (same rules, thresholds, copy, and safety engine) is ported to `ios/SpartanKit` and
@@ -78,7 +88,8 @@ typically 24–48h+; live tomorrow is not plausible for a first submission.
    --candidate`, and sign a copy of the inspected AAB outside Gradle (§3, ledger O06 in
    RELEASE_EVIDENCE.md).
 4. Produce store assets: 512px icon PNG, 1024×500 feature graphic, 6 screenshots taken from the
-   candidate's QA copy (PLAY_STORE_LISTING, Console preparation).
+   candidate's QA copy on an emulator or a test device with no personal data, in sample mode
+   ("Explore a sample day") (PLAY_STORE_LISTING, Console preparation).
 5. Play Console forms: content rating, health-apps declaration (O03), and Data safety, reviewed SDK
    by SDK (O04, V2_STORE_READINESS).
 6. **Physical-device smoke test of the candidate's QA copy** (10-item list, §6.3), before any
