@@ -67,13 +67,17 @@ Opacity fades keep the 140 / 220 / 420ms tweens.
 ## 2. Asset inventory (what to produce, exact specs)
 
 ### Already in the repo
-`docs/assets/play-icon-512.png` · `play-feature-graphic-1024x500.png` · `spartan-github.png` ·
-`spartan-poster.png`, plus the generator `render_feature_graphic.py`.
+`docs/assets/spartan-github.png` · `spartan-poster.png`. The July `play-icon-512.png` and
+`play-feature-graphic-1024x500.png` (made by `render_feature_graphic.py`) are not for the store:
+the icon predates the launcher icon, and the graphic is not sample data (rule 2) and uses the
+earlier palette (§1).
 
 ### Still needed
 
 | Asset | Spec | Where it goes |
 |---|---|---|
+| Play icon | 512×512 PNG that matches the launcher icon | Play listing |
+| Feature graphic | 1024×500 PNG; any number labelled `SAMPLE DATA` (rule 2); Android palette (§1) | Play listing |
 | Phone screenshots: the shot list's seven, plus the optional eighth | 9:16 PNG from the candidate's QA copy (see the shot list) | Play listing, landing |
 | App preview video | 1080×1920, ≤30s, H.264/HEVC | Play "promo video" (a YouTube URL, §6) |
 | Landing hero loop | 1920×1080, 8–12s, silent, seamless loop, ≤3MB webm + mp4 | Website hero |
