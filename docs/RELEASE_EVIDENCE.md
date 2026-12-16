@@ -88,8 +88,9 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    install both APKs with `adb -s emulator-NNNN install -r -t <apk>`, and run
    `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`.
    Keep its output with the two hashes. The run passes only if the output holds `OK (N tests)`
-   and no `FAILURES!!!`, `INSTRUMENTATION_FAILED` or `Process crashed`: the command exits 0
-   either way. Then uninstall both packages again, as the tests leave the app's token file behind.
+   and no `FAILURES!!!`, `INSTRUMENTATION_FAILED` or `Process crashed`. Do not go by the exit
+   status, which is 0 when tests fail. Then uninstall both packages again, as the tests leave the
+   app's token file behind.
    The tests change and erase the app's data, so never run them where that data matters, and never
    through Gradle's `connected*` tasks, which run on every attached device and remove the app.
    They test the debug build: the QA copy is minified, so they cannot run against it.
