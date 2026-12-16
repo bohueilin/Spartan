@@ -187,16 +187,21 @@ Artifacts, under the `--out` folder:
 - [ ] Sign a copy of the inspected bundle with the upload key, outside Gradle, and record the
       copy's SHA-256 next to the unsigned hash (ledger O06). Leave `artifacts/` as it is: without
       `-signedjar`, `jarsigner` signs the file in place, which changes the file that was hashed and
-      inspected. `<out>` is the `--out` folder. The copy is good only if `jarsigner -verify` prints
-      `jar verified.` and `keytool -printcert -jarfile` shows the upload certificate's SHA-256
-      fingerprint, the one `keytool -list -v` shows for the keystore. `jarsigner -verify` alone
-      also passes an unsigned file and a file signed with any other key.
+      inspected. `<out>` is the `--out` folder. Put the copy outside it and outside the repository,
+      which does not ignore `.aab` files. First check that `shasum -a 256` prints the AAB hash
+      recorded in E01, so that the copy is made from the inspected file. The copy is good only if
+      `jarsigner -verify` prints `jar verified.` with no warning about unsigned entries, and
+      `keytool -printcert -jarfile` shows the upload certificate's SHA-256 fingerprint, the one the
+      last command shows once you enter the keystore password. `jarsigner -verify` alone also
+      passes an unsigned file and a file signed with any other key.
   ```bash
+  shasum -a 256 <out>/artifacts/app-release.aab
   jarsigner -keystore ~/keystores/spartan-upload.jks \
-    -signedjar <signed copy, outside the --out folder> \
+    -signedjar <signed copy, outside the --out folder and the repository> \
     <out>/artifacts/app-release.aab spartan-upload
   jarsigner -verify <signed copy>
   keytool -printcert -jarfile <signed copy>
+  keytool -list -v -keystore ~/keystores/spartan-upload.jks -alias spartan-upload
   ```
 - [ ] Before uploading, run the §6.3 smoke list with the QA copy on a physical test device that
       holds no personal data. The QA copy has the package name `com.spartan` and a debug key,

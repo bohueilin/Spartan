@@ -398,7 +398,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
 
 ./gradlew --no-daemon :app:testDebugUnitTest
-./gradlew --no-daemon :app:connectedDebugAndroidTest   # instrumentation; needs an emulator/device
+./gradlew --no-daemon :app:connectedDebugAndroidTest   # instrumentation; a disposable emulator only: it resets and removes the app
 ```
 
 ---

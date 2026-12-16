@@ -167,8 +167,8 @@ December 15 and 16, 2026. These runs checked the scripts end to end on `1e930e9`
 candidate evidence and fill no ledger row.
 
 - Five builds from fresh clones of `1e930e9`, three artifacts-only and two full (the last full and
-  artifacts-only runs used fix 2's scripts, an earlier version of those in `d902e78` from before
-  git also ignored attributes files), produced identical files:
+  artifacts-only runs used an earlier version of the scripts in `d902e78`, from before git also
+  ignored attributes files), produced identical files:
 
   | file | SHA-256 |
   | --- | --- |

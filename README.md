@@ -71,7 +71,7 @@ See the [privacy policy draft](docs/PRIVACY_POLICY.md) and [store readiness chec
 | CI | GitHub Actions: unit tests with a Kover coverage gate, lint, debug/release assembly, emulator instrumentation job, iOS `SpartanChecks` job — zero secrets needed |
 
 Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`,
-`./gradlew :app:connectedDebugAndroidTest` (device or emulator), and
+`./gradlew :app:connectedDebugAndroidTest` (a disposable emulator only: it resets and removes the app), and
 `cd ios/SpartanKit && swift run SpartanChecks`.
 
 The iOS SwiftUI shell is source-complete and awaits its first Xcode build

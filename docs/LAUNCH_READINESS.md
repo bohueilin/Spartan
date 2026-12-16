@@ -24,9 +24,10 @@ Version bumped to 1.1.0 (versionCode 2).
 
 ## Verdict
 
-**Android: READY TO SUBMIT once the 6 human/account steps below are done. It cannot be *live* on
-Google Play tomorrow** — new apps and health-category apps go through Play review (typically days
-for a first submission). Submitting tomorrow is realistic; live-on-store is Google's clock.
+**Android: READY TO SUBMIT once the 6 human/account steps below are done and the owner lifts the
+distribution hold (ledger O13 in RELEASE_EVIDENCE.md). It cannot be *live* on Google Play
+tomorrow** — new apps and health-category apps go through Play review (typically days for a first
+submission). Submitting tomorrow is realistic; live-on-store is Google's clock.
 
 **iOS: core is built and validated; the app shell needs one Xcode pass.** The entire coaching
 domain (same rules, thresholds, copy, and safety engine) is ported to `ios/SpartanKit` and
@@ -65,21 +66,27 @@ typically 24–48h+; live tomorrow is not plausible for a first submission.
 ## Remaining HUMAN steps for Android submission
 
 1. Google Play developer account + create the app (fee if new account).
-2. Host PRIVACY_POLICY.md at a public URL, **replace the `support@spartan.app` placeholder** with a
-   monitored mailbox (it appears in the policy, listing, and checklist), and commit the URL as the
-   `SPARTAN_PRIVACY_POLICY_URL` default in `app/build.gradle.kts` (RELEASE_CHECKLIST §3, ledger
-   O02). That commit is the one code change: the candidate takes the policy link only from the
-   committed default.
+2. Add the developer identity and a monitored support and privacy contact to PRIVACY_POLICY.md and
+   Console (ledger O01; the checklist's `support@spartan.app` is a placeholder). Host the policy at
+   a public URL and commit the URL as the `SPARTAN_PRIVACY_POLICY_URL` default in
+   `app/build.gradle.kts` (RELEASE_CHECKLIST §3, ledger O02): the candidate takes the policy link
+   only from the committed default. Decide the version (O11) and `HealthDataSdkService` (O12)
+   first; a change to either belongs in the same code change, before the build.
 3. Generate the upload keystore (RELEASE_CHECKLIST §2.1). Build the candidate from that commit with
-   `scripts/release-evidence/build_candidate.sh`, inspect it with
-   `scripts/release-evidence/inspect_artifacts.py --candidate`, and sign a copy of the inspected
-   AAB outside Gradle (§3, ledger O06 in RELEASE_EVIDENCE.md).
-4. Produce store assets: 512px icon PNG, 1024×500 feature graphic, 6 screenshots (plan in listing §7).
-5. Play Console forms: content rating, health-apps declaration, data-safety (answers pre-written).
-6. **Physical-device smoke test of the signed release build** (10-item list, §6.3). An earlier
-   minified QA build installed and launched on a physical phone on December 12, 2026
-   (DAYBREAK_BUILD.md); the candidate has run only on emulators. Use a test device with no
-   personal data: the list deletes local data (§3).
+   `scripts/release-evidence/build_candidate.sh --sign-qa`, which also makes the QA copy for device
+   tests and screenshots. Inspect it with `scripts/release-evidence/inspect_artifacts.py
+   --candidate`, and sign a copy of the inspected AAB outside Gradle (§3, ledger O06 in
+   RELEASE_EVIDENCE.md).
+4. Produce store assets: 512px icon PNG, 1024×500 feature graphic, 6 screenshots taken from the
+   candidate's QA copy (PLAY_STORE_LISTING, Console preparation).
+5. Play Console forms: content rating, health-apps declaration (O03), and Data safety, reviewed SDK
+   by SDK (O04, V2_STORE_READINESS).
+6. **Physical-device smoke test of the candidate's QA copy** (10-item list, §6.3), before any
+   upload; an upload waits for the owner to lift the hold (O13). An earlier minified QA build
+   installed and launched on a physical phone on December 12, 2026 (DAYBREAK_BUILD.md). QA copies
+   of the `7a7d86d` build have run only on emulators, and the final candidate, built after step 2's
+   commit, does not exist yet. Use a test device with no personal data: the list deletes local
+   data (§3).
 
 ## Remaining steps for iOS submission
 
