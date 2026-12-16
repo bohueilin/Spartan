@@ -97,9 +97,10 @@ typically 24–48h+; live tomorrow is not plausible for a first submission.
    tests and screenshots. Inspect it with `scripts/release-evidence/inspect_artifacts.py
    --candidate`, and sign a copy of the inspected AAB outside Gradle (§3, ledger O06 in
    RELEASE_EVIDENCE.md).
-4. Produce store assets: 512px icon PNG, 1024×500 feature graphic, 6 screenshots taken from the
-   candidate's QA copy on an emulator or a test device with no personal data, in sample mode
-   ("Explore a sample day") (PLAY_STORE_LISTING, Console preparation).
+4. Produce store assets: 512px icon PNG, 1024×500 feature graphic, and the seven 9:16 screenshots
+   of VISUAL_AND_VIDEO_GUIDE's shot list (an eighth is optional), taken from the candidate's QA
+   copy on an emulator or a test device with no personal data, in sample mode ("Explore a sample
+   day") (PLAY_STORE_LISTING, Console preparation).
 5. Play Console forms: content rating, health-apps declaration (O03), and Data safety, reviewed SDK
    by SDK (O04, V2_STORE_READINESS).
 6. **Physical-device smoke test of the candidate's QA copy** (10-item list, §6.3), before any

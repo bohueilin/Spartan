@@ -74,17 +74,21 @@ Opacity fades keep the 140 / 220 / 420ms tweens.
 
 | Asset | Spec | Where it goes |
 |---|---|---|
-| Phone screenshots ×6–8 | PNG from the candidate's QA copy (see the shot list) | Play listing, App Store, landing |
-| App preview video | 1080×1920 or 886×1920, ≤30s, H.264/HEVC, ≤500MB | Play "promo video", App Store preview |
+| Phone screenshots: the shot list's seven, plus the optional eighth | 9:16 PNG from the candidate's QA copy (see the shot list) | Play listing, landing |
+| App preview video | 1080×1920, ≤30s, H.264/HEVC | Play "promo video" (a YouTube URL, §6) |
 | Landing hero loop | 1920×1080, 8–12s, silent, seamless loop, ≤3MB webm + mp4 | Website hero |
 | Social launch card | 1200×630 | X / LinkedIn / OG image |
 | Onboarding hero still | 1200×1200 | README, press kit |
+
+App Store screenshots and previews come from the iOS app, not from this Android build: see
+`ios/docs/APP_STORE_LISTING.md` §8.
 
 ### Screenshot shot list (in order, with captions)
 
 Capture the candidate's QA copy on an emulator or a test device with no personal data, in sample
 mode ("Explore a sample day"), as PLAY_STORE_LISTING's Console preparation requires. Use the
-light theme for the store set (dark as an alternate).
+light theme for the store set (dark as an alternate). Play takes 16:9 or 9:16 (§6), and a
+1080×2400 capture is 20:9, so pad each one to 9:16, as §5 step 4 does for video, or frame it.
 The captions are the marketing copy — the screenshot itself must be unretouched.
 
 1. **Today / readiness** — ring at 42 "Take it easy" with "What's driving it". Caption: *"One number, and why."*
@@ -103,8 +107,8 @@ adb -s <serial> shell screencap -p /sdcard/s.png && adb -s <serial> pull /sdcard
 adb -s <serial> shell rm /sdcard/s.png
 ```
 
-Frame them in a device bezel for the store with any mockup tool, or keep them bare — bare
-screenshots read as more confident and are allowed on both stores.
+Frame them in a device bezel for the store with any mockup tool, or keep them bare, padded to
+9:16 — bare screenshots read as more confident.
 
 ---
 
@@ -125,7 +129,8 @@ The one that converts. Structure, one beat per screen, no voiceover (stores auto
 | 22–25s | Wordmark | `SPARTAN` on black, teal underline sweep |
 
 **Make it from real screen recordings, not AI.** Store rules (Apple especially) require app previews
-to be captured from the actual app. Record the screenshots' QA copy on the same device:
+to be captured from the actual app. For Play, record the screenshots' QA copy on the same device;
+an App Store preview comes from the iOS app:
 
 ```bash
 # <width>x<height>: the size that adb -s <serial> shell wm size prints
