@@ -1787,19 +1787,20 @@ def docs_pick(d, *names):
 
 
 def visit_all(d, prefix):
-    """Capture every tab and the Reminders editor. Returns pages and any capture failure."""
+    """Capture the Reminders editor, then every tab. Returns pages and any capture failure."""
     seen, errors = {}, []
+    # Reminders first: reaching it opens the You tab's Plan group, which stays open, so its rows are captured too.
+    try:
+        open_reminders(d)
+        seen["Reminders"] = len(d.capture_scrolled(prefix + "-reminders"))
+    except Fail as e:
+        errors.append("Reminders: %s" % e)
     for t in TABS:
         try:
             d.tab(t)
             seen[t] = len(d.capture_scrolled(prefix + "-" + t.lower()))
         except Fail as e:
             errors.append("%s: %s" % (t, e))
-    try:
-        open_reminders(d)
-        seen["Reminders"] = len(d.capture_scrolled(prefix + "-reminders"))
-    except Fail as e:
-        errors.append("Reminders: %s" % e)
     return seen, errors
 
 
