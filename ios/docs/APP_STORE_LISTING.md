@@ -203,8 +203,10 @@ but shipping both sets keeps text crisp. Capture from the iOS Simulator at exact
 | 6 | Onboarding — sample-data welcome state with "Connect WHOOP" call to action | Explore with sample data before connecting anything |
 
 App icon: 1024 × 1024 px, no alpha, no rounded corners (Apple applies the mask); the app's own
-icon from its asset catalog (§10), now the July helmet. No App Store feature-graphic equivalent
-exists; the icon and screenshot 1 do that job.
+icon from its asset catalog (§10), now the July helmet. Its `AppIcon-1024.png` draws the helmet
+on a rounded tile inside a black frame, so the owner still has to supply a full-bleed square
+before submission. No App Store feature-graphic equivalent exists; the icon and screenshot 1 do
+that job.
 
 ---
 
