@@ -7,9 +7,10 @@ replace before submission**.
 
 Companion documents: [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md) (App Privacy
 answers), [IOS_RELEASE_CHECKLIST.md](IOS_RELEASE_CHECKLIST.md) (path to submission), and the
-Android originals in `docs/` (this file adapts
-[docs/PLAY_STORE_LISTING.md](../../docs/PLAY_STORE_LISTING.md) — same voice, same claims,
-Apple's field limits).
+Android originals in `docs/`. This file adapts the July text of
+[docs/PLAY_STORE_LISTING.md](../../docs/PLAY_STORE_LISTING.md) to Apple's field limits. That
+listing was rewritten in October as a general-wellness draft, and this copy has not been
+reconciled with it: check every claim here against it before submission.
 
 Apple indexes the app name, subtitle, and keyword field for search. Do not waste characters
 repeating a word across those three fields.
