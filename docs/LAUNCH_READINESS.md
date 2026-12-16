@@ -65,13 +65,16 @@ typically 24–48h+; live tomorrow is not plausible for a first submission.
 ## Remaining HUMAN steps for Android submission (no code required)
 
 1. Google Play developer account + create the app (fee if new account).
-2. Generate upload keystore + local signing config + `bundleRelease` (scripted: RELEASE_CHECKLIST §2–3).
+2. Generate the upload keystore (RELEASE_CHECKLIST §2.1), build and inspect the candidate with
+   `scripts/release-evidence/build_candidate.sh`, and sign a copy of the inspected AAB outside
+   Gradle (§3, ledger O06 in RELEASE_EVIDENCE.md).
 3. Host PRIVACY_POLICY.md at a public URL and **replace the `support@spartan.app` placeholder**
    with a monitored mailbox (it appears in the policy, listing, and checklist).
 4. Produce store assets: 512px icon PNG, 1024×500 feature graphic, 6 screenshots (plan in listing §7).
 5. Play Console forms: content rating, health-apps declaration, data-safety (answers pre-written).
 6. **Physical-device smoke test of the signed release build** (10-item list, §6.3) — R8 output has
-   never run on real hardware; this is the one test this machine cannot perform.
+   never run on real hardware; this is the one test this machine cannot perform. Use a test
+   device with no personal data: the list deletes local data (§3).
 
 ## Remaining steps for iOS submission
 

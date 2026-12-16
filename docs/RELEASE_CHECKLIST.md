@@ -144,8 +144,9 @@ buildTypes {
 - [ ] Keystore generated and stored outside the repo; passwords in a password manager.
 - [ ] `git status` shows no keystore or credential files, and `~/.gradle/gradle.properties` holds
       no `SPARTAN_UPLOAD_*` keys when a candidate is built.
-- [ ] If R8 breaks the release build, either add keep rules to `app/proguard-rules.pro` or ship 1.0
-      with `isMinifyEnabled = false` (acceptable for a small app; revisit in 1.1).
+- [ ] If R8 breaks the release build, add keep rules to `app/proguard-rules.pro`. A build with R8
+      turned off cannot be a candidate: the inspection requires R8 shrinking, and resource
+      shrinking needs it too.
 
 ### 2.3 Play App Signing
 
@@ -159,27 +160,44 @@ buildTypes {
 Build one commit from a clean clone, then inspect it, as [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md)
 describes. A build from the working checkout is not a candidate.
 
+- [ ] Before the build, host the privacy policy and commit its URL as the
+      `SPARTAN_PRIVACY_POLICY_URL` default in `app/build.gradle.kts` (§4, ledger O02). Without it,
+      the candidate says that the policy link is not configured.
+
 ```bash
 JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" \
 ANDROID_HOME="$HOME/Library/Android/sdk" \
 scripts/release-evidence/build_candidate.sh --commit <sha> --out <new folder outside the repository>
 ```
 
+Add `--sign-qa`, with `EVIDENCE_QA_KS_PASS` set to the debug keystore password, to get the QA copy
+for device tests. Without it there is no `qa-only/` folder.
+
 Artifacts, under the `--out` folder:
 
 | Artifact | Path |
 |---|---|
-| Release bundle, unsigned (the owner signs this file, then uploads it) | `artifacts/app-release.aab` |
+| Release bundle, unsigned (left as inspected; the owner signs a copy and uploads the copy) | `artifacts/app-release.aab` |
 | R8 mapping file (upload with each release) | `artifacts/mapping.txt` |
 | Release APK, unsigned (inspection only; it does not install) | `artifacts/app-release-unsigned.apk` |
 | Release APK signed with a local debug key (`--sign-qa`; device QA only, never uploaded) | `qa-only/` |
 
 - [ ] Check the candidate with `inspect_artifacts.py --candidate` and record hashes and results in
       [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md).
-- [ ] Sign the inspected `artifacts/app-release.aab` with the upload key outside Gradle (for
-      example with `jarsigner`) and confirm the signature with `jarsigner -verify` (ledger O06).
-- [ ] Run the §6.3 smoke list on a physical device before uploading, with the QA copy or an
-      internal-track install of the signed bundle.
+- [ ] Sign a copy of the inspected bundle with the upload key, outside Gradle, and record the
+      copy's SHA-256 next to the unsigned hash (ledger O06). Leave `artifacts/` as it is: without
+      `-signedjar`, `jarsigner` signs the file in place, which changes the file that was hashed and
+      inspected.
+  ```bash
+  jarsigner -keystore ~/keystores/spartan-upload.jks \
+    -signedjar <new file outside the candidate folder> artifacts/app-release.aab spartan-upload
+  jarsigner -verify <that file>
+  ```
+- [ ] Before uploading, run the §6.3 smoke list with the QA copy on a physical test device that
+      holds no personal data. The QA copy has the package name `com.spartan` and a debug key,
+      like a personal debug build. On a phone with that build, it installs as an update and keeps
+      the personal data, and step 7 then deletes it. After an upload (only once the owner lifts the
+      hold, ledger O13), repeat the list on the internal-track install (§6.1).
 - [ ] Keep `mapping.txt` alongside every uploaded `versionCode` (needed to deobfuscate Play crash
       stacks — Spartan ships no crash SDK, so Play vitals is the only crash source, §7).
 
@@ -288,6 +306,9 @@ callback. A Calendar client ID only affects a debug build (§5.3).
       as fix-before-launch, not advisories.
 
 ### 6.3 Physical-device smoke test (run on the release build, every upload)
+
+Use a test device that holds no personal data: step 7 deletes local data, and the QA copy
+installs over a personal debug build (§3).
 
 1. [ ] On a fresh install, select **Explore a sample day**. Confirm that Today shows
        a labeled example without credentials or network access. On separate clean launches,
