@@ -69,8 +69,8 @@ class HabitGoalViewModelTest {
         val vm = startViewModel()
         checkedOff("mobility", ActivityCategory.MOBILITY, today - 5)
         logged(WorkoutType.MOBILITY, today - 1)
-        // Three debriefed Zone 2 sessions count for Get fitter only. Reading any of the training
-        // categories or workout types here would show 3 or more.
+        // Three debriefed Zone 2 sessions count for Get fitter only. Reading Zone 2 check-offs or
+        // Zone 2 logs here would show 3 or more.
         for (day in (today - 4)..(today - 2)) {
             checkedOff("zone2-$day", ActivityCategory.ZONE2, day)
             logged(WorkoutType.ZONE_2, day)
@@ -89,7 +89,7 @@ class HabitGoalViewModelTest {
         startGoal(vm, GoalPreset.GET_FITTER)
         assertEquals(3, sessions(vm))
 
-        vm.uncompleteActivity("strength") // Mark not done
+        vm.uncompleteActivity("strength") // Mark as not done
         app.settle(vm, "the count to drop") { sessions(vm) != 3 }
         assertEquals(2, sessions(vm))
 
