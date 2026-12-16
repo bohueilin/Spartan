@@ -39,9 +39,9 @@ the iOS redesign lands. Use the Android values below in every external asset.
 | Muted | `#9DB0AB` | `#484848` | Secondary text (9.15:1 on white) |
 | Chart identity | HRV `#5FD4C4`, RHR `#C9B6F2`, sleep `#A9B8FF` | HRV `#0A7A6D`, RHR `#6A4C9C`, sleep `#2F4DA8` | Chart lines only, never zone meaning |
 
-**Geometry:** 28dp hero radius, 20dp card radius, 14dp tile radius, 8dp chip radius, fully round
-buttons and pills, 10dp skeleton radius. Spacing scale 4/8/12/16/20/24, 32 between sections, 16
-side gutters. Every action row and icon button is at least 48×48dp.
+**Geometry:** 28dp hero radius, 20dp card radius, 14dp tile radius (filter chips and loading
+skeletons use it too), fully round buttons and pills. Spacing scale 4/8/12/16/20/24, 32 between
+sections, 16 side gutters. Every action row and icon button is at least 48×48dp.
 
 **Type:** the Android app ships **Inter** (variable, OFL) with a bold display scale; iOS still
 uses SF. Use Inter for marketing art too. Wordmark tracking is **3** everywhere (`SPARTAN`, all
