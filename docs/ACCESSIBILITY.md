@@ -2,9 +2,14 @@
 
 ## Redesign tokens (WCAG 2.x AA) — 2026-10-25
 
-The world-class redesign (`SPARTAN_WORLD_CLASS_SPEC.md`) replaced the light palette. Every text and
-mark pair below is asserted in `app/src/test/java/com/spartan/ui/TokenContrastTest.kt` for light,
-dark, calm light and calm dark (text 4.5:1, non-text 3:1; tints composited over their surface).
+The world-class redesign (`SPARTAN_WORLD_CLASS_SPEC.md`) replaced the light palette, and the values
+and ratios below record that palette. On Android, the v2 redesign of October 26
+([SPARTAN_ANDROID_V2_SPEC.md](SPARTAN_ANDROID_V2_SPEC.md)) has since changed it: a white canvas,
+ink `#222222`, muted `#484848`, accent `#0B5D4E`, a `#E7F3F0` hero and a teal completion check.
+The iOS theme still uses this palette's light accent `#0B5B4F` and muted `#46564F`.
+`app/src/test/java/com/spartan/ui/TokenContrastTest.kt` asserts the current Android pairs for
+light, dark, calm light and calm dark (text 4.5:1, non-text 3:1; tints composited over their
+surface), and [VISUAL_AND_VIDEO_GUIDE.md](VISUAL_AND_VIDEO_GUIDE.md) §1 lists their values.
 
 | Pair | Dark | Light |
 |---|---|---|
