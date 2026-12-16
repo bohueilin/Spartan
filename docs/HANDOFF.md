@@ -6,7 +6,7 @@
 
 **Purpose of this document:** everything a new conversation (or a new engineer) needs to pick this
 project up: what Spartan is, exactly where it stands, and the recommended next moves in priority
-order. Written 2026-07-10 at commit `1ce85c1` (master, pushed, clean tree).
+order. Written 2026-08-01 at commit `1ce85c1` (master, pushed, clean tree).
 
 Repo: https://github.com/bohueilin/Spartan (private) · Owner: bohueilin
 
@@ -50,7 +50,7 @@ repository → adapters (`WhoopClient`: mock/CSV/real · `CalendarClient`: stub/
 
 ---
 
-## 2. Where it is now (verified 2026-07-10)
+## 2. Where it is now (verified 2026-08-01)
 
 ### Quality gates — all green, re-verified today
 | Gate | Result |
