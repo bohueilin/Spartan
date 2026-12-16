@@ -44,6 +44,12 @@ class InsightsCopyTest {
 
     private fun line(signal: Signal) = context.getString(insightMeaningRes(signal))
 
+    /** Medical or predictive wording no explanation line may carry. */
+    private val banned = listOf(
+        "nervous system", "well rested", "should follow", "a sign of", "run down", "diagnos", "illness", "sick",
+        "disease", "medication", "supplement", "doctor", "symptom",
+    )
+
     @Test
     fun statusPill_saysInYourUsualRange_onlyWhenWithin() {
         fun label(position: SignalPosition) = context.getString(signalStatusRes(signal(MetricType.HRV_RMSSD, position)))
@@ -66,10 +72,6 @@ class InsightsCopyTest {
      */
     @Test
     fun everyMeaningLine_onInsightsAndInDetail_isSafeWellnessCopy() {
-        val banned = listOf(
-            "nervous system", "well rested", "should follow", "a sign of", "run down", "diagnos", "illness", "sick",
-            "disease", "medication", "supplement", "doctor", "symptom",
-        )
         val nonRecovery = SignalEngine.DAILY - MetricType.RECOVERY_SCORE + MetricType.ENERGY_KCAL + MetricType.SLEEP_DURATION
         val lines = (
             nonRecovery.flatMap { metric -> SignalPosition.entries.map { line(signal(metric, it)) } } +
