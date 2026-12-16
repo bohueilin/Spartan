@@ -59,6 +59,19 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
 4. **Unit guards.** `ReleaseManifestTest` and `BackupRulesTest` in
    `app/src/test/java/com/spartan/robolectric/` pin the same manifest, network security and backup
    expectations in both unit-test variants.
+5. **Emulator acceptance.** `python3 -I scripts/release-evidence/emulator_acceptance.py --serial
+   emulator-NNNN --avd <AVD name> --apk <candidate>/qa-only/<QA copy> --out <new folder outside
+   every git work tree> <scenario>...` installs the QA copy on one emulator, drives the app with
+   `adb` and `uiautomator`, and writes screenshots, screen text, app-file listings and database
+   copies to `--out`. `upgrade` also needs `--from <previous QA APK>`, and `import` needs
+   `--fixtures <folder from step 3>` made on the day of the run. Before anything else, and again
+   before every scenario and every restore, the driver checks that the target is an emulator
+   running the named AVD, so a physical phone cannot pass. It holds a lock per emulator, uses
+   synthetic inputs only, restores every device setting it changes (also after a failure) and
+   keeps only `com.spartan` records in the evidence. Each scenario ends PASS, FAIL, ERROR,
+   INCONCLUSIVE (with the reason) or CAPTURED (screens for human review; nothing else is
+   claimed). `--list` names the scenarios, and `--self-test` checks the driver's helpers offline.
+   The driver needs a POSIX host and Python 3.9 or later, standard library only.
 
 CI (`.github/workflows/ci.yml`) runs the debug unit tests, Kover, `lintDebug`, debug and unsigned
 release assembly, and API 34 instrumentation. It does not run `testReleaseUnitTest`, `lintRelease`
