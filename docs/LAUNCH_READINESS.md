@@ -121,6 +121,7 @@ typically 24–48h+; live tomorrow is not plausible for a first submission.
   reappears as PLANNED. Documented behavior.
 - `WHOOP_CLIENT_SECRET` flows through BuildConfig — blank in the mock build; must move to a
   backend/PKCE-only flow before real WHOOP ships (flagged in checklist).
-- Instrumentation tests are compile-verified locally; they execute in the CI emulator job/device.
+- Instrumentation tests run in CI's API 34 emulator job and, for a candidate, on a disposable
+  emulator (RELEASE_EVIDENCE step 6), never on a phone with personal data.
 - ViewModel captures "today" at construction; multi-day background sessions refresh via the 04:00
   worker. Edge accepted for 1.0.

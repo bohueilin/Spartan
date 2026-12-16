@@ -307,6 +307,7 @@ if [ "$ARTIFACTS_ONLY" -eq 0 ]; then
   run_gradle testReleaseUnitTest :app:testReleaseUnitTest
   run_gradle lintRelease :app:lintRelease
   run_gradle assembleDebug :app:assembleDebug
+  run_gradle assembleDebugAndroidTest :app:assembleDebugAndroidTest
   run_gradle testDebugUnitTest :app:testDebugUnitTest
   run_gradle lintDebug :app:lintDebug
   run_gradle koverVerifyDomain :app:koverVerifyDomain
@@ -343,6 +344,7 @@ copy_if "$B/outputs/bundle/release/app-release.aab" "$OUT/artifacts/"
 copy_if "$B/outputs/mapping/release/mapping.txt" "$OUT/artifacts/"
 copy_if "$B/outputs/sdk-dependencies/release/sdkDependencies.txt" "$OUT/artifacts/"
 copy_if "$B/outputs/apk/debug/app-debug.apk" "$OUT/artifacts/"
+copy_if "$B/outputs/apk/androidTest/debug/app-debug-androidTest.apk" "$OUT/artifacts/"
 cp "$OUT/logs/releaseRuntimeClasspath.log" "$OUT/reports/releaseRuntimeClasspath.txt"
 for f in lint-results-release.xml lint-results-release.html lint-results-debug.xml lint-results-debug.html; do
   copy_if "$B/reports/$f" "$OUT/reports/"

@@ -34,10 +34,10 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    candidate gets repository defaults plus those runtime settings, which the record lists by name.
    Gradle runs offline, one task per invocation, under a lock (`~/.gradle/spartan-candidate.lock`)
    shared by candidate builds: `assembleRelease`, `bundleRelease`, the release runtime dependency
-   report, `testReleaseUnitTest`, `lintRelease`, `assembleDebug`, `testDebugUnitTest`,
-   `lintDebug` and `koverVerifyDomain`. Then come `git diff --check`, a check that no tracked
-   file changed and a check that the release APK is unsigned. `--artifacts-only` runs the first
-   three tasks and ends its record with
+   report, `testReleaseUnitTest`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`
+   (step 6's test APK), `testDebugUnitTest`, `lintDebug` and `koverVerifyDomain`. Then come
+   `git diff --check`, a check that no tracked file changed and a check that the release APK is
+   unsigned. `--artifacts-only` runs the first three tasks and ends its record with
    `result: artifacts-only tasks passed (tests, lint, debug build and Kover not run)`; it is not a
    candidate. Gradle's offline mode does not cover Robolectric, which downloads a missing
    `android-all` jar itself (`robolectric.offline` in `gradle.properties` does not reach the test
@@ -78,6 +78,15 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    INCONCLUSIVE (with the reason) or CAPTURED (screens for human review; nothing else is
    claimed). `--list` names the scenarios, and `--self-test` checks the driver's helpers offline.
    The driver needs a POSIX host and Python 3.9 or later, standard library only.
+6. **Instrumented tests.** On one disposable emulator, check that
+   `adb -s emulator-NNNN shell getprop ro.boot.qemu` prints `1` and that `ro.boot.qemu.avd_name`
+   is the AVD you mean. Install the candidate's `artifacts/app-debug.apk` and
+   `artifacts/app-debug-androidTest.apk` with `adb -s emulator-NNNN install -r -t <apk>`, then run
+   `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`
+   and keep its output; `artifacts/SHA256SUMS` has both hashes. The tests change and erase the
+   app's data (one clears the token file), so never run them where that data matters, and never
+   through Gradle's `connected*` tasks, which run on every attached device and remove the app.
+   They test the debug build: the QA copy is minified, so they cannot run against it.
 
 CI (`.github/workflows/ci.yml`) runs the debug unit tests, Kover, `lintDebug`, debug and unsigned
 release assembly, and API 34 instrumentation. It does not run `testReleaseUnitTest`, `lintRelease`
