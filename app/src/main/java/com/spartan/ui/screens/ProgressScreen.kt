@@ -275,7 +275,7 @@ fun ProgressScreen(
                     SectionHeader(stringResource(R.string.progress_trends))
                     SpartanCard(contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.xs)) {
                         trends.forEachIndexed { index, signal ->
-                            val facts = glossaryFacts(signal, state)
+                            val facts = glossaryFacts(signal, state, today = today)
                             ListRow(
                                 metricIcon(signal.metric),
                                 facts.name,

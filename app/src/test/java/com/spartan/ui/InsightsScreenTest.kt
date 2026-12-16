@@ -41,6 +41,7 @@ import com.spartan.domain.engine.RecoveryZone
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
+import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.model.ClinicalStatus
 import com.spartan.domain.model.Confidence
 import com.spartan.domain.model.InsightCard
@@ -132,7 +133,11 @@ class InsightsScreenTest {
     private val hrv = Signal(MetricType.HRV_RMSSD, 33.0, listOf(29.0, 30.0, 31.0, 30.0, 32.0, 31.0, 33.0), 28.0, 38.0, SignalPosition.WITHIN, week)
     private val sleep = Signal(MetricType.SLEEP_PERFORMANCE, 77.0, listOf(78.0, 76.0, 77.0, 79.0, 76.0, 78.0, 77.0), 73.0, 83.0, SignalPosition.WITHIN, week)
     private val debt = Signal(MetricType.SLEEP_DEBT, 44 / 60.0, listOf(1.6, 1.5, 1.4, 1.0, 0.9, 0.8, 44 / 60.0), 34 / 60.0, 103 / 60.0, SignalPosition.WITHIN, week)
-    private val realData = MainUiState(signals = listOf(recovery, hrv, sleep, debt), sleptHours = 7 + 34 / 60.0, sleepNeedHours = 9 + 50 / 60.0)
+    // The snapshot pair belongs to the planning day it was built for: today, as the view model stamps it.
+    private val realData = MainUiState(
+        signals = listOf(recovery, hrv, sleep, debt), sleptHours = 7 + 34 / 60.0, sleepNeedHours = 9 + 50 / 60.0,
+        contextEpochDay = LocalDate.now().toEpochDay(),
+    )
 
     private fun show(state: MainUiState) {
         composeRule.setContent {
@@ -154,6 +159,174 @@ class InsightsScreenTest {
         val tag = signalCardTag(metric, part)
         return composeRule.onAllNodes(hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNodes()
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+    }
+
+    // --- Dated context (Build 1) ---
+
+    @Test
+    fun sleepPerformance_neverBorrowsTomorrowDuration() {
+        val today = LocalDate.now()
+        val performance = MetricType.SLEEP_PERFORMANCE
+        val rows = listOf(
+            MetricReading(performance, 80.0, today.minusDays(1)),
+            MetricReading(MetricType.SLEEP_DURATION, 6.0, today),
+        )
+        show(MainUiState(readings = rows, signals = SignalEngine.signals(rows)))
+        val output = everythingSaid()
+        assertTrue(output.any { it.contains("80%") })
+        assertTrue(output.filter { it.contains("needed") }.toString(), output.none { it.contains("of about 7h 30m needed") })
+    }
+
+    @Test
+    fun yesterdaysStrain_neverTakesTodaysTarget() {
+        val today = LocalDate.now()
+        val rows = listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, today.minusDays(1)))
+        show(MainUiState(readings = rows, signals = SignalEngine.signals(rows), strainTarget = StrainZone.HIGH, contextEpochDay = today.toEpochDay()))
+        val output = everythingSaid()
+        assertTrue(output.any { it.contains("12") })
+        assertTrue(output.any { it.contains("Moderate zone") })
+        assertTrue(output.filter { it.contains("target") }.toString(), output.none { it.contains("Today's target") })
+    }
+
+    /** A2 on screen: Monday's score is compared with Monday's own duration, not Tuesday's (or today's snapshot). */
+    @Test
+    fun sleepPerformance_comparesWithItsOwnNightsDuration_onScreenAndInTalkBack() {
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        val rows = listOf(
+            MetricReading(MetricType.SLEEP_PERFORMANCE, 80.0, yesterday),
+            MetricReading(MetricType.SLEEP_DURATION, 7.0, yesterday),
+            MetricReading(MetricType.SLEEP_DURATION, 6.0, today),
+        )
+        show(MainUiState(readings = rows, signals = SignalEngine.signals(rows), sleptHours = 6.0, sleepNeedHours = 8.0, contextEpochDay = today.toEpochDay()))
+        val output = everythingSaid()
+        assertTrue(output.toString(), output.any { it.contains("7h of about 8h 45m needed") })
+        assertTrue(output.none { it.contains("6h of about") })
+        // The chart speaks it, once — never a second copy on the value block.
+        assertEquals(1, composeRule.onAllNodes(hasContentDescription("7h of about 8h 45m needed", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** B1 on screen: today's reading with today's plan keeps its target, said once. */
+    @Test
+    fun todaysStrain_keepsTodaysTarget_saidOnce() {
+        val today = LocalDate.now()
+        val rows = listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, today))
+        show(MainUiState(readings = rows, signals = SignalEngine.signals(rows), strainTarget = StrainZone.HIGH, contextEpochDay = today.toEpochDay()))
+        val target = "Today's target: High 14–17"
+        val spoken = composeRule.onAllNodes(hasContentDescription(target, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        assertEquals(1, spoken.size)
+        assertEquals(1, spoken.single().split(target).size - 1)
+        assertTrue(everythingSaid().any { it.contains("Moderate zone") })
+    }
+
+    /** B2 on screen: a state built yesterday cannot lend its target to today's reading. */
+    @Test
+    fun yesterdaysPlan_neverTargetsTodaysStrain() {
+        val today = LocalDate.now()
+        val rows = listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, today))
+        show(MainUiState(readings = rows, signals = SignalEngine.signals(rows), strainTarget = StrainZone.HIGH, contextEpochDay = today.minusDays(1).toEpochDay()))
+        val output = everythingSaid()
+        assertTrue(output.any { it.contains("Moderate zone") })
+        assertTrue(output.none { it.contains("target") })
+    }
+
+    /** A4 + B2 across midnight, with a supplied date: the same state stops vouching once the day moves on. */
+    @Test
+    fun aRollover_dropsYesterdaysContext_withoutRestarting() {
+        val mon = LocalDate.of(2026, 12, 14)
+        val day = mutableStateOf(mon)
+        val sleepSignal = SignalEngine.signal(MetricType.SLEEP_PERFORMANCE, listOf(MetricReading(MetricType.SLEEP_PERFORMANCE, 80.0, mon)))!!
+        val strainSignal = SignalEngine.signal(MetricType.DAY_STRAIN, listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, mon)))!!
+        val state = MainUiState(sleptHours = 6.0, sleepNeedHours = 8.0, strainTarget = StrainZone.HIGH, contextEpochDay = mon.toEpochDay())
+        var sleep: GlossaryFacts? = null
+        var strain: GlossaryFacts? = null
+        composeRule.setContent {
+            SpartanTheme {
+                sleep = glossaryFacts(sleepSignal, state, today = day.value)
+                strain = glossaryFacts(strainSignal, state, today = day.value)
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(sleep!!.summary, sleep!!.summary.contains("6h of about 8h needed"))
+        assertTrue(strain!!.summary, strain!!.summary.contains("Today's target"))
+        day.value = mon.plusDays(1)
+        composeRule.waitForIdle()
+        assertFalse(sleep!!.summary, sleep!!.summary.contains("needed"))
+        assertFalse(strain!!.summary, strain!!.summary.contains("target"))
+        // C3: unsupported context leaves nothing behind — no empty line and no dangling separator.
+        assertNull(sleep!!.contextLine)
+        listOfNotNull(sleep!!.summary, sleep!!.cardSummary, sleep!!.factsLine, sleep!!.usualLine, strain!!.contextLine).forEach {
+            assertFalse(it, it.endsWith(", ") || it.endsWith(" · ") || it.contains(",  ") || it.contains(" ·  · "))
+        }
+        assertEquals("Moderate zone", strain!!.contextLine)
+    }
+
+    /** C2: a previous reading keeps its real day; "yesterday" needs today's reading and the day before. */
+    @Test
+    fun previousReading_namesItsRealDay_forASuppliedDate() {
+        val tue = LocalDate.of(2026, 12, 15)
+        fun recovery(vararg days: LocalDate) = SignalEngine.signal(MetricType.RECOVERY_SCORE,
+            days.mapIndexed { i, d -> MetricReading(MetricType.RECOVERY_SCORE, 60.0 + i, d, id = i.toLong()) })!!
+        val day = mutableStateOf(tue)
+        val signal = mutableStateOf(recovery(tue.minusDays(1), tue))
+        var facts: GlossaryFacts? = null
+        composeRule.setContent { SpartanTheme { facts = glossaryFacts(signal.value, MainUiState(), today = day.value) } }
+        composeRule.waitForIdle()
+        assertTrue(facts!!.summary, facts!!.summary.contains("60% yesterday"))
+        // Monday and Sunday, seen on Tuesday: Sunday is not "yesterday", it is Sunday.
+        signal.value = recovery(tue.minusDays(2), tue.minusDays(1))
+        composeRule.waitForIdle()
+        assertTrue(facts!!.summary, facts!!.summary.contains("60% on Sun"))
+        assertFalse(facts!!.summary.contains("yesterday"))
+        // A gap: Tuesday after Saturday.
+        signal.value = recovery(tue.minusDays(3), tue)
+        composeRule.waitForIdle()
+        assertTrue(facts!!.summary, facts!!.summary.contains("60% on Sat"))
+        // The same Monday-after-Sunday pair, with the screen still open on Monday, is "yesterday".
+        signal.value = recovery(tue.minusDays(2), tue.minusDays(1))
+        day.value = tue.minusDays(1)
+        composeRule.waitForIdle()
+        assertTrue(facts!!.summary, facts!!.summary.contains("60% yesterday"))
+        // Past a week the month and day are named.
+        signal.value = recovery(tue.minusDays(20), tue)
+        day.value = tue
+        composeRule.waitForIdle()
+        assertTrue(facts!!.summary, facts!!.summary.contains("60% on Nov 25"))
+    }
+
+    /** C2: switching Today / Week / Month and the selected signal keeps a stale reading out of Today. */
+    @Test
+    fun periodsAndSignals_keepAStaleReadingOutOfToday() {
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        val rows = listOf(
+            MetricReading(MetricType.RECOVERY_SCORE, 64.0, today),
+            MetricReading(MetricType.SLEEP_PERFORMANCE, 80.0, yesterday),
+            MetricReading(MetricType.SLEEP_DURATION, 7.0, yesterday),
+        )
+        show(MainUiState(readings = rows, signals = SignalEngine.signals(rows), sleptHours = 6.0, sleepNeedHours = 8.0, contextEpochDay = today.toEpochDay()))
+        val sleepSaid = { everythingSaid().any { it.contains("Sleep performance 80%") } }
+        composeRule.onNodeWithText(string(R.string.v2_insights_today)).performClick()
+        composeRule.waitForIdle()
+        assertTrue(everythingSaid().any { it.contains("Recovery 64%") })
+        assertFalse(sleepSaid())
+        assertTrue(composeRule.onAllNodes(hasContentDescription(string(R.string.v2_insights_next)), useUnmergedTree = true).fetchSemanticsNodes()
+            .none { SemanticsProperties.Disabled !in it.config })
+        listOf(R.string.v2_insights_week, R.string.v2_insights_month).forEach { period ->
+            composeRule.onNodeWithText(string(period)).performClick()
+            composeRule.onNodeWithContentDescription(string(R.string.v2_insights_next)).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val output = everythingSaid()
+            assertTrue(output.toString(), sleepSaid())
+            // Yesterday's score keeps yesterday's duration and its own estimate, never today's snapshot.
+            assertTrue(output.any { it.contains("7h of about 8h 45m needed") })
+            assertTrue(output.none { it.contains("6h of about 8h") })
+            composeRule.onNodeWithContentDescription(string(R.string.v2_insights_previous)).performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText(string(R.string.v2_insights_today)).performClick()
+        composeRule.waitForIdle()
+        assertFalse(sleepSaid())
     }
 
     // --- Signal cards ---
@@ -303,7 +476,7 @@ class InsightsScreenTest {
         lateinit var facts: GlossaryFacts
         composeRule.setContent {
             SpartanTheme {
-                facts = glossaryFacts(learning, MainUiState())
+                facts = glossaryFacts(learning, MainUiState(), today = LocalDate.now())
                 // Recovery alongside: its chart has a band legend, so the no-legend check below can see one.
                 InsightsScreen(MainUiState(signals = listOf(recovery, learning)), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {})
             }
@@ -335,7 +508,7 @@ class InsightsScreenTest {
         lateinit var facts: GlossaryFacts
         composeRule.setContent {
             SpartanTheme {
-                facts = glossaryFacts(gap, MainUiState())
+                facts = glossaryFacts(gap, MainUiState(), today = LocalDate.now())
                 InsightsScreen(MainUiState(signals = listOf(gap)), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {})
             }
         }
@@ -431,7 +604,7 @@ class InsightsScreenTest {
         lateinit var facts: GlossaryFacts
         composeRule.setContent {
             SpartanTheme {
-                facts = glossaryFacts(hrv, MainUiState())
+                facts = glossaryFacts(hrv, MainUiState(), today = LocalDate.now())
                 InsightsScreen(MainUiState(signals = listOf(hrv)), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {})
             }
         }

@@ -211,6 +211,13 @@ data class MainUiState(
      */
     val sleptHours: Double? = null,
     val sleepNeedHours: Double? = null,
+    /**
+     * The local planning day [sleptHours], [sleepNeedHours] and [strainTarget] were built for (the
+     * same day as [DailyPlanSync.lastNight] and today's plan). A screen still open past midnight
+     * compares it with its own date and drops that context. Transient; not the data's coverage date
+     * ([dataThroughEpochDay]). Null when unknown.
+     */
+    val contextEpochDay: Long? = null,
     /** Wake day of the newest cycle the plan is built on. */
     val dataThroughEpochDay: Long? = null,
     /**
@@ -1173,6 +1180,7 @@ class MainViewModel @Inject constructor(
             strainTarget = planToday?.strainTarget,
             sleptHours = sleptHours,
             sleepNeedHours = sleepNeedHours,
+            contextEpochDay = day,
             dataThroughEpochDay = checkIn.readiness?.cycleEpochDay,
             lastSyncedAtMillis = when (checkIn.source) {
                 WhoopSource.LIVE -> checkIn.liveSyncMillis

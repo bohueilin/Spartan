@@ -162,6 +162,8 @@ class TodayScreenTest {
         dataThroughEpochDay = today,
         sleptHours = 7 + 34 / 60.0,
         sleepNeedHours = 9 + 50 / 60.0,
+        // The view model stamps the pair with the planning day it was built for: today.
+        contextEpochDay = today,
         morningRevealPlayedForDay = revealPlayedForDay,
         todayActivities = activities,
         whoopIsMock = false,
@@ -786,6 +788,34 @@ class TodayScreenTest {
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText(title))
         scrollTo(hasText(string(R.string.tonight_eyebrow)))
         composeRule.onNode(isHeading() and hasText(title)).assertExists()
+    }
+
+    /** Build 1: "Last night" is the night the state was built for — today's — and nothing older. */
+    private val lastNightLine get() = context.getString(R.string.today_tonight_last_night, "7h 34m", "9h 50m")
+
+    private fun lastNightShown() =
+        composeRule.onAllNodes(hasText("Last night", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun tonight_saysLastNight_onceForTodaysState() {
+        show(ready(revealPlayedForDay = today), bedtime = tonightAhead())
+        scrollTo(hasText(string(R.string.tonight_eyebrow)))
+        assertEquals(1, composeRule.onAllNodes(hasText(lastNightLine), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun tonight_neverCallsYesterdaysStateLastNight_pastMidnight() {
+        show(ready(revealPlayedForDay = today).copy(contextEpochDay = today - 1), bedtime = tonightAhead())
+        scrollTo(hasText(string(R.string.tonight_eyebrow)))
+        assertEquals(0, lastNightShown())
+    }
+
+    @Test
+    fun tonightWithoutATarget_andYesterdaysState_saysWhatToDo_notThatLastNightIsKnown() {
+        show(ready(revealPlayedForDay = today).copy(contextEpochDay = today - 1), bedtime = null)
+        scrollTo(hasText(string(R.string.today_tonight_no_target_title)))
+        composeRule.onNodeWithText(string(R.string.today_tonight_no_sleep_body)).assertExists()
+        assertEquals(0, lastNightShown())
     }
 
     @Test

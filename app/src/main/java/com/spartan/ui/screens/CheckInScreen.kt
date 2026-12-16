@@ -346,7 +346,7 @@ fun CheckInScreen(
     val drivers = remember(displaySignals) { DRIVERS.mapNotNull { metric -> displaySignals.firstOrNull { it.metric == metric } } }
     val recovery = displaySignals.firstOrNull { it.metric == MetricType.RECOVERY_SCORE }
     val why = state.whyToday?.takeIf { verdict is MorningVerdict.Ready }
-    val facts = (verdict as? MorningVerdict.Ready)?.let { recoveryFacts(it, state, recovery) }
+    val facts = (verdict as? MorningVerdict.Ready)?.let { recoveryFacts(it, state, recovery, today) }
     val expandedWidth = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
     val whyPane = why?.takeIf { expandedWidth }
     // One primary state: a resolved plan becomes the hero's headline, never a second card.
@@ -413,7 +413,7 @@ fun CheckInScreen(
                 }
             }
             state.planSafetyBanner?.let { banner -> item(key = "safety-banner") { SafetyBanner(banner, Modifier.animatedItem(this, reducedMotion)) } }
-            item(key = "tonight") { TonightCard(bedtime, nowMinuteOfDay, state, onAddAction, onSetBedtime = { showPlanSettings = true }) }
+            item(key = "tonight") { TonightCard(bedtime, nowMinuteOfDay, state, today, onAddAction, onSetBedtime = { showPlanSettings = true }) }
             if (state.consistencyFlags.any { it }) {
                 // A fact only: the Tonight card already carries what is next.
                 item(key = "consistency") { ConsistencyCard(state.consistencyFlags) }
@@ -603,7 +603,7 @@ private data class RecoveryFacts(
 )
 
 @Composable
-private fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, recovery: Signal?): RecoveryFacts {
+private fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, recovery: Signal?, today: LocalDate): RecoveryFacts {
     val previous = verdict.previousRecoveryScore?.let {
         when {
             verdict.recoveryScore > it -> stringResource(R.string.today_vs_up, it)
@@ -615,7 +615,7 @@ private fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, rec
         it.latest.toInt() == verdict.recoveryScore &&
             (it.dates.isEmpty() || it.dates.last().toEpochDay() == verdict.cycleEpochDay)
     }
-    val usual = signal?.let { glossaryFacts(it, state).usualLine }
+    val usual = signal?.let { glossaryFacts(it, state, today = today).usualLine }
     val status = signal?.let { stringResource(signalStatusRes(it)) }
     val adjusted = state.todayActivities.isGentlePlan()
     val low = signal?.normalLow
@@ -1508,23 +1508,27 @@ internal fun clockFormatter(): DateTimeFormatter {
  * opens plan settings) and the wind-down below it; with no WHOOP sleep from last night either, the
  * line says what to do — import the latest export, or set a bedtime. The card owns the night: no
  * primary button repeats its actions. Past lights-out the wind-down line shows only once it is in
- * the plan ([tonightShowsWindDown]).
+ * the plan ([tonightShowsWindDown]). [today] is the screen's day: a state built for an earlier day
+ * has no "last night" here.
  */
 @Composable
 private fun TonightCard(
     plan: BedtimePlan?,
     nowMinuteOfDay: Int,
     state: MainUiState,
+    today: LocalDate,
     onAddAction: (SuggestedAction, MetricType) -> Unit,
     onSetBedtime: () -> Unit,
 ) {
     val clock = clockFormatter()
+    // Only the state's own night, and only while it is still today ([lastNightHours]).
+    val (slept, need) = lastNightHours(state, today)
     val windDown = tonightWindDown()
     val title: String
     val body: String
     if (plan == null) {
         title = stringResource(R.string.today_tonight_no_target_title)
-        body = stringResource(tonightNoTargetBody(hasLastNight = state.sleptHours != null))
+        body = stringResource(tonightNoTargetBody(hasLastNight = slept != null))
     } else {
         val lightsOut = minuteLabel(plan.lightsOutMinute, clock)
         val windDownAt = minuteLabel(plan.windDownMinute, clock)
@@ -1540,8 +1544,6 @@ private fun TonightCard(
             else -> stringResource(R.string.today_tonight_wind_down, windDownAt)
         }
     }
-    val slept = state.sleptHours
-    val need = state.sleepNeedHours
     val lastNight = if (slept != null && need != null) {
         stringResource(R.string.today_tonight_last_night, formatHoursMinutes(slept), formatHoursMinutes(need))
     } else {

@@ -26,6 +26,7 @@ import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.CoachingEngine
 import com.spartan.domain.engine.CoachingOptions
+import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.ReadinessSnapshot
@@ -86,12 +87,15 @@ class MetricDetailScreenTest {
     private fun readings(type: MetricType, vararg values: Double) =
         values.mapIndexed { i, v -> MetricReading(type, v, day0.plusDays(i.toLong()), id = i.toLong()) }
 
-    private fun show(type: MetricType, readings: List<MetricReading>, fontScale: Float? = null) {
+    private fun show(type: MetricType, readings: List<MetricReading>, fontScale: Float? = null) =
+        show(type, MainUiState(readings = readings), fontScale)
+
+    private fun show(type: MetricType, state: MainUiState, fontScale: Float? = null) {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
                 SpartanTheme {
-                    MetricDetailScreen(MainUiState(readings = readings), type, onBack = {}, onAdd = {}, onEdit = {}, onAddAction = { _, _ -> })
+                    MetricDetailScreen(state, type, onBack = {}, onAdd = {}, onEdit = {}, onAddAction = { _, _ -> })
                 }
             }
         }
@@ -104,6 +108,79 @@ class MetricDetailScreenTest {
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
                 node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         }
+
+    // --- Dated context (Build 1): the same rules as Insights, on the detail screen ---
+
+    private val now = LocalDate.now()
+
+    /** How many TalkBack descriptions say [text]: the hero speaks its facts as one sentence. */
+    private fun spoken(text: String) =
+        composeRule.onAllNodes(hasContentDescription(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /** How many visible texts show [text]. */
+    private fun shown(text: String) = composeRule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun sleepPerformanceDetail_neverBorrowsTomorrowDuration() {
+        show(MetricType.SLEEP_PERFORMANCE, MainUiState(readings = listOf(
+            MetricReading(MetricType.SLEEP_PERFORMANCE, 80.0, now.minusDays(1)),
+            MetricReading(MetricType.SLEEP_DURATION, 6.0, now),
+        )))
+        val output = everythingSaid()
+        assertTrue(output.toString(), output.any { it.contains("Sleep performance 80%") })
+        assertTrue(output.filter { it.contains("of about") }.toString(), output.none { it.contains("of about") })
+    }
+
+    @Test
+    fun sleepPerformanceDetail_comparesWithItsOwnNight_once() {
+        show(MetricType.SLEEP_PERFORMANCE, MainUiState(
+            readings = listOf(
+                MetricReading(MetricType.SLEEP_PERFORMANCE, 80.0, now.minusDays(1)),
+                MetricReading(MetricType.SLEEP_DURATION, 7.0, now.minusDays(1)),
+                MetricReading(MetricType.SLEEP_DURATION, 6.0, now),
+            ),
+            sleptHours = 6.0, sleepNeedHours = 8.0, contextEpochDay = now.toEpochDay(),
+        ))
+        assertEquals(1, spoken("7h of about 8h 45m needed"))
+        assertEquals(1, shown("7h of about 8h 45m needed"))
+        assertEquals(0, spoken("6h of about") + shown("6h of about"))
+        // The single reading has no chart, so the hero says the value once.
+        assertEquals(1, spoken("Sleep performance 80%"))
+    }
+
+    @Test
+    fun strainDetail_keepsTodaysTarget_onlyForTodaysReadingAndTodaysPlan() {
+        val today = MainUiState(
+            readings = listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, now)),
+            strainTarget = StrainZone.HIGH, contextEpochDay = now.toEpochDay(),
+        )
+        show(MetricType.DAY_STRAIN, today)
+        assertEquals(1, spoken("Today's target: High 14–17"))
+        assertEquals(1, shown("Today's target: High 14–17"))
+        assertEquals(1, spoken("Moderate zone"))
+    }
+
+    @Test
+    fun strainDetail_dropsTheTarget_forYesterdaysReading() {
+        show(MetricType.DAY_STRAIN, MainUiState(
+            readings = listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, now.minusDays(1))),
+            strainTarget = StrainZone.HIGH, contextEpochDay = now.toEpochDay(),
+        ))
+        assertEquals(1, spoken("Moderate zone"))
+        assertEquals(1, shown("Moderate zone"))
+        assertEquals(0, spoken("target") + shown("target"))
+    }
+
+    @Test
+    fun strainDetail_dropsTheTarget_forYesterdaysState() {
+        show(MetricType.DAY_STRAIN, MainUiState(
+            readings = listOf(MetricReading(MetricType.DAY_STRAIN, 12.0, now)),
+            strainTarget = StrainZone.HIGH, contextEpochDay = now.minusDays(1).toEpochDay(),
+        ))
+        assertEquals(1, spoken("Moderate zone"))
+        assertEquals(1, shown("Moderate zone"))
+        assertEquals(0, spoken("target") + shown("target"))
+    }
 
     private val medical = listOf("nervous system", "well rested", "a sign of", "should follow", "run down", "aerobic fitness", "recovered than usual")
 

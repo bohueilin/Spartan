@@ -110,7 +110,7 @@ fun MetricDetailScreen(
     // Coached WHOOP metrics carry a plain-language glossary entry; labs and body metrics do not.
     val glossary = MetricGlossary.entry(type)
     val title = glossary?.name ?: type.label
-    val facts = signal?.let { glossaryFacts(it, state) }
+    val facts = signal?.let { glossaryFacts(it, state, today = today) }
     val accent = signal?.let { signalAccent(it) } ?: metricAccent(type)
 
     DetailScaffold(

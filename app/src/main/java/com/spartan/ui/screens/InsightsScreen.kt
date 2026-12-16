@@ -80,7 +80,6 @@ import com.spartan.domain.engine.RecoveryZone
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
-import com.spartan.domain.engine.SleepNeed
 import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.engine.SuggestedAction
 import com.spartan.domain.engine.Trend
@@ -413,7 +412,7 @@ private fun SignalCard(
     today: LocalDate,
 ) {
     val series = insightSeries(signal, period, today)
-    val facts = glossaryFacts(signal, state, period.days, series)
+    val facts = glossaryFacts(signal, state, period.days, series, today = today)
     val calendar = series.calendar(period, today)
     val colors = MaterialTheme.colorScheme
     val date = series.dates.lastOrNull()
@@ -809,7 +808,13 @@ internal fun spokenUsual(signal: Signal): String? {
  * or worse), and metric-specific context.
  */
 @Composable
-internal fun glossaryFacts(signal: Signal, state: MainUiState, days: Int = TREND_DAYS, series: ChartSeries = chartSeries(signal, days)): GlossaryFacts {
+internal fun glossaryFacts(
+    signal: Signal,
+    state: MainUiState,
+    days: Int = TREND_DAYS,
+    series: ChartSeries = chartSeries(signal, days),
+    today: LocalDate,
+): GlossaryFacts {
     val metric = signal.metric
     val entry = MetricGlossary.entry(metric)
     val name = entry?.name ?: metric.label
@@ -864,7 +869,7 @@ internal fun glossaryFacts(signal: Signal, state: MainUiState, days: Int = TREND
         else -> null
     }
     val spokenValue = stringResource(R.string.glossary_a11y_value, name, value)
-    val context = glossaryContext(signal, state)
+    val context = glossaryContext(signal, state, today)
     val dot = stringResource(R.string.glossary_separator)
     val comma = stringResource(R.string.glossary_a11y_separator)
     return GlossaryFacts(
@@ -894,16 +899,20 @@ private data class MetricContext(
     val all: List<String> get() = listOfNotNull(zoneText) + facts + listOfNotNull(advice)
 }
 
-/** The metric-specific addition next to a coached number; empty when the metric has none. */
+/**
+ * The metric-specific addition next to a coached number; empty when the metric has none. Sleep and
+ * strain context appears only when it belongs to the reading's own day ([sleepGotVsNeeded],
+ * [strainTargetForReading]); [today] is the screen's calendar day.
+ */
 @Composable
-private fun glossaryContext(signal: Signal, state: MainUiState): MetricContext = when (signal.metric) {
+private fun glossaryContext(signal: Signal, state: MainUiState, today: LocalDate): MetricContext = when (signal.metric) {
     MetricType.RECOVERY_SCORE -> MetricContext(
         zoneText = signalZone(signal)?.let { stringResource(R.string.glossary_zone, it.label) },
-        facts = listOfNotNull(MetricGlossary.previousValue(signal)?.let { previousReadingLine(signal, formatMetricValue(it, signal.metric)) }),
+        facts = listOfNotNull(MetricGlossary.previousValue(signal)?.let { previousReadingLine(signal, formatMetricValue(it, signal.metric), today) }),
     )
     MetricType.SLEEP_PERFORMANCE -> MetricContext(
         facts = listOfNotNull(
-            sleepGotVsNeeded(signal, state)?.let { (slept, need) ->
+            sleepGotVsNeeded(signal, state, today)?.let { (slept, need) ->
                 stringResource(R.string.glossary_sleep_got_of_need, formatHoursMinutes(slept), formatHoursMinutes(need))
             },
         ),
@@ -912,7 +921,7 @@ private fun glossaryContext(signal: Signal, state: MainUiState): MetricContext =
     MetricType.DAY_STRAIN -> MetricContext(
         facts = listOfNotNull(
             stringResource(R.string.glossary_zone, StrainZone.of(signal.latest).label),
-            state.strainTarget?.let { stringResource(R.string.glossary_strain_target, it.label, it.low, it.high) },
+            strainTargetForReading(signal, state, today)?.let { stringResource(R.string.glossary_strain_target, it.label, it.low, it.high) },
         ),
     )
     else -> MetricContext()
@@ -921,34 +930,18 @@ private fun glossaryContext(signal: Signal, state: MainUiState): MetricContext =
 /**
  * The reading before the latest, named by its real day: "58% yesterday" only when it is dated the
  * day before the latest reading and the latest is today's; otherwise "58% on Tue" (or "on Oct 3"
- * past a week), and "Previous reading 58%" when the signal carries no dates.
+ * past a week), and "Previous reading 58%" when the signal carries no dates. [today] is the screen's day.
  */
 @Composable
-private fun previousReadingLine(signal: Signal, value: String): String {
+private fun previousReadingLine(signal: Signal, value: String, today: LocalDate): String {
     val previous = MetricGlossary.previousDate(signal)
         ?: return stringResource(R.string.glossary_recovery_previous, value)
-    val today = LocalDate.now()
     if (MetricGlossary.previousIsYesterday(signal) && signal.dates.lastOrNull() == today) {
         return stringResource(R.string.glossary_recovery_yesterday, value)
     }
     val pattern = if (ChronoUnit.DAYS.between(previous, today) in 0L..WEEKDAY_NAME_DAYS) "EEE" else "MMM d"
     val day = previous.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
     return stringResource(R.string.glossary_recovery_on_day, value, day)
-}
-
-/**
- * Hours got and hours needed for the newest night: the synced night when the plan has both,
- * otherwise the newest sleep-duration reading with the need estimated from this [performance].
- * Null when either is unknown — the comparison is never against a fixed 8 hours.
- */
-private fun sleepGotVsNeeded(performance: Signal, state: MainUiState): Pair<Double, Double>? {
-    val slept = state.sleptHours
-    val need = state.sleepNeedHours
-    if (slept != null && need != null) return slept to need
-    val logged = SignalEngine.signal(MetricType.SLEEP_DURATION, state.readings)
-        ?.let { presentationSignal(it, LocalDate.now()) }?.latest ?: return null
-    val estimated = SleepNeed.neededHours(logged, performance.latest.roundToInt()) ?: return null
-    return logged to estimated
 }
 
 /** The usual-and-trend line, then any metric-specific context. Wraps at any font size, never clipped. */
