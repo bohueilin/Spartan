@@ -74,7 +74,7 @@ Opacity fades keep the 140 / 220 / 420ms tweens.
 
 | Asset | Spec | Where it goes |
 |---|---|---|
-| Phone screenshots ×6–8 | 1080×2404 PNG (this device) | Play listing, App Store, landing |
+| Phone screenshots ×6–8 | PNG from the candidate's QA copy (see the shot list) | Play listing, App Store, landing |
 | App preview video | 1080×1920 or 886×1920, ≤30s, H.264/HEVC, ≤500MB | Play "promo video", App Store preview |
 | Landing hero loop | 1920×1080, 8–12s, silent, seamless loop, ≤3MB webm + mp4 | Website hero |
 | Social launch card | 1200×630 | X / LinkedIn / OG image |
@@ -82,7 +82,9 @@ Opacity fades keep the 140 / 220 / 420ms tweens.
 
 ### Screenshot shot list (in order, with captions)
 
-Capture on the real device at 1080×2404, light theme for the store set (dark as an alternate).
+Capture the candidate's QA copy on an emulator or a test device with no personal data, in sample
+mode ("Explore a sample day"), as PLAY_STORE_LISTING's Console preparation requires. Use the
+light theme for the store set (dark as an alternate).
 The captions are the marketing copy — the screenshot itself must be unretouched.
 
 1. **Today / readiness** — ring at 42 "Take it easy" with "What's driving it". Caption: *"One number, and why."*
@@ -94,10 +96,11 @@ The captions are the marketing copy — the screenshot itself must be unretouche
 7. **Connections** — consent copy + SAMPLE DATA chip. Caption: *"Honest about what's real."*
 8. *(optional)* **Privacy** — export + delete. Caption: *"Local-first. Delete it all, anytime."*
 
-Capture command (already proven on this device):
+Capture command, naming that device so that no other attached device is used:
 
 ```bash
-adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png ./shot.png && adb shell rm /sdcard/s.png
+adb -s <serial> shell screencap -p /sdcard/s.png && adb -s <serial> pull /sdcard/s.png ./shot.png
+adb -s <serial> shell rm /sdcard/s.png
 ```
 
 Frame them in a device bezel for the store with any mockup tool, or keep them bare — bare
@@ -122,12 +125,13 @@ The one that converts. Structure, one beat per screen, no voiceover (stores auto
 | 22–25s | Wordmark | `SPARTAN` on black, teal underline sweep |
 
 **Make it from real screen recordings, not AI.** Store rules (Apple especially) require app previews
-to be captured from the actual app. Use:
+to be captured from the actual app. Record the screenshots' QA copy on the same device:
 
 ```bash
-adb shell screenrecord --size 1080x2404 --bit-rate 12000000 /sdcard/demo.mp4
+# <width>x<height>: the size that adb -s <serial> shell wm size prints
+adb -s <serial> shell screenrecord --size <width>x<height> --bit-rate 12000000 /sdcard/demo.mp4
 # ...drive the app...
-adb pull /sdcard/demo.mp4
+adb -s <serial> pull /sdcard/demo.mp4
 ```
 
 Then cut with ffmpeg (see §5). AI video is for the *landing page*, not the store preview.
@@ -208,12 +212,13 @@ Swap `--ar 1:1` for the social card, `--ar 9:16` for phone wallpapers.
 
 ## 5. Production pipeline
 
-Record on device, then cut locally. All ffmpeg, no editor needed.
+Record the screenshots' QA copy on the same device, then cut locally. All ffmpeg, no editor
+needed.
 
 ```bash
-# 1. Record (stop with ctrl-C, max 3 min per clip)
-adb shell screenrecord --size 1080x2404 --bit-rate 12000000 /sdcard/demo.mp4
-adb pull /sdcard/demo.mp4 raw.mp4
+# 1. Record (stop with ctrl-C, max 3 min per clip; <width>x<height> as adb -s <serial> shell wm size prints)
+adb -s <serial> shell screenrecord --size <width>x<height> --bit-rate 12000000 /sdcard/demo.mp4
+adb -s <serial> pull /sdcard/demo.mp4 raw.mp4
 
 # 2. Trim a beat (start 4.0s, length 5.0s)
 ffmpeg -ss 4.0 -i raw.mp4 -t 5.0 -c:v libx264 -crf 18 -preset slow -an beat1.mp4
