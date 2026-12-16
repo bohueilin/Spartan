@@ -149,8 +149,9 @@ candidate (Candidate rules).
   text and reduced-motion aids for H04 and H05) and 1 FAIL. Every device setting the driver
   changed was restored and read back. Later commits change the driver. `8392b0d`, `07a9481` and
   `432d0dc` change what it does and records when adbd or a restore fails or is interrupted,
-  `33ca666` writes that record before printing it, and `8392b0d` makes the tablet scenario turn the
-  display to portrait itself. None of that happened in this run: no restore reported an error or
+  `33ca666` writes that record before printing it, `bf895e0` prints it even when that write fails,
+  and `8392b0d` makes the tablet scenario turn the display to portrait itself. None of that
+  happened in this run: no restore reported an error or
   was interrupted, no run lost its emulator, and the tablet run started in portrait (its portrait
   captures are 1600x2560). `d44db62` captures Reminders
   first, which opens the You tab's Plan group for the tabs that follow (E09, E10). The aids scenario
