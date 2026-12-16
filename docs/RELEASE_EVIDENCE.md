@@ -79,16 +79,17 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    claimed). `--list` names the scenarios, and `--self-test` checks the driver's helpers offline.
    The driver needs a POSIX host and Python 3.9 or later, standard library only.
 6. **Instrumented tests.** On one disposable emulator, check that
-   `adb -s emulator-NNNN shell getprop ro.boot.qemu` prints `1` and that `ro.boot.qemu.avd_name`
-   is the AVD you mean. Check that the SHA-256 of the candidate's `artifacts/app-debug.apk` and
+   `adb -s emulator-NNNN shell getprop ro.boot.qemu` prints `1` and that
+   `adb -s emulator-NNNN shell getprop ro.boot.qemu.avd_name` prints the AVD you mean. Check that
+   the SHA-256 of the candidate's `artifacts/app-debug.apk` and
    `artifacts/app-debug-androidTest.apk` match `artifacts/SHA256SUMS`. Remove any earlier install,
    whose data would change what the tests see: `adb -s emulator-NNNN uninstall com.spartan.test`,
-   then the same for `com.spartan`, and check that
+   then `adb -s emulator-NNNN uninstall com.spartan`, and check that
    `adb -s emulator-NNNN shell pm list packages com.spartan` prints nothing: removing a package
    that is not installed can print `Failure [DELETE_FAILED_INTERNAL_ERROR]`, as a failed removal
-   does. Wake and unlock the screen
-   (`adb -s emulator-NNNN shell input keyevent KEYCODE_WAKEUP`, then `shell wm dismiss-keyguard`),
-   install both APKs with `adb -s emulator-NNNN install -r -t <apk>`, and run
+   does. Wake and unlock the screen (`adb -s emulator-NNNN shell input keyevent KEYCODE_WAKEUP`,
+   then `adb -s emulator-NNNN shell wm dismiss-keyguard`), install both APKs with
+   `adb -s emulator-NNNN install -r -t <apk>`, and run
    `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`.
    Keep its output with the `pm list` result and the two hashes. The run passes only if the
    output holds `OK (N tests)` and no `FAILURES!!!`, `INSTRUMENTATION_FAILED` or
