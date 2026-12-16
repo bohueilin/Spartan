@@ -31,9 +31,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.time.Clock
 import java.time.Duration
-import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -50,14 +50,18 @@ class ReminderScheduler @Inject constructor(
         EveningNudgeWorker.schedule(workManager)
     }
 
-    fun schedule(reminder: ReminderEntity) {
+    fun schedule(reminder: ReminderEntity, clock: Clock = Clock.systemDefaultZone()) {
         val request = ReminderRequest(reminder.id, reminder.title, reminder.hour, reminder.minute, reminder.enabled)
         if (!reminderEngine.canSchedule(hasNotificationPermission(), request)) {
             cancel(reminder.id)
             return
         }
+        // Whole milliseconds, as WorkManager counts from its own enqueue time: the first run can
+        // never come before the chosen minute, where the worker would hold it back.
+        val now = ZonedDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS)
+        val first = nextReminderAt(now, reminder.hour, reminder.minute)
         val work = PeriodicWorkRequestBuilder<ReminderWorker>(1, TimeUnit.DAYS)
-            .setInitialDelay(delayUntil(reminder.hour, reminder.minute))
+            .setInitialDelay(Duration.between(now, first))
             .addTag(REMINDER_TAG)
             .setInputData(
                 Data.Builder()
@@ -65,6 +69,10 @@ class ReminderScheduler @Inject constructor(
                     .putString(ReminderWorker.KEY_TITLE, reminder.title)
                     .putString(ReminderWorker.KEY_BODY, reminder.body)
                     .putInt(ReminderWorker.KEY_DAYS_OF_WEEK_MASK, reminder.daysOfWeekMask)
+                    // Each run returns the job to this local time and records the day it is due.
+                    .putInt(ReminderWorker.KEY_HOUR, reminder.hour)
+                    .putInt(ReminderWorker.KEY_MINUTE, reminder.minute)
+                    .putLong(ReminderWorker.KEY_DUE_DAY, first.toLocalDate().toEpochDay())
                     .build()
             )
             .build()
@@ -255,15 +263,16 @@ class ReminderScheduler @Inject constructor(
 
     fun hasNotificationPermission(): Boolean = notificationsAllowed(context)
 
-    private fun delayUntil(hour: Int, minute: Int): Duration {
-        val now = LocalDateTime.now()
-        var target = now.with(LocalTime.of(hour, minute))
-        if (!target.isAfter(now)) target = target.plusDays(1)
-        return Duration.between(now, target)
-    }
-
     companion object {
-        private const val REMINDER_TAG = "spartan_reminders"
+        internal const val REMINDER_TAG = "spartan_reminders"
+
+        /** The first [hour]:[minute] after [now], in its zone. The zone's DST rules set the instant. */
+        internal fun nextReminderAt(now: ZonedDateTime, hour: Int, minute: Int): ZonedDateTime {
+            val time = LocalTime.of(hour, minute)
+            // Count from the date: a time that a DST gap moves later moves only on that day.
+            val today = now.toLocalDate().atTime(time).atZone(now.zone)
+            return if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atTime(time).atZone(now.zone)
+        }
 
         internal fun notificationsAllowed(context: Context): Boolean {
             if (android.os.Build.VERSION.SDK_INT >= 33 &&

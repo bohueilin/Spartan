@@ -2,6 +2,7 @@ package com.spartan.robolectric
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import androidx.room.Room
@@ -9,14 +10,18 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.spartan.data.local.AppDatabase
 import com.spartan.data.local.PreferencesStore
 import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.DailyActivityEntity
 import com.spartan.data.local.HealthDao
 import com.spartan.data.local.IntegrationProvider
+import com.spartan.data.local.ReminderEntity
 import com.spartan.data.reminder.ReminderScheduler
+import com.spartan.data.reminder.ReminderWorker
 import com.spartan.data.reminder.digestPlan
 import com.spartan.data.reminder.ignoringFailures
 import com.spartan.data.repository.HealthRepository
@@ -327,6 +332,45 @@ class ErasureWindowTest {
 
         val left = workManager.getWorkInfosForUniqueWork("activity-pressure-w1").get()
         assertTrue(left.all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    @Test
+    fun purgeAllForErasure_cancelsAReminderReturnedToItsLocalTime() = runBlocking<Unit> {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().setExecutor { it.run() }.build(),
+        )
+        val workManager = WorkManager.getInstance(context)
+        val scheduler = ReminderScheduler(context, workManager, ReminderEngine())
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val store = PreferencesStore(context)
+        try {
+            store.clear()
+            store.setOnboardingComplete(true)
+            scheduler.schedule(ReminderEntity("exercise", "Exercise", "Move", 8, 0, true))
+            val id = workManager.getWorkInfosForUniqueWork("exercise").get().single().id
+            // A late run updates its job in place, which replaces its tags and input, then posts.
+            val late = workDataOf(
+                ReminderWorker.KEY_REMINDER_ID to "exercise",
+                ReminderWorker.KEY_TITLE to "Exercise",
+                ReminderWorker.KEY_BODY to "Move",
+                ReminderWorker.KEY_HOUR to 8,
+                ReminderWorker.KEY_MINUTE to 0,
+                ReminderWorker.KEY_DUE_DAY to LocalDate.now().minusDays(1).toEpochDay(),
+            )
+            TestListenableWorkerBuilder<ReminderWorker>(context).setId(id).setInputData(late).build().doWork()
+            assertEquals(1, workManager.getWorkInfoById(id).get()!!.generation)
+            assertEquals(1, notifications.activeNotifications.size)
+
+            scheduler.purgeAllForErasure()
+
+            assertTrue(workManager.getWorkInfosForUniqueWork("exercise").get().none { !it.state.isFinished })
+            assertTrue(notifications.activeNotifications.isEmpty())
+        } finally {
+            store.clear()
+            WorkManagerTestInitHelper.closeWorkDatabase()
+        }
     }
 
     // --- The background refresh -----------------------------------------------------------------
