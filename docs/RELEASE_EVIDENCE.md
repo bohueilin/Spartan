@@ -286,11 +286,14 @@ on `d693f34`. They are not candidate evidence and fill no ledger row.
 - `--sign-qa` with a throwaway debug key produced a QA copy whose contents equal the release APK.
   Its hash depends on the key, so it is not recorded.
 - On December 16 a full run on `d693f34`, the commit that adds the instrumented-test APK, checked
-  steps 1, 2 and 6, with `--min-free-gib 5` (this machine had 7 GiB free) and without `--sign-qa`.
+  steps 1, 2 and 6 as then written, with `--min-free-gib 5` (this machine had 7 GiB free) and
+  without `--sign-qa`.
   All ten Gradle tasks passed: 1029 release and 1029 debug unit tests, `SourceRemovalTest` and
   `AuthManagerTest` among them, 29 lint warnings and 1 hint in each variant, and Kover.
   `inspect_artifacts.py --candidate` passed 67 checks, the 72 without the QA copy's five. Its
   `app-debug.apk` is the candidate's, byte for byte; its release APK and AAB differ from the
   candidate's only in `META-INF/version-control-info.textproto`, which names the commit. Step 6 on
-  emu-a with its two debug APKs passed, OK (9 tests), `EncryptedTokenStoreTest` among them
-  (the evidence folder's `dryrun-d693f34/`).
+  emu-a with its two debug APKs passed, OK (9 tests), `EncryptedTokenStoreTest` among them; it
+  installed over the app already there, which the step did not yet ask to remove. Step 6 as
+  `250ffa5` rewrote it passed later on the same emulator and APKs, OK (9 tests). Both records are
+  in the evidence folder's `dryrun-d693f34/`.
