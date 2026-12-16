@@ -2,46 +2,19 @@ package com.spartan.robolectric
 
 import android.app.Application
 import android.net.Uri
-import android.os.Looper
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import androidx.work.Configuration
-import androidx.work.WorkManager
-import androidx.work.testing.WorkManagerTestInitHelper
-import com.spartan.data.calendar.AvailabilityService
-import com.spartan.data.calendar.CalendarAuthManager
-import com.spartan.data.calendar.CalendarConfig
-import com.spartan.data.calendar.StubCalendarClient
-import com.spartan.data.local.AppDatabase
 import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.IntegrationProvider
 import com.spartan.data.local.MetricEntryEntity
-import com.spartan.data.local.PreferencesStore
-import com.spartan.data.reminder.ReminderScheduler
-import com.spartan.data.repository.HealthRepository
 import com.spartan.data.repository.HealthRepository.Companion.SAMPLE_WHOOP_NOTE
-import com.spartan.data.security.InMemoryTokenStore
 import com.spartan.data.whoop.LocalFirstWhoopClient
 import com.spartan.data.whoop.MockWhoopClient
-import com.spartan.data.whoop.WhoopAuthManager
-import com.spartan.data.whoop.WhoopConfig
 import com.spartan.data.whoop.WhoopSource
-import com.spartan.data.whoop.csv.WhoopCsvImporter
 import com.spartan.domain.engine.CoachingEngine
-import com.spartan.domain.engine.InsightEngine
-import com.spartan.domain.engine.MetricEngine
-import com.spartan.domain.engine.PlanEngine
-import com.spartan.domain.engine.ReminderEngine
-import com.spartan.domain.engine.ReviewEngine
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.usecase.DailyPlanSync
 import com.spartan.ui.screens.LocalAccess
 import com.spartan.ui.screens.MainViewModel
 import com.spartan.ui.screens.WhoopDisconnect
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -61,40 +34,30 @@ import java.time.LocalDate
  * What the welcome choices, removing an imported WHOOP source and Delete local data actually do,
  * through [MainViewModel] with disposable synthetic files. The Privacy policy, the Privacy screen
  * and the Connections removal dialog describe exactly this behavior.
- *
- * "Restart" rebuilds the repository, sync and view model on the same in-memory database. The
- * DataStore is a process-wide singleton, so preferences are not reloaded from disk.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SourceRemovalTest {
-    private val context = ApplicationProvider.getApplicationContext<Application>()
-    private val preferences = PreferencesStore(context)
-    private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-    private val stores = mutableListOf<ViewModelStore>()
-    private lateinit var repository: HealthRepository
+    private val app = MainViewModelHarness()
+    private val context = app.context
+    private val preferences = app.preferences
+    private val db = app.db
+    private val repository get() = app.repository // rebuilt by each start and restart
     private val day = LocalDate.now().toEpochDay()
     // A completed cycle two days back, so no date in the file lies in the future.
     private val cycleDay = LocalDate.now().minusDays(2)
 
     @Before
-    fun setUp() = runBlocking {
-        WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().setExecutor { it.run() }.build())
-        preferences.clear()
-    }
+    fun setUp() = app.setUp()
 
     @After
-    fun tearDown() {
-        stores.forEach { it.clear() } // cancels the view model's endless midnight ticker first
-        WorkManagerTestInitHelper.closeWorkDatabase()
-        db.close()
-    }
+    fun tearDown() = app.tearDown()
 
     @Test
     fun choosingASampleDay_showsLabelledSampleData() {
-        val vm = start()
+        val vm = app.start()
         vm.completeOnboarding(sample = true)
-        settle(vm, "the sample plan") { preferences.planSource(day) != null }
+        app.settle(vm, "the sample plan") { preferences.planSource(day) != null }
 
         assertTrue(read { preferences.sampleDataEnabled.first() })
         assertEquals(WhoopSource.SAMPLE, read { preferences.planSource(day) })
@@ -104,9 +67,9 @@ class SourceRemovalTest {
 
     @Test
     fun continuingWithoutData_isNotSampleMode() {
-        val vm = start()
+        val vm = app.start()
         vm.completeOnboarding(sample = false)
-        settle(vm, "the empty day") { preferences.planSource(day) != null }
+        app.settle(vm, "the empty day") { preferences.planSource(day) != null }
 
         assertFalse(read { preferences.sampleDataEnabled.first() })
         assertEquals(WhoopSource.NONE, read { preferences.planSource(day) })
@@ -124,7 +87,7 @@ class SourceRemovalTest {
         assertTrue(read { db.healthDao().activitiesForDay(day) }.isNotEmpty())
 
         vm.disconnectWhoop(WhoopDisconnect.REMOVE_IMPORT)
-        settle(vm, "the removal") { db.whoopCycleDao().cycleCount() == 0 }
+        app.settle(vm, "the removal") { db.whoopCycleDao().cycleCount() == 0 }
         assertRemoved(history)
         assertTrue(read { repository.auditEvents().first() }.any { it.action == "WHOOP_IMPORT_SOURCE_CLEARED" })
         assertEquals(
@@ -133,7 +96,7 @@ class SourceRemovalTest {
         )
 
         // A restart and a later sync do not bring sample data or a plan back.
-        val restarted = restart()
+        val restarted = app.restart()
         assertRemoved(history)
         val later = read {
             DailyPlanSync(repository, LocalFirstWhoopClient(MockWhoopClient(), db.whoopCycleDao()), CoachingEngine(), preferences, context)
@@ -158,10 +121,10 @@ class SourceRemovalTest {
         assertTrue(read { preferences.sampleDataEnabled.first() })
 
         vm.deleteAllLocalData()
-        settle(vm, "the erasure") { vm.localAccess.value == LocalAccess.READY && !preferences.erasurePending.first() }
+        app.settle(vm, "the erasure") { vm.localAccess.value == LocalAccess.READY && !preferences.erasurePending.first() }
         assertErased()
 
-        val restarted = restart()
+        val restarted = app.restart()
         assertEquals(LocalAccess.READY, restarted.localAccess.value)
         assertErased()
     }
@@ -190,63 +153,14 @@ class SourceRemovalTest {
     }
 
     /** The welcome's sample choice, so removal and deletion are seen turning sample data off. */
-    private fun startWithSample(): MainViewModel = start().also { vm ->
+    private fun startWithSample(): MainViewModel = app.start().also { vm ->
         vm.completeOnboarding(sample = true)
-        settle(vm, "the sample plan") { preferences.planSource(day) == WhoopSource.SAMPLE }
+        app.settle(vm, "the sample plan") { preferences.planSource(day) == WhoopSource.SAMPLE }
     }
 
     private fun importCycles(vm: MainViewModel, recovery: Int) {
         vm.importWhoopCsv(listOf(picked("physiological_cycles.csv", cycles(recovery))))
-        settle(vm, "the imported plan") { preferences.planSource(day) == WhoopSource.IMPORT }
-    }
-
-    private fun start(): MainViewModel {
-        repository = HealthRepository(db.healthDao(), db)
-        val tokens = InMemoryTokenStore()
-        val sync = DailyPlanSync(
-            repository, LocalFirstWhoopClient(MockWhoopClient(), db.whoopCycleDao()), CoachingEngine(), preferences, context,
-        )
-        val factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = MainViewModel(
-                repository, preferences, MetricEngine(), InsightEngine(), PlanEngine(), ReviewEngine(),
-                ReminderScheduler(context, WorkManager.getInstance(context), ReminderEngine()), sync,
-                StubCalendarClient(), AvailabilityService(),
-                WhoopAuthManager(context, WhoopConfig("", "", enabled = false), tokens),
-                CalendarAuthManager(context, CalendarConfig("", ""), tokens),
-                WhoopCsvImporter(context, repository), db.whoopCycleDao(), context,
-            ) as T
-        }
-        val store = ViewModelStore().also { stores += it }
-        val vm = ViewModelProvider(store, factory)[MainViewModel::class.java]
-        settle(vm, "local data to open") { vm.localAccess.value == LocalAccess.READY }
-        return vm
-    }
-
-    /** As after process death: the old view model's work is cancelled before a new one opens. */
-    private fun restart(): MainViewModel {
-        stores.forEach { it.clear() }
-        return start()
-    }
-
-    /**
-     * viewModelScope resumes on the paused main looper, so idle it until [done] holds and no
-     * tracked view-model job (refresh, source change, import, photo) is still running.
-     */
-    private fun settle(vm: MainViewModel, what: String, done: suspend () -> Boolean) {
-        val looper = shadowOf(Looper.getMainLooper())
-        val deadline = System.nanoTime() + 30_000_000_000
-        while (true) {
-            looper.idle()
-            if (read { done() } && vm.jobsIdle() && looper.isIdle) return
-            check(System.nanoTime() < deadline) { "Timed out waiting for $what" }
-            Thread.sleep(10)
-        }
-    }
-
-    private fun MainViewModel.jobsIdle() = listOf("refreshJob", "authJob", "importJob", "profilePhotoJob").none { name ->
-        val job = MainViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }.get(this) as Job?
-        job?.isCompleted == false
+        app.settle(vm, "the imported plan") { preferences.planSource(day) == WhoopSource.IMPORT }
     }
 
     private fun <T> read(block: suspend () -> T): T = runBlocking { block() }
