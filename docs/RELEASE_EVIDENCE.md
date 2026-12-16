@@ -80,11 +80,17 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    The driver needs a POSIX host and Python 3.9 or later, standard library only.
 6. **Instrumented tests.** On one disposable emulator, check that
    `adb -s emulator-NNNN shell getprop ro.boot.qemu` prints `1` and that `ro.boot.qemu.avd_name`
-   is the AVD you mean. Install the candidate's `artifacts/app-debug.apk` and
-   `artifacts/app-debug-androidTest.apk` with `adb -s emulator-NNNN install -r -t <apk>`, then run
-   `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`
-   and keep its output; `artifacts/SHA256SUMS` has both hashes. The tests change and erase the
-   app's data (one clears the token file), so never run them where that data matters, and never
+   is the AVD you mean. Check that the SHA-256 of the candidate's `artifacts/app-debug.apk` and
+   `artifacts/app-debug-androidTest.apk` match `artifacts/SHA256SUMS`. Remove any earlier install,
+   whose data would change what the tests see: `adb -s emulator-NNNN uninstall com.spartan.test`,
+   then the same for `com.spartan` (a missing package is fine). Wake and unlock the screen
+   (`adb -s emulator-NNNN shell input keyevent KEYCODE_WAKEUP`, then `shell wm dismiss-keyguard`),
+   install both APKs with `adb -s emulator-NNNN install -r -t <apk>`, and run
+   `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`.
+   Keep its output with the two hashes. The run passes only if the output holds `OK (N tests)`
+   and no `FAILURES!!!`, `INSTRUMENTATION_FAILED` or `Process crashed`: the command exits 0
+   either way. Then uninstall both packages again, as the tests leave the app's token file behind.
+   The tests change and erase the app's data, so never run them where that data matters, and never
    through Gradle's `connected*` tasks, which run on every attached device and remove the app.
    They test the debug build: the QA copy is minified, so they cannot run against it.
 
