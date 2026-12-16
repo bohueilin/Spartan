@@ -51,6 +51,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.BedtimePlan
+import com.spartan.domain.engine.Goal
+import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.PendingReason
 import com.spartan.domain.engine.PlanConstraints
@@ -64,6 +66,7 @@ import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.DailyPlan
 import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.ReadinessBand
@@ -604,7 +607,7 @@ class TodayScreenTest {
         noPressure()
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
             .assert(hasText("Review today’s guidance"))
-            .assert(hasContentDescription("Review today’s guidance. Gentle, pain-free movement only"))
+            .assert(hasContentDescription("Review today’s guidance. Gentle, pain-free movement only. You flagged pain recently, so today stays gentle"))
             .performClick()
         composeRule.onNode(sheetHeading(guidance.title), useUnmergedTree = true).assertExists()
         noPressure()
@@ -1088,5 +1091,214 @@ class TodayScreenTest {
         assertFits(title)
         composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithContentDescription(title).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+    }
+
+    // --- The first action's reason ---
+
+    private val goalReason = "Part of your Feel steadier goal"
+    private val painReason = "You flagged pain recently, so today stays gentle"
+    private val checkInReason = "One of today's readings is outside your usual range"
+
+    private val painRow = activity("pain", "Gentle, pain-free movement only").copy(
+        category = ActivityCategory.RECOVERY, priority = ActivityPriority.REQUIRED, ruleId = RuleIds.PAIN_DELOAD,
+    )
+    private val checkInRow = activity("check-in", "Check in with how you feel").copy(
+        category = ActivityCategory.RECOVERY, priority = ActivityPriority.REQUIRED,
+        ruleId = RuleIds.CLINICIAN_REFERRAL, intensity = Intensity.REST,
+    )
+
+    /**
+     * A Ready day for today whose plan is [activities], explained by the real engine (so "Why this
+     * plan?" ends on the plan's own conclusion), with [goal] active. As the view model does, the
+     * state says whether today's plan carries the check-in.
+     */
+    private fun readyWith(activities: List<DailyActivity>, goal: GoalType? = null): MainUiState {
+        val base = ready(revealPlayedForDay = today, activities = activities)
+        val plan = DailyPlan(today, "Today", ReadinessBand.BALANCED, activities)
+        return base.copy(
+            whyToday = WhyTodayEngine.explain(null, base.verdict!!, plan, emptyList(), base.sleptHours, base.sleepNeedHours),
+            activeGoal = goal?.let { Goal("g", it, targetValue = 3.0, baselineValue = null, startEpochDay = today - 7, targetEpochDay = today + 21) },
+            planHasCheckIn = activities.any { it.ruleId == RuleIds.CLINICIAN_REFERRAL },
+        )
+    }
+
+    /** Shows [initial]; the returned function swaps in another state on the same screen. */
+    private fun showSwappable(initial: MainUiState, bedtime: BedtimePlan? = null): (MainUiState) -> Unit {
+        var state by mutableStateOf(initial)
+        composeRule.setContent { SpartanTheme { CheckInScreen(state, {}, {}, {}, {}, {}, {}, bedtime = bedtime) } }
+        return { next -> composeRule.runOnIdle { state = next } }
+    }
+
+    private fun countText(text: String, substring: Boolean = false): Int =
+        composeRule.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun goalDay_saysWhichGoalTheHighlightedActionServes_onceAndInsideItsOpenTarget() {
+        val plan = listOf(activity("a", "Box breathing"), activity("b", "Easy walk"))
+        val swap = showSwappable(readyWith(plan, GoalType.STRESS_RESILIENCE))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
+            .assert(hasText(goalReason))
+            .assert(hasContentDescription("First step. Box breathing. 10 min · Anytime. $goalReason"))
+            .assertHeightIsAtLeast(86.dp)
+        assertEquals(1, countText(goalReason))
+        // The check stays its own 48dp target, named by the action alone.
+        composeRule.onNode(hasContentDescription("Box breathing") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        // The reason follows the highlight to the next action.
+        swap(readyWith(plan.map { if (it.id == "a") it.copy(status = ActivityStatus.DONE) else it }, GoalType.STRESS_RESILIENCE))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
+            .assert(hasText("Easy walk")).assert(hasText(goalReason))
+            .assert(hasContentDescription("Next up. Easy walk. 10 min · Anytime. $goalReason"))
+        assertEquals(1, countText(goalReason))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2000dp")
+    fun painDay_keepsThePainReason_afterItsGuidanceIsDone_andNeverOffersTheGoal() {
+        val plan = listOf(painRow, activity("a", "Box breathing"))
+        val swap = showSwappable(readyWith(plan, GoalType.STRESS_RESILIENCE))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
+            .assert(hasText(painReason))
+            .assert(hasContentDescription("Review today’s guidance. Gentle, pain-free movement only. $painReason"))
+        assertEquals(0, countText("Part of your", substring = true))
+        // Once on screen while "Why this plan?" is closed. Opened, the plan's own conclusion begins the same way.
+        assertEquals(1, countText(painReason, substring = true))
+        composeRule.onNode(hasText(string(R.string.daybreak_today_why)) and hasClickAction()).performClick()
+        composeRule.onNodeWithText("You flagged pain recently, so today stays gentle — stop anything that hurts.").assertExists()
+        assertEquals(2, countText(painReason, substring = true))
+        // TalkBack hears the row's reason once, in the row.
+        composeRule.onAllNodes(hasContentDescription(painReason, substring = true)).assertCountEquals(1)
+        // Guidance done, the day is still adjusted ("Plan adjusted"): the next action keeps the pain reason.
+        swap(readyWith(listOf(painRow.copy(status = ActivityStatus.DONE), plan[1]), GoalType.STRESS_RESILIENCE))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Box breathing")).assert(hasText(painReason))
+        assertEquals(0, countText("Part of your", substring = true))
+    }
+
+    @Test
+    fun checkInDay_namesTheReadingOnly_aheadOfPainAndGoal_withNoCauseOrDiagnosis() {
+        show(readyWith(listOf(checkInRow, painRow, activity("a", "Box breathing")), GoalType.STRESS_RESILIENCE))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
+            .assert(hasText(checkInReason))
+            .assert(hasContentDescription("Review today’s guidance. Check in with how you feel. $checkInReason"))
+        assertEquals(0, countText(painReason, substring = true))
+        assertEquals(0, countText("Part of your", substring = true))
+        val said = composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        listOf("because", "diagnos", "illness", "sick", "symptom", "push").forEach {
+            assertFalse("\"$it\" in: $said", said.contains(it, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun aCompletedCheckIn_keepsItsReasonOnlyWhileTodaysPlanCarriesIt() {
+        val plan = listOf(checkInRow.copy(status = ActivityStatus.DONE), activity("a", "Box breathing"))
+        val swap = showSwappable(readyWith(plan, GoalType.STRESS_RESILIENCE))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Box breathing")).assert(hasText(checkInReason))
+        // A completed row an earlier plan left behind says nothing about today's readings.
+        swap(readyWith(plan, GoalType.STRESS_RESILIENCE).copy(planHasCheckIn = false))
+        assertEquals(0, countText(checkInReason))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Box breathing")).assert(hasText(goalReason))
+    }
+
+    /**
+     * A re-plan can carry a check-in that the rows saved earlier the same day lack. The row then
+     * follows the plan's own conclusion — the check-in line — and never offers the goal beside the session.
+     */
+    @Test
+    fun aCheckInOnlyTodaysPlanCarries_namesTheReading_neverTheGoal() {
+        val session = activity("s", "Strength session").copy(category = ActivityCategory.STRENGTH, intensity = Intensity.MODERATE)
+        val seeded = readyWith(listOf(session), GoalType.FITNESS)
+        val replanned = DailyPlan(today, "Today", ReadinessBand.BALANCED, listOf(checkInRow, session))
+        val why = WhyTodayEngine.explain(null, seeded.verdict!!, replanned, emptyList(), seeded.sleptHours, seeded.sleepNeedHours)
+        show(seeded.copy(planHasCheckIn = true, whyToday = why))
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
+            .assert(hasText("Strength session")).assert(hasText(checkInReason))
+            .assert(hasContentDescription(checkInReason, substring = true))
+        assertEquals(0, countText("Part of your", substring = true))
+        assertTrue(why.conclusion, why.conclusion.startsWith(checkInReason))
+    }
+
+    @Test
+    fun noReason_withoutEvidenceForToday() {
+        val breathing = listOf(activity("a", "Box breathing"))
+        val goalDay = readyWith(breathing, GoalType.STRESS_RESILIENCE)
+        val anchor = activity("anchor", "In bed by 10:40 PM").copy(
+            category = ActivityCategory.SLEEP, ruleId = RuleIds.SLEEP_ANCHOR, intensity = Intensity.REST, bestTimeOfDay = TimeOfDay.EVENING,
+        )
+        val swap = showSwappable(goalDay)
+        // The control: with evidence, the line is there.
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText(goalReason))
+        listOf(
+            "no goal" to readyWith(breathing),
+            "a weight goal" to readyWith(breathing, GoalType.WEIGHT_LOSS),
+            "breathwork is not training" to readyWith(breathing, GoalType.FITNESS),
+            "the bedtime anchor" to readyWith(listOf(anchor), GoalType.SLEEP_RECOVERY),
+            "the bedtime anchor on a pain day" to readyWith(listOf(painRow.copy(status = ActivityStatus.DONE), anchor), GoalType.SLEEP_RECOVERY),
+            "yesterday's state, still on screen" to goalDay.copy(contextEpochDay = today - 1),
+            "no score for today yet" to goalDay.copy(verdict = MorningVerdict.Pending(PendingReason.NO_COMPLETED_CYCLE)),
+        ).forEach { (case, state) ->
+            swap(state)
+            composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assertExists()
+            listOf("Part of your", painReason, checkInReason).forEach { assertEquals("$case: $it", 0, countText(it, substring = true)) }
+            assertEquals(case, 0, composeRule.onAllNodes(hasContentDescription("Part of your", substring = true)).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun noReason_onceLightsOutHasPassed() {
+        val now = LocalTime.now().let { it.hour * 60 + it.minute }
+        val pastLightsOut = BedtimePlan(
+            windDownMinute = Math.floorMod(now - 75, 24 * 60),
+            lightsOutMinute = Math.floorMod(now - 30, 24 * 60),
+            sleepHours = 8.0, debtHours = 0.0, needHours = 8.0,
+        )
+        showSwappable(readyWith(listOf(activity("a", "Box breathing")), GoalType.STRESS_RESILIENCE), bedtime = pastLightsOut)
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).assert(hasText("Box breathing"))
+        assertEquals(0, countText(goalReason))
+    }
+
+    /** The other side of the gate: with tonight's bedtime still ahead, the reason stays with the action. */
+    @Test
+    fun reason_staysWithTheAction_untilLightsOut() {
+        showSwappable(readyWith(listOf(activity("a", "Box breathing")), GoalType.STRESS_RESILIENCE), bedtime = tonightAhead())
+        composeRule.onNodeWithTag(TODAY_PRIMARY_TAG)
+            .assert(hasText("Box breathing")).assert(hasText(goalReason))
+            .assert(hasContentDescription("First step. Box breathing. 10 min · Anytime. $goalReason"))
+        assertEquals(1, countText(goalReason))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1600dp")
+    fun twoPane_keepsTheReasonInTheRow_besideTheFullConclusion_saidOnceByTheRow() {
+        val state = readyWith(listOf(painRow, activity("a", "Box breathing")))
+        show(state)
+        composeRule.onNodeWithText(requireNotNull(state.whyToday).conclusion).assertExists()
+        assertEquals(1, countText(painReason))
+        assertEquals(2, countText(painReason, substring = true))
+        composeRule.onAllNodes(hasContentDescription(painReason, substring = true)).assertCountEquals(1)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h690dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Measure Inter with Android's text shaping and line breaks.
+    fun narrowPhoneAtDoubleText_wrapsTheReasonInsideTheOpenTarget_clearOfTheCheck() {
+        val state = readyWith(listOf(painRow, activity("a", "Box breathing")), GoalType.STRESS_RESILIENCE)
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                SpartanTheme { CheckInScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        scrollTo(hasTestTag(TODAY_PRIMARY_TAG))
+        val reason = composeRule.onNodeWithText(painReason, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        requireNotNull(reason.config[SemanticsActions.GetTextLayoutResult].action).invoke(results)
+        assertFalse("clipped: ${results.single().size}", results.single().hasVisualOverflow)
+        val row = composeRule.onNodeWithTag(TODAY_PRIMARY_TAG).fetchSemanticsNode().boundsInRoot
+        val check = composeRule.onNodeWithContentDescription("Review today’s guidance")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).fetchSemanticsNode().boundsInRoot
+        val text = reason.boundsInRoot
+        assertTrue("$text inside $row", text.left >= row.left && text.right <= row.right && text.top >= row.top && text.bottom <= row.bottom)
+        assertTrue("$text clear of $check", text.right <= check.left)
+        composeRule.onAllNodes(hasContentDescription(painReason, substring = true)).assertCountEquals(1)
     }
 }

@@ -4,20 +4,31 @@ import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.BedtimePlan
+import com.spartan.domain.engine.CoachingEngine
+import com.spartan.domain.engine.CoachingOptions
+import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.RuleIds
+import com.spartan.domain.engine.forPlanPrompts
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.TimeOfDay
+import com.spartan.ui.screens.FirstActionReason
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.RECOVERY_CATEGORIES
+import com.spartan.ui.screens.TRAINING_CATEGORIES
 import com.spartan.ui.screens.TodayNextStep
+import com.spartan.ui.screens.firstActionReason
 import com.spartan.ui.screens.heroRingBeside
 import com.spartan.ui.screens.heroRingSize
 import com.spartan.ui.screens.planRowTitle
 import com.spartan.ui.screens.planFinished
+import com.spartan.ui.screens.servesGoal
 import com.spartan.ui.screens.todayNextStep
 import com.spartan.ui.screens.tonightNoTargetBody
 import com.spartan.ui.screens.tonightShowsWindDown
@@ -199,5 +210,101 @@ class TodayNextStepTest {
     fun tonightWithoutATarget_saysWhatToDo() {
         assertEquals(R.string.today_tonight_set_bedtime_body, tonightNoTargetBody(hasLastNight = true))
         assertEquals(R.string.today_tonight_no_sleep_body, tonightNoTargetBody(hasLastNight = false))
+    }
+
+    // --- The first action's reason ---
+
+    private fun row(id: String, category: ActivityCategory, rule: String = "rule-$id", status: ActivityStatus = ActivityStatus.PLANNED) =
+        activity(id, status).copy(category = category, ruleId = rule)
+
+    /** The reason beside the highlighted action, picked as Today picks it from [plan]. */
+    private fun reasonFor(plan: List<DailyActivity>, goal: GoalType?, planHasCheckIn: Boolean = false): FirstActionReason? =
+        todayNextStep(plan.forPlanPrompts(), null, 8 * 60)?.let { firstActionReason(it, plan, goal, planHasCheckIn) }
+
+    @Test
+    fun firstActionReason_checkInBeforePainBeforeGoal() {
+        val breathing = row("breathing", ActivityCategory.BREATHWORK)
+        val pain = row("pain", ActivityCategory.RECOVERY, RuleIds.PAIN_DELOAD)
+        val checkIn = row("check-in", ActivityCategory.RECOVERY, RuleIds.CLINICIAN_REFERRAL)
+        val goal = GoalType.STRESS_RESILIENCE
+        assertEquals(FirstActionReason.GOAL, reasonFor(listOf(breathing), goal))
+        assertEquals(FirstActionReason.PAIN, reasonFor(listOf(pain, breathing), goal))
+        assertEquals(FirstActionReason.CHECK_IN, reasonFor(listOf(checkIn, pain, breathing), goal))
+        // Done guidance still shapes the day, as "Plan adjusted" reads it.
+        assertEquals(FirstActionReason.PAIN, reasonFor(listOf(pain.copy(status = ActivityStatus.DONE), breathing), goal))
+        // A done check-in speaks for today only while today's plan still carries it.
+        val doneCheckIn = checkIn.copy(status = ActivityStatus.DONE)
+        assertEquals(FirstActionReason.CHECK_IN, reasonFor(listOf(doneCheckIn, breathing), goal, planHasCheckIn = true))
+        assertEquals(FirstActionReason.GOAL, reasonFor(listOf(doneCheckIn, breathing), goal))
+        assertNull(reasonFor(listOf(doneCheckIn, breathing), null))
+        // Today's plan can carry a check-in its saved rows lack (a re-plan after they were seeded): the line
+        // follows the plan's own conclusion, ahead of pain, and never offers the goal beside the session.
+        val zone2 = row("zone2", ActivityCategory.ZONE2)
+        assertEquals(FirstActionReason.CHECK_IN, reasonFor(listOf(zone2), GoalType.FITNESS, planHasCheckIn = true))
+        assertEquals(FirstActionReason.CHECK_IN, reasonFor(listOf(pain, breathing), goal, planHasCheckIn = true))
+        assertEquals(FirstActionReason.CHECK_IN, reasonFor(listOf(breathing), null, planHasCheckIn = true))
+    }
+
+    @Test
+    fun firstActionReason_isNullWithoutSupport() {
+        val breathing = row("breathing", ActivityCategory.BREATHWORK)
+        assertNull(reasonFor(listOf(breathing), null))
+        assertNull(reasonFor(listOf(breathing), GoalType.FITNESS))
+        assertNull(reasonFor(listOf(breathing), GoalType.WEIGHT_LOSS))
+        // The bedtime anchor never carries a reason, even on an adjusted day.
+        val anchor = row("anchor", ActivityCategory.SLEEP, RuleIds.SLEEP_ANCHOR)
+        assertNull(reasonFor(listOf(anchor), GoalType.SLEEP_RECOVERY))
+        assertNull(reasonFor(listOf(row("pain", ActivityCategory.RECOVERY, RuleIds.PAIN_DELOAD, ActivityStatus.DONE), anchor), GoalType.SLEEP_RECOVERY))
+        // A step whose row has since left the list has nothing to explain.
+        assertNull(firstActionReason(TodayNextStep("gone", "Gone", first = true), listOf(breathing), GoalType.STRESS_RESILIENCE, false))
+    }
+
+    @Test
+    fun firstActionReason_neverPutsTheGoalBesideAStrenuousRowOnAnAdjustedDay() {
+        val strength = row("strength", ActivityCategory.STRENGTH).copy(intensity = Intensity.HARD)
+        val next = TodayNextStep(strength.id, strength.title, first = false)
+        // Today sets this session aside; even asked about it directly, the goal line stays off.
+        val doneCheckIn = row("check-in", ActivityCategory.RECOVERY, RuleIds.CLINICIAN_REFERRAL, ActivityStatus.DONE)
+        assertNull(firstActionReason(next, listOf(doneCheckIn, strength), GoalType.FITNESS, planHasCheckIn = false))
+        // On an ordinary day the same session is part of the goal.
+        assertEquals(FirstActionReason.GOAL, firstActionReason(next, listOf(strength), GoalType.FITNESS, planHasCheckIn = false))
+    }
+
+    /** The goal line's rule is the weekly counts' rule: the same category sets, and neither the anchor nor the check-in is a session. */
+    @Test
+    fun servesGoal_matchesTheWeeklyCounts_forEveryCategoryAndRule() {
+        val notSessions = setOf(RuleIds.SLEEP_ANCHOR, RuleIds.CLINICIAN_REFERRAL)
+        ActivityCategory.entries.forEach { category ->
+            listOf("rule-x", RuleIds.GOAL_FOCUS, RuleIds.PAIN_DELOAD, RuleIds.SLEEP_ANCHOR, RuleIds.CLINICIAN_REFERRAL).forEach { rule ->
+                val action = row("x", category, rule)
+                val session = rule !in notSessions
+                val case = "$category/$rule"
+                assertEquals(case, session && category in TRAINING_CATEGORIES, action.servesGoal(GoalType.FITNESS))
+                assertEquals(case, session && category in RECOVERY_CATEGORIES, action.servesGoal(GoalType.RECOVERY))
+                assertEquals(case, session && category == ActivityCategory.BREATHWORK, action.servesGoal(GoalType.STRESS_RESILIENCE))
+                // Sleep better has no weekly count: its sleep actions count here as a display rule.
+                assertEquals(case, session && category == ActivityCategory.SLEEP, action.servesGoal(GoalType.SLEEP_RECOVERY))
+                assertFalse(case, action.servesGoal(GoalType.WEIGHT_LOSS))
+            }
+        }
+    }
+
+    /** Each goal's own card serves it, and so does the poor-sleep wind-down that takes the sleep goal's card's place. */
+    @Test
+    fun servesGoal_coversTheEnginesGoalCards() {
+        val day = 20_000L
+        fun readiness(sleepPerformance: Int) = ReadinessSnapshot(
+            dateEpochDay = day, recoveryScore = 80, hrvMs = 60.0, restingHeartRate = 55.0, sleepPerformance = sleepPerformance,
+            sleepDebtHours = 0.0, dayStrainPrior = 8.0, respiratoryRate = 15.0, band = ReadinessBand.fromRecovery(80),
+        )
+        val engine = CoachingEngine()
+        mapOf(GoalType.SLEEP_RECOVERY to "winddown", GoalType.STRESS_RESILIENCE to "breathing", GoalType.RECOVERY to "mobility").forEach { (goal, slug) ->
+            val card = engine.buildPlan(readiness(90), CoachingOptions(goalType = goal)).activities.single { it.id == "$day:$slug" }
+            assertEquals(RuleIds.GOAL_FOCUS, card.ruleId)
+            assertTrue("$goal: ${card.title}", card.servesGoal(goal))
+        }
+        val windDown = engine.buildPlan(readiness(55), CoachingOptions(goalType = GoalType.SLEEP_RECOVERY)).activities.single { it.id == "$day:winddown" }
+        assertEquals(RuleIds.POOR_SLEEP, windDown.ruleId)
+        assertTrue(windDown.servesGoal(GoalType.SLEEP_RECOVERY))
     }
 }

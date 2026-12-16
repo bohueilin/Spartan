@@ -34,7 +34,7 @@ internal fun readingDay(signal: Signal, today: LocalDate): LocalDate? {
  */
 internal fun sleepGotVsNeeded(performance: Signal, state: MainUiState, today: LocalDate): Pair<Double, Double>? {
     val night = readingDay(performance, today) ?: return null
-    if (night == today && state.contextEpochDay == today.toEpochDay()) {
+    if (night == today && state.isBuiltFor(today)) {
         val slept = state.sleptHours
         val need = state.sleepNeedHours
         if (slept != null && need != null && slept.isPositiveFinite() && need.isPositiveFinite()) return slept to need
@@ -55,7 +55,7 @@ internal fun strainTargetForReading(signal: Signal, state: MainUiState, today: L
     state.strainTarget?.takeIf {
         signal.metric == MetricType.DAY_STRAIN &&
             readingDay(signal, today) == today &&
-            state.contextEpochDay == today.toEpochDay()
+            state.isBuiltFor(today)
     }
 
 /**
@@ -63,6 +63,13 @@ internal fun strainTargetForReading(signal: Signal, state: MainUiState, today: L
  * [today]'s. Past midnight, before the view model rebuilds, they describe an older night: both null.
  */
 internal fun lastNightHours(state: MainUiState, today: LocalDate): Pair<Double?, Double?> =
-    if (state.contextEpochDay == today.toEpochDay()) state.sleptHours to state.sleepNeedHours else null to null
+    if (state.isBuiltFor(today)) state.sleptHours to state.sleepNeedHours else null to null
+
+/**
+ * Whether the state's day context ([MainUiState.contextEpochDay]: last night's hours, today's strain
+ * target and whether today's plan carries a check-in) was built for [today]. Past midnight, before
+ * the view model rebuilds, it is still the previous day's.
+ */
+internal fun MainUiState.isBuiltFor(today: LocalDate): Boolean = contextEpochDay == today.toEpochDay()
 
 private fun Double.isPositiveFinite(): Boolean = isFinite() && this > 0.0

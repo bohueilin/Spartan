@@ -20,4 +20,10 @@
     <string name="daybreak_today_within">Within your usual %1$s</string>
     <string name="daybreak_today_above">Above your usual %1$s</string>
     <string name="daybreak_today_below">Below your usual %1$s</string>
+    <!-- One short line beside the highlighted action, without a full stop. The pain and check-in
+         lines are the opening words of the "Why this plan?" conclusion (WhyTodayEngine), written
+         with its straight apostrophe so the row and the conclusion read the same. -->
+    <string name="daybreak_today_reason_goal">Part of your %1$s goal</string>
+    <string name="daybreak_today_reason_pain">You flagged pain recently, so today stays gentle</string>
+    <string name="daybreak_today_reason_check_in">One of today\'s readings is outside your usual range</string>
 </resources>

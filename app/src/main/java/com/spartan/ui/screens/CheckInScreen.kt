@@ -121,6 +121,8 @@ import com.spartan.domain.engine.BedtimePlan
 import com.spartan.domain.engine.MetricBenefits
 import com.spartan.domain.engine.fitsGentlePlan
 import com.spartan.domain.engine.forPlanPrompts
+import com.spartan.domain.engine.GoalPreset
+import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.engine.isGentleGuidance
 import com.spartan.domain.engine.MorningVerdict
@@ -277,6 +279,47 @@ internal fun todayNextStep(ordered: List<DailyActivity>, bedtime: BedtimePlan?, 
     )
 }
 
+/** The one short line beside the highlighted action: why it is on today's plan. */
+internal enum class FirstActionReason { CHECK_IN, PAIN, GOAL }
+
+/**
+ * Why [next] is on today's [plan] (the saved rows), first match wins: a check-in (its row still
+ * open, or today's plan carries one, as "Why this plan?" concludes — a completed row can outlive
+ * the plan that added it, and a re-plan can add one the rows saved earlier lack), then a pain
+ * report (any pain row, done included, as "Plan adjusted" reads it), then the active [goal] the
+ * action counts toward. Never a goal beside a row an adjusted day sets aside, and nothing beside
+ * the bedtime anchor.
+ */
+internal fun firstActionReason(next: TodayNextStep, plan: List<DailyActivity>, goal: GoalType?, planHasCheckIn: Boolean): FirstActionReason? {
+    val action = plan.firstOrNull { it.id == next.activityId } ?: return null
+    if (action.ruleId == RuleIds.SLEEP_ANCHOR) return null
+    val openCheckIn = plan.any {
+        it.ruleId == RuleIds.CLINICIAN_REFERRAL && it.status != ActivityStatus.DONE && it.status != ActivityStatus.SKIPPED
+    }
+    return when {
+        openCheckIn || planHasCheckIn -> FirstActionReason.CHECK_IN
+        plan.any { it.ruleId == RuleIds.PAIN_DELOAD } -> FirstActionReason.PAIN
+        goal != null && action.servesGoal(goal) && (action.fitsGentlePlan || !plan.isGentlePlan()) -> FirstActionReason.GOAL
+        else -> null
+    }
+}
+
+/**
+ * Whether checking off this action counts toward a [type] goal: the weekly counts' own sets, with
+ * breathwork for Feel steadier. Sleep better has no weekly count, so its sleep actions count here as
+ * a display rule. The bedtime anchor and the check-in are never sessions; a weight goal has no action.
+ */
+internal fun DailyActivity.servesGoal(type: GoalType): Boolean {
+    if (ruleId == RuleIds.SLEEP_ANCHOR || ruleId == RuleIds.CLINICIAN_REFERRAL) return false
+    return when (type) {
+        GoalType.STRESS_RESILIENCE -> category == ActivityCategory.BREATHWORK
+        GoalType.FITNESS -> category in TRAINING_CATEGORIES
+        GoalType.RECOVERY -> category in RECOVERY_CATEGORIES
+        GoalType.SLEEP_RECOVERY -> category == ActivityCategory.SLEEP
+        GoalType.WEIGHT_LOSS -> false
+    }
+}
+
 /**
  * Today has one verdict and one checklist. The next open action is highlighted in place. The
  * explanation expands directly below the verdict or stays open alongside it on expanded screens.
@@ -349,6 +392,19 @@ fun CheckInScreen(
     val facts = (verdict as? MorningVerdict.Ready)?.let { recoveryFacts(it, state, recovery, today) }
     val expandedWidth = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
     val whyPane = why?.takeIf { expandedWidth }
+    // One short reason beside the highlighted action: Ready days only, from the state built for
+    // today, and never once lights-out has passed.
+    val reason = nextStep?.takeIf {
+        verdict is MorningVerdict.Ready && state.isBuiltFor(today) &&
+            (bedtime == null || !SleepPlanner.isPastLightsOut(bedtime, nowMinuteOfDay))
+    }?.let { firstActionReason(it, state.todayActivities, state.activeGoal?.type, state.planHasCheckIn) }
+    val reasonLine = when (reason) {
+        FirstActionReason.CHECK_IN -> stringResource(R.string.daybreak_today_reason_check_in)
+        FirstActionReason.PAIN -> stringResource(R.string.daybreak_today_reason_pain)
+        FirstActionReason.GOAL -> state.activeGoal?.let { GoalPreset.forGoalType(it.type) }
+            ?.let { stringResource(R.string.daybreak_today_reason_goal, it.label) }
+        null -> null
+    }
     // One primary state: a resolved plan becomes the hero's headline, never a second card.
     val finished = planFinished(state)
     // One list state for both layouts, so a window resize across the breakpoint keeps the scroll.
@@ -394,6 +450,7 @@ fun CheckInScreen(
                     PlanRow(
                         activity = activity,
                         next = nextStep?.takeIf { it.activityId == activity.id },
+                        reason = reasonLine?.takeIf { activity.id == nextId },
                         setAside = activity !in promptable,
                         calendarIsStub = state.calendarIsStub,
                         onToggle = { if (activity.status == ActivityStatus.DONE) onUncomplete(activity.id) else completeWithDebrief(activity.id) },
@@ -954,12 +1011,16 @@ internal fun planRowTitle(title: String, minutes: Int): String {
     return short.replaceFirstChar { it.uppercase() }.ifBlank { title }
 }
 
-/** The title and checkbox are siblings, so opening a session never toggles it. */
+/**
+ * The title and checkbox are siblings, so opening a session never toggles it. The highlighted row
+ * may carry one short [reason] under its detail, inside the open target and said in its description.
+ */
 @Composable
 private fun PlanRow(
     activity: DailyActivity,
     setAside: Boolean,
     next: TodayNextStep?,
+    reason: String?,
     calendarIsStub: Boolean,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
@@ -998,7 +1059,8 @@ private fun PlanRow(
             next.first -> stringResource(R.string.daybreak_today_first_a11y, title, detail)
             else -> stringResource(R.string.daybreak_today_step_a11y, title, detail)
         }
-        Modifier.testTag(TODAY_PRIMARY_TAG).semantics { contentDescription = description }
+        val spoken = reason?.let { stringResource(R.string.today_join_sentence, description, it) } ?: description
+        Modifier.testTag(TODAY_PRIMARY_TAG).semantics { contentDescription = spoken }
     } else Modifier
     Surface(
         color = if (lead) colors.primary else morph.containerColor,
@@ -1034,6 +1096,7 @@ private fun PlanRow(
                         }
                     }
                     Text(detail, style = MaterialTheme.typography.bodyMedium, color = detailColor)
+                    reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = detailColor) }
                 }
             }
             if (setAside) {

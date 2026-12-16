@@ -69,6 +69,7 @@ import com.spartan.domain.engine.WeekdayEffect
 import com.spartan.domain.engine.MetricEngine
 import com.spartan.domain.engine.PlanEngine
 import com.spartan.domain.engine.ReviewEngine
+import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.TargetStatus
 import com.spartan.domain.model.DailyActivity
@@ -212,12 +213,18 @@ data class MainUiState(
     val sleptHours: Double? = null,
     val sleepNeedHours: Double? = null,
     /**
-     * The local planning day [sleptHours], [sleepNeedHours] and [strainTarget] were built for (the
+     * The local planning day [sleptHours], [sleepNeedHours], [strainTarget] and [planHasCheckIn] were built for (the
      * same day as [DailyPlanSync.lastNight] and today's plan). A screen still open past midnight
      * compares it with its own date and drops that context. Transient; not the data's coverage date
      * ([dataThroughEpochDay]). Null when unknown.
      */
     val contextEpochDay: Long? = null,
+    /**
+     * Whether today's plan carries the check-in ([RuleIds.CLINICIAN_REFERRAL]), as its "Why this
+     * plan?" conclusion reads it. The saved rows can differ: a completed check-in row stays on the
+     * list across a re-plan, and a re-plan can add a check-in the rows saved earlier lack.
+     */
+    val planHasCheckIn: Boolean = false,
     /** Wake day of the newest cycle the plan is built on. */
     val dataThroughEpochDay: Long? = null,
     /**
@@ -1185,6 +1192,7 @@ class MainViewModel @Inject constructor(
                 )
             },
             strainTarget = planToday?.strainTarget,
+            planHasCheckIn = planToday?.activities.orEmpty().any { it.ruleId == RuleIds.CLINICIAN_REFERRAL },
             sleptHours = sleptHours,
             sleepNeedHours = sleepNeedHours,
             contextEpochDay = day,

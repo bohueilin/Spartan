@@ -7,12 +7,15 @@ import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.isBuiltFor
 import com.spartan.ui.screens.lastNightHours
 import com.spartan.ui.screens.readingDay
 import com.spartan.ui.screens.sleepGotVsNeeded
 import com.spartan.ui.screens.strainTargetForReading
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -189,5 +192,14 @@ class SignalContextTest {
         assertEquals(null to null, lastNightHours(MainUiState(sleptHours = 6.0, sleepNeedHours = 8.0), tue))
         // A known slept figure with no need keeps the slept figure, as before.
         assertEquals(6.0 to null, lastNightHours(MainUiState(sleptHours = 6.0, contextEpochDay = tue.toEpochDay()), tue))
+    }
+
+    /** The one day check behind every context here and Today's reason line: the state's own day, never another. */
+    @Test
+    fun theState_isBuiltForItsOwnDay_only() {
+        assertTrue(cached(tue).isBuiltFor(tue))
+        assertFalse(cached(mon).isBuiltFor(tue))
+        assertFalse(cached(tue).isBuiltFor(wed))
+        assertFalse(MainUiState().isBuiltFor(tue))
     }
 }

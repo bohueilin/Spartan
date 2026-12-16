@@ -4,12 +4,23 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.R
+import com.spartan.domain.engine.GoalPreset
+import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.RecoveryZone
+import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.SafetyEngine
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
+import com.spartan.domain.engine.WhyTodayEngine
+import com.spartan.domain.model.ActivityCategory
+import com.spartan.domain.model.ActivityPriority
+import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.DailyPlan
+import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.model.TimeOfDay
 import com.spartan.ui.screens.insightMeaningRes
 import com.spartan.ui.screens.recoveryMeaningRes
 import com.spartan.ui.screens.signalStatusRes
@@ -27,6 +38,7 @@ import org.robolectric.annotation.Config
  * otherwise the direction — every plain-language line passes the safety gate with no
  * medical-sounding or predictive claims (spec §5–6), every line for a reading inside the usual
  * names it as the pill does, and Recovery's line never contradicts the zone pill beside it.
+ * Today's one-line reasons beside the first action go through the same checks.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -146,5 +158,33 @@ class InsightsCopyTest {
         assertEquals(1, Regex("""[.!?](\s|$)""").findAll(note).count())
         assertFalse(note, note.contains("diagnos", ignoreCase = true))
         assertTrue(note, note.startsWith("Your usual is"))
+    }
+
+    /**
+     * Today's one line beside the highlighted action: short, safe, and never a cause or a diagnosis.
+     * The pain and check-in lines open the plan's own "Why this plan?" conclusion, so the row and the
+     * explanation never disagree.
+     */
+    @Test
+    fun todaysReasonLines_areShortSafeWellnessCopy_openingThePlansOwnConclusion() {
+        val pain = context.getString(R.string.daybreak_today_reason_pain)
+        val checkIn = context.getString(R.string.daybreak_today_reason_check_in)
+        val lines = GoalPreset.entries.map { context.getString(R.string.daybreak_today_reason_goal, it.label) } + pain + checkIn
+        lines.forEach { line ->
+            assertTrue("unsafe: $line", safety.validateCopy(line))
+            (banned + listOf("because", "push", "through pain")).forEach { assertFalse("\"$it\" in: $line", line.contains(it, ignoreCase = true)) }
+            assertTrue("longer than 60: $line", line.length <= 60)
+            assertFalse("a line, not a sentence: $line", line.endsWith("."))
+        }
+        fun conclusion(rule: String): String {
+            val row = DailyActivity(
+                id = rule, title = "Row", category = ActivityCategory.RECOVERY, priority = ActivityPriority.REQUIRED,
+                whyItMatters = "Why.", estimatedMinutes = 5, intensity = Intensity.EASY, bestTimeOfDay = TimeOfDay.ANYTIME, ruleId = rule,
+            )
+            val verdict = MorningVerdict.Ready(20_000L, 64, RecoveryZone.YELLOW, ReadinessBand.BALANCED, previousRecoveryScore = null, strainTarget = null)
+            return WhyTodayEngine.explain(null, verdict, DailyPlan(20_000L, "Today", ReadinessBand.BALANCED, listOf(row)), emptyList(), null, null).conclusion
+        }
+        assertTrue(conclusion(RuleIds.PAIN_DELOAD), conclusion(RuleIds.PAIN_DELOAD).startsWith(pain))
+        assertTrue(conclusion(RuleIds.CLINICIAN_REFERRAL), conclusion(RuleIds.CLINICIAN_REFERRAL).startsWith(checkIn))
     }
 }
