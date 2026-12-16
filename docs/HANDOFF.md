@@ -1,5 +1,9 @@
 # Spartan — Project Handoff
 
+> **Historical:** a July snapshot, last edited in September 2026. Its status, file pointers and
+> next steps are not current; for the release path see [LAUNCH_READINESS.md](LAUNCH_READINESS.md)
+> and [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
 **Purpose of this document:** everything a new conversation (or a new engineer) needs to pick this
 project up: what Spartan is, exactly where it stands, and the recommended next moves in priority
 order. Written 2026-07-10 at commit `1ce85c1` (master, pushed, clean tree).
