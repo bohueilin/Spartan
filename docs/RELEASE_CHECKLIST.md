@@ -7,6 +7,7 @@ The engineer's step-by-step path from this repo to a live Play listing.
 Scope: **Spartan 1.1.0** (`com.spartan`, `minSdk 26`, `targetSdk 36`). Companion documents:
 [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) (store copy),
 [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (must be hosted at a public URL),
+[V2_STORE_READINESS.md](V2_STORE_READINESS.md) (submission gates, SDK inventory, Data safety),
 [SECURITY_PRIVACY_CHECKLIST.md](SECURITY_PRIVACY_CHECKLIST.md) (per-release security gate).
 
 Contact email used throughout: `support@spartan.app` — **placeholder; replace with a monitored
