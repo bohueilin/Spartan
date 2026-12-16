@@ -123,8 +123,9 @@ also what App Review checks the label against. Before submission:
       storage; "excluded from Android cloud backup" → the iOS equivalent actually implemented
       (Keychain items stored this-device-only; app data excluded from iCloud backup if that is
       what ships). **Do not host claims the iOS build does not literally satisfy.**
-- [ ] Keep section 10's spirit but retitle for Apple (the Play data-safety mapping table becomes
-      the App Privacy mapping — sections 1–3 of this file).
+- [ ] Adapt the policy's "Release-only note: Data safety mapping" for Apple: its App Privacy
+      counterpart is sections 1–3 of this file, reviewed SDK by SDK as
+      [V2_STORE_READINESS.md](../../docs/V2_STORE_READINESS.md) does for Play.
 - [ ] Host at a stable public URL; paste into App Store Connect → App Privacy → Privacy Policy.
 - [ ] Replace the `support@spartan.app` placeholder with a monitored address in the hosted copy.
 
