@@ -80,11 +80,13 @@ concrete, never medical) is a design surface.
 
 ## 8. Store-asset compositor
 
-**Use when:** producing the 6 Play screenshots / App Store sets.
+**Use when:** producing the Play screenshots (App Store sets come from the iOS app:
+`ios/docs/APP_STORE_LISTING.md` §8).
 
-> Build an artifact that lays out Spartan's store screenshot set: 6 phone frames (1080×2400) with
-> our brand background, caption typography, and slots where I'll drop real screenshots; export
-> guidance per store. Captions from docs/PLAY_STORE_LISTING.md §7.
+> Build an artifact that lays out Spartan's Play screenshot set: 7 phone frames at 9:16 (1350×2400
+> holds a 1080×2400 capture), plus an optional eighth, with our brand background, caption
+> typography, and slots where I'll drop real screenshots; export guidance for Play. Shots and
+> captions from the shot list in docs/VISUAL_AND_VIDEO_GUIDE.md.
 
 ---
 
