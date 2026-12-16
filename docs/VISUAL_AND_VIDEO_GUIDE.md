@@ -19,28 +19,29 @@ Everything here inherits three hard rules from `docs/AGENTS.md` and `docs/Sparta
 
 ## 1. The visual system
 
-The palette is defined in code (`ui/theme/Theme.kt`, `Tokens.kt`); the 2026-10-25 redesign
-(`SPARTAN_WORLD_CLASS_SPEC.md`) changed it on Android. `ios/SpartanApp/Sources/SpartanApp.swift`
-still carries the previous values until the iOS redesign lands. Use the Android values in every
-external asset.
+The palette is defined in code (`ui/theme/Theme.kt`, `Tokens.kt`). The Android v2 redesign
+([SPARTAN_ANDROID_V2_SPEC.md](SPARTAN_ANDROID_V2_SPEC.md), October 26) gave it a white light
+canvas and a soft teal-tint hero; `ios/SpartanApp/Sources/SpartanApp.swift` still carries the
+earlier light values (canvas `#F6F8F7`, accent `#0B5B4F`, ink `#101A18`, muted `#46564F`) until
+the iOS redesign lands. Use the Android values below in every external asset.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| Background | `#0A0F0E` | `#F6F8F7` | Canvas. A barely-tinted light canvas so flat, outlined cards read without shadows. |
+| Background | `#0A0F0E` | `#FFFFFF` | Canvas |
 | Surface | `#121817` | `#FFFFFF` | Cards (flat, 1dp `outlineVariant` hairline, no shadow) |
-| Hero | `#0B5B4F` | `#0B5B4F` | The one filled hero per screen (Calmer theme: `#2F4F4A`) |
+| Hero | `#E7F3F0` | `#E7F3F0` | The one hero per screen, a soft teal tint in both themes (Calmer theme: `#EEF3F1`); text `#222222`, zones in their light text colors |
 | Outline | `#6B7D77` | `#738581` | Switch and field boundaries (≥3:1) |
-| Accent (deep teal) | `#84D5C4` | `#0B5B4F` | The one accent. Primary actions, brand. |
+| Accent (deep teal) | `#84D5C4` | `#0B5D4E` | The one accent. Primary actions, brand. |
 | Green zone / Primed | `#38D07E` | text `#15693C` · ring/line `#1B7A4D` | Green recovery, completed check |
-| Yellow zone / Easy | `#E7B25A` | text `#875200` · chart line `#A36500` | Yellow recovery (`#F7C948` on the hero only) |
+| Yellow zone / Easy | `#E7B25A` | text `#875200` · chart line `#A36500` | Yellow recovery |
 | Red zone / Rest | `#E67A5A` | `#B3261E` | Red recovery |
-| Ink | `#EAF1EF` | `#101A18` | Primary text |
-| Muted | `#9DB0AB` | `#46564F` | Secondary text (7.77:1 on white) |
+| Ink | `#EAF1EF` | `#222222` | Primary text |
+| Muted | `#9DB0AB` | `#484848` | Secondary text (9.15:1 on white) |
 | Chart identity | HRV `#5FD4C4`, RHR `#C9B6F2`, sleep `#A9B8FF` | HRV `#0A7A6D`, RHR `#6A4C9C`, sleep `#2F4DA8` | Chart lines only, never zone meaning |
 
-**Geometry:** 28dp hero radius, 20dp card radius, 12dp tile radius, 8dp chip radius, fully round
-buttons and pills, 10dp skeleton radius. Spacing scale 4/8/12/16/20/24, 32 between sections, 24
-page gutter. Every action row and icon button is at least 48×48dp.
+**Geometry:** 28dp hero radius, 20dp card radius, 14dp tile radius, 8dp chip radius, fully round
+buttons and pills, 10dp skeleton radius. Spacing scale 4/8/12/16/20/24, 32 between sections, 16
+side gutters. Every action row and icon button is at least 48×48dp.
 
 **Type:** the Android app ships **Inter** (variable, OFL) with a bold display scale; iOS still
 uses SF. Use Inter for marketing art too. Wordmark tracking is **3** everywhere (`SPARTAN`, all
