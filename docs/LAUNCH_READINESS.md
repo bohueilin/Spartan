@@ -30,10 +30,14 @@ passed on the final candidate or the owner has accepted it, and the owner has li
 distribution hold (ledger O13). Beyond the 6 steps:
 
 - Step 2's commit makes a new candidate. Step 3's build and inspection cover the checks behind
-  E01 and E15–E21; the emulator acceptance (E02–E14) must also run again on its QA copy.
+  E01 and E15–E21, apart from E17's match against the store inventory, which is checked
+  separately; the emulator acceptance (E02–E14) must also run again on its QA copy.
 - E07 failed on the `7a7d86d` build: just after midnight the evening reflection sheet opened for
   the new day. It needs its own fix and test. E09 failed too: at 200% text on a small screen,
-  some titles break inside a word.
+  some titles break inside a word. E13 stays open until a candidate run checks stored tokens.
+- RELEASE_CHECKLIST §1 also asks for the release tests under conflicting configuration, the
+  Security gate and an on-device SafetyEngine copy pass. V2_STORE_READINESS asks for the privacy
+  controls, export destination notice included, to be checked on the final release build.
 - The human reviews H01–H06 and the owner rows O05 and O08–O10 are open.
 
 Even then the app cannot be *live* on Google Play tomorrow: new apps and health-category apps go
