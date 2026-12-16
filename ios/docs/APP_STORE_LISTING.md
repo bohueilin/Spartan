@@ -75,7 +75,8 @@ Ships with clearly labeled sample data, so you can explore the full experience b
 > Max 4,000 characters. The copy below is ~2,270 characters. Adapted from the Play full
 > description with iOS-accurate claims: no Trends bullet (iOS renders no trends surface yet),
 > the real-data path is the on-device WHOOP CSV import, and Keychain token protection is
-> stated future-tense (no OAuth in the 1.x binary). Paste verbatim.
+> stated future-tense (no OAuth in the 1.x binary). Paste verbatim after the reconciliation
+> the header asks for.
 
 ```
 Spartan reads your WHOOP recovery and turns it into a short daily plan you can actually complete.
@@ -235,7 +236,8 @@ Ships with labeled sample data — connect WHOOP and Google Calendar when you ar
 - [ ] **App Privacy labels** completed per [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md)
       (Data Not Collected for the sample-data build; tracking: No).
 - [ ] **Category + age rating** set per §6 and §7; certificate shows 4+.
-- [ ] **Name/subtitle/keywords** pasted exactly from §1, §2, §5 — counts verified above; do not
-      improvise copy, it is written to the same safety constraints as the app.
+- [ ] **Name/subtitle/keywords** pasted exactly from §1, §2, §5 after the reconciliation the
+      header asks for, with the counts checked again; do not improvise copy, it is written to the
+      same safety constraints as the app.
 - [ ] **Trademark hygiene** — WHOOP used descriptively only (not in name, subtitle, or icon);
       the non-affiliation line in §4 retained verbatim; keyword fallback ready per §5.

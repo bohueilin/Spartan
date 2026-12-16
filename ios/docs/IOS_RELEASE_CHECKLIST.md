@@ -117,11 +117,14 @@ mailbox before submission.**
 
 ## 5. App Store Connect setup
 
+- [ ] **Reconcile the listing first.** [APP_STORE_LISTING.md](APP_STORE_LISTING.md) still
+      follows the July Play text (its header): check each field against
+      [docs/PLAY_STORE_LISTING.md](../../docs/PLAY_STORE_LISTING.md) and correct the file before
+      the steps below, as the name is reserved when the app record is created.
 - [ ] **Create the app record.** App Store Connect → My Apps → "+" → New App: platform iOS,
-      name "Spartan: daily recovery coach" (29/30 — reserved at creation; if taken, fall back per
-      APP_STORE_LISTING.md §1), primary language en-US, bundle id `com.spartan`, SKU
-      `spartan-ios-001`, price **free**.
-- [ ] **Store listing.** Copy every field verbatim from
+      name from APP_STORE_LISTING.md §1 (reserved at creation; if taken, fall back per §1),
+      primary language en-US, bundle id `com.spartan`, SKU `spartan-ios-001`, price **free**.
+- [ ] **Store listing.** Copy every field verbatim from the reconciled
       [APP_STORE_LISTING.md](APP_STORE_LISTING.md) — name, subtitle, promotional text,
       description, keywords, screenshots (6.7" + 6.1" sets), What's New. Do not improvise copy;
       it is written to the same safety constraints as the app.
