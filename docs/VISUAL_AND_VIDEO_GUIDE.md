@@ -68,8 +68,9 @@ Opacity fades keep the 140 / 220 / 420ms tweens.
 ## 2. Asset inventory (what to produce, exact specs)
 
 ### Already in the repo
-`docs/assets/spartan-github.png` · `spartan-poster.png`. The July `play-icon-512.png` and
-`play-feature-graphic-1024x500.png` (made by `render_feature_graphic.py`) are not for the store:
+`docs/assets/spartan-github.png` · `spartan-poster.png`. The July icon `play-icon-512.png` and
+feature graphic `play-feature-graphic-1024x500.png` (the graphic made by
+`render_feature_graphic.py`) are not for the store:
 the icon predates the launcher icon, and the graphic is not sample data (rule 2) and uses the
 earlier palette (§1).
 
