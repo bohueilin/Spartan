@@ -130,7 +130,8 @@ candidate (Candidate rules).
   to `user.home`, with no init script in any of those places, and neither properties file holds a
   vertical tab. `545dc20` also refuses init scripts in an `init.d` that is a link, a wrapper
   distribution's own `gradle.properties` and `~/.m2/settings.xml`. The build machine has none of
-  them. `422eda4` also refuses `~/.gradle/init.gradle.dcl`, which it does not have either.
+  them. `422eda4` also refuses `~/.gradle/init.gradle.dcl`, which it does not have either. A fifth
+  commit, `d693f34`, also builds the instrumented-test APK for step 6; this build did not make it.
 - **Device acceptance.** The QA copy on three emulators of the AVD `nqs60test` (Android 15, API 35,
   arm64 userdebug, build `AE3A.240806.043`; 1080x2400 unless a row says otherwise), driven on
   December 16, 2026 by `scripts/release-evidence/emulator_acceptance.py` at `4d7b3de` (SHA-256
@@ -140,10 +141,11 @@ candidate (Candidate rules).
   do not. All 18 scenarios ran: 14 PASS, 3 CAPTURED (the small screen, the tablet, and the 200%
   text and reduced-motion aids for H04 and H05) and 1 FAIL. Every device setting the driver
   changed was restored and read back. Later commits change the driver. `8392b0d`, `07a9481` and
-  `432d0dc` change what it does and records when adbd or a restore fails or is interrupted, and
-  `8392b0d` makes the tablet scenario turn the display to portrait itself. None of that happened in
-  this run: no restore reported an error or was interrupted, no run lost its emulator, and the
-  tablet run started in portrait (its portrait captures are 1600x2560). `d44db62` captures Reminders
+  `432d0dc` change what it does and records when adbd or a restore fails or is interrupted,
+  `33ca666` writes that record before printing it, and `8392b0d` makes the tablet scenario turn the
+  display to portrait itself. None of that happened in this run: no restore reported an error or
+  was interrupted, no run lost its emulator, and the tablet run started in portrait (its portrait
+  captures are 1600x2560). `d44db62` captures Reminders
   first, which opens the You tab's Plan group for the tabs that follow (E09, E10). The aids scenario
   also turned on the grayscale filter, but its captures came out in color: the filter is a display
   transform that screenshots leave out. A later check on the same emulator image found
@@ -167,7 +169,8 @@ candidate (Candidate rules).
   holds the small-screen, tablet and aids scenarios run again on the same QA copy, for the You
   tab's Plan rows (E09, E10). They ran from 15:06 to 15:12 UTC on a saved copy of the driver that
   was committed unchanged as `e57e5ff` at 15:13 UTC; the folder's `PROVENANCE.txt` gives the hash.
-  `token-tests-after-candidate/` holds the red and green runs of the token tests in E13's note.
+  `token-tests-after-candidate/` holds the red and green runs of the token tests in E13's note,
+  and its `PROVENANCE.txt` says what each run changed and which commit it ran on.
   `acceptance-early-driver-ef10cd76/` and `acceptance-driver-b0ae6228/` hold earlier runs with
   superseded driver versions. Neither these two nor the token tests fill a row.
 - **Reviewer.** The lead (Claude) ran and checked every filled row, including the screens that the
@@ -204,7 +207,7 @@ Leave every unrun check open.
 | E10 | Tablet layout | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c (supplement: emu-b), 1600x2560 at density 320, portrait and landscape | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-c/tablet/`, reviewed by the lead: every tab and Reminders in both orientations with the navigation rail, nothing cut off or overlapping. The portrait captures show the You tab's Plan group collapsed and the landscape ones show it open; `acceptance-supplement-e57e5ff/emu-b/tablet/`, driven by `e57e5ff`, shows it open in both: the Plan rows fit, with nothing cut off or overlapping | lead (Claude) | 2026-12-16 |
 | E11 | Reminders post at the chosen local time | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-a, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-a/reminder/`: posted once at the chosen 05:40, not before, next run the next day at 05:40; `acceptance/emu-a/reminder-late/`: held back by a force-stop past its time, posted once when the app started, then back to the chosen time (not Doze coverage) | lead (Claude) | 2026-12-16 |
 | E12 | Private photo lifecycle: add, crop, replace and remove | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-b/photo/`: two synthetic PNGs with EXIF orientations 6 and 3 picked and cropped (both crops upright, reviewed by the lead), saved as one private 0600 JPEG without EXIF; replace changed it; remove deleted it and the add offer returned; originals unchanged | lead (Claude) | 2026-12-16 |
-| E13 | Local erasure removes records, tokens, photo, exports and reminder jobs | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | OPEN | `acceptance/emu-b/erase/`: with a photo, an export, a live reminder job and settings in place, Delete local data returned to onboarding; photo folder and exports empty, no reminder job, every table empty, audit only ALL_DATA_DELETED, settings cleared but for the two sample-data flags. Tokens keep the row open: the candidate run did not check them, as sample mode stores none. Two tests added after the candidate, with the app code unchanged since `7a7d86d`, check them (`token-tests-after-candidate/`). `SourceRemovalTest.deletingLocalData_clearsEveryStoredToken` saves a token under every key the token store defines, runs the view model's erase with the in-memory store and finds them all gone. The instrumented `EncryptedTokenStoreTest.clearingBothProviders_removesTheirTokens`, run on emu-a, clears both providers on the Keystore-backed store, which a release build uses when an earlier build left tokens, and finds the four tokens gone. Each fails with the clearing it checks taken out. The row closes when the final candidate's run includes both | lead (Claude) | 2026-12-16 |
+| E13 | Local erasure removes records, tokens, photo, exports and reminder jobs | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | OPEN | `acceptance/emu-b/erase/`: with a photo, an export, a live reminder job and settings in place, Delete local data returned to onboarding; photo folder and exports empty, no reminder job, every table empty, audit only ALL_DATA_DELETED, settings cleared but for the two sample-data flags. Tokens keep the row open: the candidate run did not check them, as sample mode stores none. Three tests added after the candidate, with the app code unchanged since `7a7d86d`, check them (`token-tests-after-candidate/`). `SourceRemovalTest.deletingLocalData_clearsEveryStoredToken` saves a token under every key the token store defines, runs the view model's erase with the in-memory store and finds them all gone. `AuthManagerTest.releaseAndDefaultBuilds_useTheKeystoreStoreOnlyWhenATokenFileExists` checks that a release or default build uses the Keystore-backed store exactly when an earlier build left its token file. The instrumented `EncryptedTokenStoreTest.clearingBothProviders_removesTheirTokens`, run on emu-a, saves a token under every key on that store, clears both providers and finds them all gone. Each fails with what it checks taken out. The row closes when the final candidate's run includes all three: the unit tests in step 1 and the instrumented one in step 6 | lead (Claude) | 2026-12-16 |
 | E14 | Destructive tests used synthetic fixtures only (`FIXTURES.txt` hashes) | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, import, photo and erase | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `fixtures/FIXTURES.txt` (SHA-256 `7069d744…`, marked not real health data; each pushed file matched its listed hash before the push); `acceptance/emu-b/photo/inputs/SHA256SUMS` and `acceptance/emu-b/erase/inputs/SHA256SUMS` (generated synthetic pictures) | lead (Claude) | 2026-12-16 |
 | E15 | Signed manifest: six permissions, seven exported components and their guards, backup and cleartext settings, SDK levels | Candidate files, checked with aapt2, bundletool, apksigner and zipalign | — | APK `4e4ecf64…`, AAB `876ee2a6…`, QA copy `cc31e8cb…` | `7a7d86d` | PASS | `inspection/inspect.log` (72 checks, 0 failed) and `inventory.json`: six permissions, seven exported components with their guards, no backup or cleartext, minSdk 26, targetSdk 36 | lead (Claude) | 2026-12-16 |
 | E16 | Resolved runtime dependencies equal the last reviewed list, or every change is reviewed | Candidate files, checked with aapt2, bundletool, apksigner and zipalign | — | AAB `876ee2a6…` | `7a7d86d` | PASS | 186 components, equal to the list reviewed at `1e930e9` (−0 +0): `inspection/inspect.log`, `inspection/expected-deps-1e930e9-report.txt` | lead (Claude) | 2026-12-16 |
@@ -249,8 +252,8 @@ version (O11) likewise updates `app/build.gradle.kts`, the test and the inspecti
 
 ## Harness dry run (not a candidate)
 
-December 15 and 16, 2026. These runs checked the scripts end to end on `1e930e9`. They are not
-candidate evidence and fill no ledger row.
+December 15 and 16, 2026. These runs checked the scripts end to end, on `1e930e9` and, the last,
+on `d693f34`. They are not candidate evidence and fill no ledger row.
 
 - Five builds from fresh clones of `1e930e9`, three artifacts-only and two full (the last full and
   artifacts-only runs used an earlier version of the scripts in `d902e78`, from before git also
@@ -275,3 +278,12 @@ candidate evidence and fill no ledger row.
   each variant, and Kover. Robolectric downloaded nothing.
 - `--sign-qa` with a throwaway debug key produced a QA copy whose contents equal the release APK.
   Its hash depends on the key, so it is not recorded.
+- On December 16 a full run on `d693f34`, the commit that adds the instrumented-test APK, checked
+  steps 1, 2 and 6, with `--min-free-gib 5` (this machine had 7 GiB free) and without `--sign-qa`.
+  All ten Gradle tasks passed: 1029 release and 1029 debug unit tests, `SourceRemovalTest` and
+  `AuthManagerTest` among them, 29 lint warnings and 1 hint in each variant, and Kover.
+  `inspect_artifacts.py --candidate` passed 67 checks, the 72 without the QA copy's five. Its
+  `app-debug.apk` is the candidate's, byte for byte; its release APK and AAB differ from the
+  candidate's only in `META-INF/version-control-info.textproto`, which names the commit. Step 6 on
+  emu-a with its two debug APKs passed, OK (9 tests), `EncryptedTokenStoreTest` among them
+  (`Spartan-evidence/dryrun-d693f34/`).

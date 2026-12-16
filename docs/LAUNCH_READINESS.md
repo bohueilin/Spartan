@@ -34,10 +34,16 @@ distribution hold (ledger O13). Beyond the 6 steps:
   separately; the emulator acceptance (E02–E14) must also run again on its QA copy.
 - E07 failed on the `7a7d86d` build: just after midnight the evening reflection sheet opened for
   the new day. It needs its own fix and test. E09 failed too: at 200% text on a small screen,
-  some titles break inside a word. E13 stays open until a candidate run checks stored tokens.
+  some titles break inside a word. E13 stays open until a candidate run checks stored tokens,
+  with the instrumented tests of RELEASE_EVIDENCE step 6.
 - RELEASE_CHECKLIST §1 also asks for the release tests under conflicting configuration, the
   Security gate and an on-device SafetyEngine copy pass. V2_STORE_READINESS asks for the privacy
   controls, export destination notice included, to be checked on the final release build.
+- COMPLIANCE.md's release review requirements apply as well, among them a review of all visible
+  copy, charts, accessibility descriptions, screenshots, notifications, hidden or restored routes
+  and exports for clinical or prediction claims, and confirming the target audience, jurisdiction,
+  developer identity, retention commitments and legal duties, with qualified advice as needed,
+  before publication.
 - The human reviews H01–H06 and the owner rows O05 and O08–O10 are open.
 
 Even then the app cannot be *live* on Google Play tomorrow: new apps and health-category apps go
