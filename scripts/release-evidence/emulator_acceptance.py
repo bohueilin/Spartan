@@ -3321,15 +3321,17 @@ def main():
                     d0.write("summary.json", summary)
                     raise
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            d0.write("summary.json", summary)
-            if not aborted:  # after the record, so a closed terminal or pipe cannot cost the summary
-                try:
-                    if summary.get("aborted"):
-                        print("ABORTED: %s" % summary["aborted"], file=sys.stderr)
-                    for x in summary["final_restore_errors"]:
-                        print("FINAL RESTORE: %s" % x, file=sys.stderr)
-                except OSError:
-                    pass
+            try:
+                d0.write("summary.json", summary)
+            finally:  # after the record, so a closed console cannot cost it, and also when writing it fails
+                if not aborted:
+                    try:
+                        if summary.get("aborted"):
+                            print("ABORTED: %s" % summary["aborted"], file=sys.stderr)
+                        for x in summary["final_restore_errors"]:
+                            print("FINAL RESTORE: %s" % x, file=sys.stderr)
+                    except OSError:
+                        pass
     results = [r["result"] for r in summary["results"].values()]
     restore_ok = not summary.get("aborted") and not summary.get("stopped") and \
         not summary.get("final_restore_errors") and \
