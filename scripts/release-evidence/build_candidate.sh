@@ -164,7 +164,7 @@ for name in $USER_PROP_NAMES; do
   esac
 done
 INIT_SCRIPTS=""
-for f in "$HOME/.gradle/init.gradle" "$HOME/.gradle/init.gradle.kts"; do
+for f in "$HOME/.gradle/init.gradle" "$HOME/.gradle/init.gradle.kts" "$HOME/.gradle/init.gradle.dcl"; do
   if [ -e "$f" ]; then INIT_SCRIPTS="$INIT_SCRIPTS ${f#"$HOME"/}"; fi
 done
 # Gradle also runs the script files (*.gradle, *.gradle.kts, *.gradle.dcl) in init.d, hidden ones
