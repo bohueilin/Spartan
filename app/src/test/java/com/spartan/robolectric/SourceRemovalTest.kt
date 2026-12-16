@@ -6,6 +6,7 @@ import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.IntegrationProvider
 import com.spartan.data.local.MetricEntryEntity
 import com.spartan.data.repository.HealthRepository.Companion.SAMPLE_WHOOP_NOTE
+import com.spartan.data.security.SecureTokenStore
 import com.spartan.data.whoop.LocalFirstWhoopClient
 import com.spartan.data.whoop.MockWhoopClient
 import com.spartan.data.whoop.WhoopSource
@@ -127,6 +128,21 @@ class SourceRemovalTest {
         val restarted = app.restart()
         assertEquals(LocalAccess.READY, restarted.localAccess.value)
         assertErased()
+    }
+
+    @Test
+    fun deletingLocalData_clearsEveryStoredToken() {
+        val vm = startWithSample()
+        val keys = listOf(
+            SecureTokenStore.WHOOP_ACCESS, SecureTokenStore.WHOOP_REFRESH,
+            SecureTokenStore.GOOGLE_ACCESS, SecureTokenStore.GOOGLE_REFRESH,
+        )
+        keys.forEach { app.tokens.save(it, "synthetic-token") }
+
+        vm.deleteAllLocalData()
+        app.settle(vm, "the erasure") { vm.localAccess.value == LocalAccess.READY && !preferences.erasurePending.first() }
+
+        keys.forEach { assertNull(it, app.tokens.load(it)) }
     }
 
     /** Removal: raw import gone, sample off, no open suggestions, normalized readings untouched. */

@@ -52,6 +52,10 @@ internal class MainViewModelHarness {
     lateinit var repository: HealthRepository
         private set
 
+    /** The token store of the latest [start]: in memory, as in a build with sign-in off. */
+    lateinit var tokens: InMemoryTokenStore
+        private set
+
     fun setUp() = runBlocking {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().setExecutor { it.run() }.build())
         preferences.clear()
@@ -65,7 +69,7 @@ internal class MainViewModelHarness {
 
     fun start(): MainViewModel {
         repository = HealthRepository(db.healthDao(), db)
-        val tokens = InMemoryTokenStore()
+        tokens = InMemoryTokenStore()
         val sync = DailyPlanSync(
             repository, LocalFirstWhoopClient(MockWhoopClient(), db.whoopCycleDao()), CoachingEngine(), preferences, context,
         )
