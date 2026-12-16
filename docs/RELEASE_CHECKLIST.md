@@ -219,10 +219,12 @@ Artifacts, under the `--out` folder:
 
 - [ ] **Create the app.** Play Console → Create app → name "Spartan", default language en-US,
       app (not game), **free**. One-time developer registration fee applies if the account is new.
-- [ ] **Store listing.** Copy every field verbatim from
-      [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) — title, short description, full description,
-      screenshots, feature graphic, icon. Do not improvise copy; the listing text has been written
-      to the same safety constraints as the app (no medical claims, no hype).
+- [ ] **Store listing.** Copy the title, short description and full description verbatim from
+      [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md). The icon and feature graphic are
+      `docs/assets/play-icon-512.png` and `docs/assets/play-feature-graphic-1024x500.png`; the
+      screenshots come from the shot list in [VISUAL_AND_VIDEO_GUIDE.md](VISUAL_AND_VIDEO_GUIDE.md)
+      (LAUNCH_READINESS step 4). Do not improvise copy; the listing text has been written to the
+      same safety constraints as the app (no medical claims, no hype).
 - [ ] **Privacy policy URL.** Host [PRIVACY_POLICY.md](PRIVACY_POLICY.md) at a stable public URL
       (e.g. GitHub Pages or the product site) and paste that URL into App content → Privacy policy.
       Commit the same URL as the `SPARTAN_PRIVACY_POLICY_URL` default in `app/build.gradle.kts`
