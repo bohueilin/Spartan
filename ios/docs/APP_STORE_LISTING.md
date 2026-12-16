@@ -178,7 +178,7 @@ or treatment. Keep the answer and the in-app copy aligned.
 
 ## 8. Screenshot plan
 
-Same six shots and captions as the Play listing (dark theme, sample-data state — keep the
+Six shots with their own captions, below (dark theme, sample-data state — keep the
 "Sample data" label visible where it appears; it is a trust asset, not a defect). Two required
 device sets for an iPhone-only app:
 

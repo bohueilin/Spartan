@@ -80,8 +80,8 @@ Opacity fades keep the 140 / 220 / 420ms tweens.
 | Social launch card | 1200×630 | X / LinkedIn / OG image |
 | Onboarding hero still | 1200×1200 | README, press kit |
 
-App Store screenshots and previews come from the iOS app, not from this Android build: see
-`ios/docs/APP_STORE_LISTING.md` §8.
+App Store screenshots and previews come from the iOS app, not from this Android build:
+`ios/docs/APP_STORE_LISTING.md` §8 plans its own screenshots; no App Store preview is planned yet.
 
 ### Screenshot shot list (in order, with captions)
 
