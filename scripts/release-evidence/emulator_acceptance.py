@@ -41,7 +41,7 @@ Safety
 - Device state the driver changes is snapshotted first and restored after every scenario, also
   after a failure, an exception or SIGTERM: animation scales, font scale, display size and
   density, rotation, airplane mode, Wi-Fi, mobile data, automatic time and time zone, the time
-  zone, the wall clock (to the host's), colour correction and adb root. Every restore is read
+  zone, the wall clock (to the host's) and adb root. Every restore is read
   back, and a difference counts as a restore error. After a restore with errors the driver waits
   and restores once more; if errors remain, no later scenario runs. Airplane mode is read back
   when it is set (on means no default network is left). Files the driver puts in shared storage
@@ -3311,10 +3311,18 @@ def main():
                     summary["final_restore_errors"] = [scrub(x) for x in final_restore(d0, snap)]
                 except WrongTarget as e:
                     summary["aborted"] = scrub(str(e))
+                    print("ABORTED: %s" % e, file=sys.stderr)
                     errors = getattr(e, "restore_errors", None) or ["restore stopped: %s" % e]
                     summary["final_restore_errors"] = [scrub(x) for x in errors]
                 except Exception as e:
                     summary["final_restore_errors"] = [scrub("%s: %s" % (type(e).__name__, e))]
+                except BaseException as e:  # SIGTERM, SIGHUP or Ctrl-C: keep a record, then stop
+                    summary["final_restore_errors"] = ["final restore interrupted by %r: settings may stay changed" % e]
+                    summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    d0.write("summary.json", summary)
+                    raise
+                for x in summary["final_restore_errors"]:
+                    print("FINAL RESTORE: %s" % x, file=sys.stderr)
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             d0.write("summary.json", summary)
     results = [r["result"] for r in summary["results"].values()]
