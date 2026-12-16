@@ -17,8 +17,9 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    detached and requires a clean tree. A real clone lets the Android Gradle plugin embed the
    commit; a worktree build records no revision. Its git commands ignore the caller's git
    configuration, attributes files and `GIT_*` variables, so a setting such as `core.autocrlf` or
-   an `eol` rule in `~/.config/git/attributes` cannot change the checked-out files. Before it creates anything, the script stops, naming keys but never values,
-   if configuration could reach the build: a JVM or Gradle option variable (`JAVA_TOOL_OPTIONS`,
+   an `eol` rule in `~/.config/git/attributes` cannot change the checked-out files. Before it
+   creates anything, the script stops, naming keys but never values, if configuration could reach
+   the build: a JVM or Gradle option variable (`JAVA_TOOL_OPTIONS`,
    `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, `GRADLE_OPTS`), an `ORG_GRADLE_PROJECT_*`,
    `SPARTAN_*`, `WHOOP_*`, `GOOGLE_*` or signing variable, a Gradle init script, or a
    `~/.gradle/gradle.properties` key other than a Gradle runtime setting (`org.gradle.*`, except
@@ -128,7 +129,7 @@ Leave every unrun check open.
 | id | check | device and configuration | OS build | candidate SHA-256 | commit | result | evidence location | reviewer | date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | O01 | Developer identity and a monitored support and privacy contact | — | — | — | — | OPEN | — | — | — |
-| O02 | Public HTTPS policy, linked in the app and in Console (`SPARTAN_PRIVACY_POLICY_URL` is blank in a default candidate) | — | — | — | — | OPEN | — | — | — |
+| O02 | Public HTTPS policy, linked in the app and in Console (`SPARTAN_PRIVACY_POLICY_URL` is blank in a default candidate; a candidate takes the URL only from a committed default in `app/build.gradle.kts`) | — | — | — | — | OPEN | — | — | — |
 | O03 | Health apps declaration | — | — | — | — | OPEN | — | — | — |
 | O04 | Data safety, reviewed SDK by SDK | — | — | — | — | OPEN | — | — | — |
 | O05 | Wearable disclosure | — | — | — | — | OPEN | — | — | — |
@@ -151,7 +152,8 @@ December 15 and 16, 2026. These runs checked the scripts end to end on `1e930e9`
 candidate evidence and fill no ledger row.
 
 - Five builds from fresh clones of `1e930e9`, three artifacts-only and two full (the last full and
-  artifacts-only runs with the current scripts), produced identical files:
+  artifacts-only runs with the reviewed scripts, before git also ignored attributes files),
+  produced identical files:
 
   | file | SHA-256 |
   | --- | --- |
