@@ -83,7 +83,10 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    is the AVD you mean. Check that the SHA-256 of the candidate's `artifacts/app-debug.apk` and
    `artifacts/app-debug-androidTest.apk` match `artifacts/SHA256SUMS`. Remove any earlier install,
    whose data would change what the tests see: `adb -s emulator-NNNN uninstall com.spartan.test`,
-   then the same for `com.spartan` (a missing package is fine). Wake and unlock the screen
+   then the same for `com.spartan`, and check that
+   `adb -s emulator-NNNN shell pm list packages com.spartan` prints nothing: removing a package
+   that is not installed can print `Failure [DELETE_FAILED_INTERNAL_ERROR]`, as a failed removal
+   does. Wake and unlock the screen
    (`adb -s emulator-NNNN shell input keyevent KEYCODE_WAKEUP`, then `shell wm dismiss-keyguard`),
    install both APKs with `adb -s emulator-NNNN install -r -t <apk>`, and run
    `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`.
