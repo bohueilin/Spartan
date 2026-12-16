@@ -31,8 +31,8 @@ the iOS redesign lands. Use the Android values below in every external asset.
 | Surface | `#121817` | `#FFFFFF` | Cards (flat, 1dp `outlineVariant` hairline, no shadow) |
 | Hero | `#E7F3F0` | `#E7F3F0` | The one hero per screen, a soft teal tint in both themes (Calmer theme: `#EEF3F1`); text `#222222`, zones in their light text colors |
 | Outline | `#6B7D77` | `#738581` | Switch and field boundaries (≥3:1) |
-| Accent (deep teal) | `#84D5C4` | `#0B5D4E` | The one accent. Primary actions, brand. |
-| Green zone / Primed | `#38D07E` | text `#15693C` · ring/line `#1B7A4D` | Green recovery, completed check |
+| Accent (deep teal) | `#84D5C4` | `#0B5D4E` | The one accent. Primary actions, brand, the completed check. |
+| Green zone / Primed | `#38D07E` | text `#15693C` · ring/line `#1B7A4D` | Green recovery |
 | Yellow zone / Easy | `#E7B25A` | text `#875200` · chart line `#A36500` | Yellow recovery |
 | Red zone / Rest | `#E67A5A` | `#B3261E` | Red recovery |
 | Ink | `#EAF1EF` | `#222222` | Primary text |
@@ -48,7 +48,7 @@ uses SF. Use Inter for marketing art too. Wordmark tracking is **3** everywhere 
 caps). Full component and type reference: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
 **Motion:** spring-based and only on a state change — the verdict ring sweeps to the real score
-once a day, a chart draws in once per session, a checked action pops its green check. Nothing
+once a day, a chart draws in once per session, a checked action pops its teal check. Nothing
 loops except the loading pulse. Reduce-motion and the Calmer theme show the final state at once.
 Opacity fades keep the 140 / 220 / 420ms tweens.
 
