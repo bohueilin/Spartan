@@ -23,12 +23,12 @@
 # JAVA_HOME and ANDROID_HOME. Before it creates anything, the script stops if a Gradle init script
 # exists, if a JVM or Gradle option variable, an ORG_GRADLE_PROJECT_* variable or a SPARTAN_*,
 # WHOOP_*, GOOGLE_* or signing variable is set, or if ~/.gradle/gradle.properties sets anything but
-# Gradle runtime settings (org.gradle.*, except org.gradle.jvmargs) or writes a key with a backslash
-# escape or continuation. It also stops if the clone has local.properties or .env. It records key
-# NAMES, never values. Git runs without the caller's git configuration, attributes files and GIT_*
-# variables, so the clone holds the commit's exact bytes. Gradle runs offline with the default Gradle
-# user home, one task per invocation, never piped, under a lockf lock shared by candidate builds.
-# Everything is written below --out, a new folder outside every git work tree.
+# Gradle runtime settings (org.gradle.*, except org.gradle.jvmargs), writes a key with a backslash
+# escape or continuation, or holds a NUL byte. It reads .properties files as bytes, as Gradle does,
+# and records key NAMES, never values. It also stops if the clone has local.properties or .env. Git
+# ignores the caller's git configuration, attributes files and GIT_* variables. Gradle runs offline
+# with the default Gradle user home, one task per invocation, never piped, under a lockf lock shared
+# by candidate builds. Everything is written below --out, a new folder outside every git work tree.
 # Next step: inspect_artifacts.py. Exit status: 0 only if every task and check passed.
 set -euo pipefail
 
@@ -81,7 +81,7 @@ if run_git -C "$PARENT" rev-parse --git-dir > /dev/null 2>&1; then die "--out mu
 # Only key NAMES are ever printed. A configured value for any of these would change the candidate.
 is_sensitive() {
   local name
-  name=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
+  name=$(printf '%s' "$1" | LC_ALL=C tr '[:lower:]' '[:upper:]')
   case "$name" in
     SPARTAN_*|WHOOP_*|GOOGLE_*) return 0 ;;
     *SIGNING*|*KEYSTORE*|*STOREFILE*|*STORE_FILE*|*STOREPASSWORD*|*STORE_PASSWORD*) return 0 ;;
@@ -118,13 +118,18 @@ odd_trailing_backslashes() {
   while [ "${s%\\}" != "$s" ]; do s=${s%\\}; n=$((n + 1)); done
   [ $((n % 2)) -eq 1 ]
 }
-# Key names of a .properties file, split as java.util.Properties splits lines (CR, LF or CRLF).
-# Continuation lines belong to a value and are skipped. A key written with a backslash (an escape or
-# a continued key) is printed as written, and callers refuse it.
+# The lines of a .properties file, read as bytes (the C locale), since .properties files are
+# ISO-8859-1. CRLF, CR and LF each end a line, as in java.util.Properties.
+properties_lines() { LC_ALL=C sed $'s/\r$//' < "$1" | LC_ALL=C tr '\r' '\n'; }
+# Key names of a .properties file. Continuation lines belong to a value and are skipped. A key
+# written with a backslash (an escape or a continued key) is printed as written, and callers refuse
+# it. A file with a NUL byte fails (status 3): the shell would drop the byte, which
+# java.util.Properties keeps.
 property_names() {
-  local line continued=0
+  local line continued=0 LC_ALL=C
   [ -f "$1" ] || return 0
-  tr '\r' '\n' < "$1" | while IFS= read -r line || [ -n "$line" ]; do
+  LC_ALL=C tr -d '\000' < "$1" | LC_ALL=C cmp -s - "$1" || return 3
+  properties_lines "$1" | while IFS= read -r line || [ -n "$line" ]; do
     if [ "$continued" -eq 1 ]; then
       odd_trailing_backslashes "$line" || continued=0
       continue
@@ -146,7 +151,8 @@ for name in $(compgen -e); do
   esac
 done
 USER_PROPS="$HOME/.gradle/gradle.properties"
-USER_PROP_NAMES=$(property_names "$USER_PROPS")
+USER_PROP_NAMES=$(property_names "$USER_PROPS") ||
+  die "cannot read ~/.gradle/gradle.properties as Gradle reads it (a NUL byte?)"
 for name in $USER_PROP_NAMES; do
   case "$name" in
     *\\*|org.gradle.jvmargs) BLOCKED="$BLOCKED ~/.gradle/gradle.properties:$name" ;;
@@ -209,7 +215,9 @@ SHA=$(run_git -C "$CLONE" rev-parse HEAD)
 for f in local.properties .env; do
   [ ! -e "$CLONE/$f" ] || die "the clone contains $f"
 done
-for name in $(property_names "$CLONE/gradle.properties"); do
+COMMIT_PROP_NAMES=$(property_names "$CLONE/gradle.properties") ||
+  die "cannot read the commit's gradle.properties as Gradle reads it (a NUL byte?)"
+for name in $COMMIT_PROP_NAMES; do
   case "$name" in *\\*) die "the commit's gradle.properties writes a key with a backslash: $name" ;; esac
   if is_sensitive "$name"; then die "the commit's gradle.properties configures $name"; fi
 done
