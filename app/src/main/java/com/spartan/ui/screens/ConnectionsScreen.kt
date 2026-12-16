@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -221,13 +223,15 @@ private fun IntegrationCard(
     if (confirmDisconnect && disconnectWarning != null) {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            title = { Text(stringResource(R.string.connections_disconnect_dialog_title)) },
-            text = { Text(disconnectWarning) },
+            // Removing an import deletes the file's records, so it says so instead of "Disconnect".
+            title = { Text(stringResource(if (isImported) R.string.connections_remove_import_dialog_title else R.string.connections_disconnect_dialog_title)) },
+            // Scrolls at large text sizes rather than cutting off what stays and what goes.
+            text = { Text(disconnectWarning, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDisconnect = false
                     onDisconnect()
-                }) { Text(stringResource(R.string.connections_disconnect)) }
+                }) { Text(stringResource(if (isImported) R.string.connections_remove_import else R.string.connections_disconnect)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDisconnect = false }) { Text(stringResource(R.string.common_cancel)) }

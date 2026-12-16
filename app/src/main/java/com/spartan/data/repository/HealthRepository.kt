@@ -350,9 +350,11 @@ class HealthRepository @Inject constructor(
     }
 
     /**
-     * Disconnect = stop using the imported source: the raw cycle/workout tables are removed so
-     * syncs fall back to labeled sample data. Already-normalized readings remain the user's
-     * history (disconnecting never silently destroys data — deletion lives in Privacy).
+     * Remove import = stop using the imported source: the raw cycle/workout tables are removed.
+     * MainViewModel.disconnectWhoop then turns sample data off and clears today's open
+     * suggestions, so later syncs plan from no data rather than from the sample feed.
+     * Already-normalized readings remain the user's history until a later import replaces the
+     * same day and type, or Delete local data (Privacy) erases everything.
      */
     suspend fun clearImportedWhoopSource() {
         database.withTransaction {

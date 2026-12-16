@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import com.spartan.domain.engine.SafetyEngine
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.PrivacyScreen
 import com.spartan.ui.theme.SpartanTheme
@@ -62,5 +63,17 @@ class PrivacyScreenTest {
         showExport(31)
 
         composeRule.onNodeWithText("…and 1 more line, included when you share.").assertExists()
+    }
+
+    /** Integrations are off in every release build, not only in sample mode. */
+    @Test
+    fun privacySummary_namesTheDataSourcesWithoutASampleModeCaveat() {
+        composeRule.setContent { SpartanTheme { PrivacyScreen(MainUiState(), onShare = {}, onDelete = {}, onBack = {}) } }
+        val sources = "Plans use the WHOOP files you import, or clearly labeled sample data. " +
+            "A live connection, where offered, needs your consent."
+
+        composeRule.onNodeWithText(sources, substring = true).assertExists()
+        composeRule.onNodeWithText("disabled in sample mode", substring = true).assertDoesNotExist()
+        assertTrue(SafetyEngine().validateCopy(sources))
     }
 }

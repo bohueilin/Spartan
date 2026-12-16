@@ -53,7 +53,9 @@ Sharing an export, opening a video or submitting Play feedback involves another 
 or service. Release builds keep provider integrations off. A debug build can opt in
 with local configuration, and a live connection still needs consent.
 
-Removing a data source stops its use. **You → Privacy → Delete local data** removes
+Removing an import deletes its raw records and turns sample data off; saved readings
+stay until a new import replaces them or you delete local data.
+**You → Privacy → Delete local data** removes
 local records, the private photo, stored tokens and scheduled work. Provider data,
 gallery originals and copies already shared remain outside Spartan’s control.
 See the [privacy policy draft](docs/PRIVACY_POLICY.md) and [store readiness checklist](docs/V2_STORE_READINESS.md).

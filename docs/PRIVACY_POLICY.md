@@ -1,12 +1,12 @@
 # Spartan privacy policy — draft
 
-Prepared 2026-10-26. **Not yet effective or published.** Before publication, supply the developer identity and real monitored privacy contact, confirm the final release behavior, and approve a public policy URL. The repository has no verified public Spartan policy URL. The earlier support address was a placeholder and is not a contact channel.
+Prepared 2026-10-26; revised 2026-12-15. **Not yet effective or published.** Before publication, supply the developer identity and real monitored privacy contact, confirm the final release behavior, and approve a public policy URL. The repository has no verified public Spartan policy URL. The earlier support address was a placeholder and is not a contact channel.
 
 ## 1. What Spartan does
 
 Spartan is an independent, founder-led general-wellness planner. It helps you make a daily activity plan and review recorded wearable data and completed actions. It has no Spartan account or cloud backend. Data used for plans is held on your device; the developer does not receive your health records through a Spartan server.
 
-The current default version uses clearly labeled sample data until you choose to import your WHOOP data export. Live WHOOP and Google Calendar sign-in are disabled by default. An enabled integration would require an explicit connection and provider consent; it is not enabled by granting Android notification permission.
+At first launch you choose to import your WHOOP data export, explore a clearly labeled sample day, or continue without data and import later. A sample WHOOP day appears only when you choose it, at first launch or later in Connections, or on an install updated from an earlier version that already showed it; continuing without data shows no sample plan. This version does not offer live WHOOP or Google Calendar sign-in or Health Connect. Finding a time for an activity uses a sample calendar with example free/busy times, labeled "sample calendar"; it does not read or write your Google Calendar. An enabled integration would require an explicit connection and provider consent; it is not enabled by granting Android notification permission.
 
 ## 2. Data stored on your device
 
@@ -31,10 +31,11 @@ Health Connect's client library is present but its adapter is disabled and no He
 
 ## 4. Your controls
 
-- **Import and connection choice:** choose the files you import. No automatic upload of those files occurs. Sample mode works without importing your data.
-- **Disconnect:** stop a connected source and clear local credentials. Provider token revocation is best-effort; if offline, also revoke access in the provider's account settings. Disconnecting an imported WHOOP source removes raw imported cycle/workout records and returns plans to sample mode. Normalized measurement history can remain until you delete local data.
+- **Import and sample choice:** choose the files you import. No automatic upload of those files occurs. Exploring a sample day and continuing without data are separate choices: only the first shows sample data, and either way you can import later.
+- **Disconnect:** stop a connected source and clear local credentials. Provider token revocation is best-effort; if offline, also revoke access in the provider's account settings.
+- **Remove an import:** removing an imported WHOOP source deletes its raw cycle and workout records, clears today's unfinished suggestions based on them and turns sample data off, so plans wait for a new import or a renewed sample choice. The export files you picked are not changed. Readings already saved to your measurement history stay unless a later import replaces the same days and measurements or you delete local data.
 - **Photo controls:** Add photo, Change photo and Remove affect only Spartan's private photo. The gallery original remains yours.
-- **Delete local data:** clear app-held health/profile/plan records, preferences, credentials, the private photo, reminders and notifications, and return to first run. This does not delete original CSVs/photos, exports already shared, provider records or Play reviews. The operating system controls physical storage reclamation.
+- **Delete local data:** clear app-held health/profile/plan records, preferences, credentials, the private photo, reminders and notifications, and return to first run. One local entry noting that a deletion happened remains, and sample data stays off until you choose it again. This does not delete original CSVs/photos, exports already shared, provider records or Play reviews. The operating system controls physical storage reclamation.
 - **Export before deleting:** review the export preview and choose whether and where to share it. The text export is a record summary, not a complete backup; it excludes the private profile image and credentials.
 
 ## 5. Notifications and permissions

@@ -11,8 +11,8 @@ import kotlinx.coroutines.CancellationException
  * `whoop_cycles`) when live fails or has nothing yet, and sample data (a mock [delegate]) only
  * when nothing was imported — sample data never beats the user's own import.
  *
- * Disconnecting WHOOP clears `whoop_cycles`, which automatically reverts this client to the
- * delegate on the next sync.
+ * Removing an import clears `whoop_cycles`, which reverts this client to the delegate on the
+ * next sync. DailyPlanSync ignores a mock delegate's sample feed while sample data is off.
  */
 class LocalFirstWhoopClient(
     private val delegate: WhoopClient,

@@ -34,13 +34,18 @@ import com.spartan.ui.components.ScreenTitle
 import com.spartan.ui.screens.SampleDataChip
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.ConnectionsScreen
+import com.spartan.ui.screens.WhoopDisconnect
 import com.spartan.ui.screens.WhoopImportInfo
+import com.spartan.domain.engine.SafetyEngine
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import com.spartan.ui.screens.WhoopImportUiState
 import com.spartan.data.whoop.csv.WhoopCsvImporter
 import com.spartan.ui.screens.PrivacyScreen
 import com.spartan.ui.theme.SpartanTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,6 +140,42 @@ class WellnessPresentationTest {
         compose.onNodeWithText("1 day of imported", substring = true).assertExists()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(0, disconnects)
+    }
+
+    /** The confirmation matches MainViewModel.disconnectWhoop(REMOVE_IMPORT); see SourceRemovalTest. */
+    @Test
+    fun removingAnImport_saysWhatIsRemovedAndWhatStays() {
+        val actions = mutableListOf<WhoopDisconnect>()
+        val state = MainUiState(whoopConnected = true, whoopIsMock = false, whoopImportInfo = WhoopImportInfo(2, 20000, 20001))
+        compose.setContent {
+            SpartanTheme { ConnectionsScreen(state, {}, { actions += it }, {}, {}, {}, {}, {}, {}) }
+        }
+        compose.onNodeWithText("Disconnect").performClick()
+        val warning = "Remove 2 days of imported cycles and any imported workouts from Spartan? " +
+            "Your export files are not changed. " +
+            "Sample data turns off, and today’s unfinished suggestions based on this data are cleared. " +
+            "Saved readings stay unless a new import replaces them or you delete local data."
+        compose.onNodeWithText("Remove imported WHOOP data?").assertExists()
+        compose.onNodeWithText(warning).assertExists()
+        compose.onNodeWithText("Disconnect WHOOP?").assertDoesNotExist()
+        compose.onNodeWithText("from your plan?", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("from this device?", substring = true).assertDoesNotExist()
+        assertTrue(SafetyEngine().validateCopy(warning))
+        compose.onNodeWithText("Remove").performClick()
+        assertEquals(listOf(WhoopDisconnect.REMOVE_IMPORT), actions)
+    }
+
+    /** At 200% text on a small phone the whole warning is laid out: the dialog scrolls, never cuts it off. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text measurement; the legacy canvas never wraps
+    @Config(qualifiers = "w320dp-h640dp", fontScale = 2f)
+    fun removalWarning_isNeverCutOffAtDoubleTextSize() {
+        connections(MainUiState(whoopConnected = true, whoopIsMock = false, whoopImportInfo = WhoopImportInfo(2, 20000, 20001)))
+        compose.onNodeWithText("Disconnect").performScrollTo().performClick()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Saved readings stay", substring = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertFalse(layouts.single().didOverflowHeight)
     }
 
     @Test

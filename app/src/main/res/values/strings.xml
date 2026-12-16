@@ -201,9 +201,11 @@
     <string name="connections_connected_chip">CONNECTED</string>
     <string name="connections_disconnect">Disconnect</string>
     <string name="connections_disconnect_dialog_title">Disconnect WHOOP?</string>
+    <string name="connections_remove_import_dialog_title">Remove imported WHOOP data?</string>
+    <string name="connections_remove_import">Remove</string>
     <plurals name="connections_disconnect_import_warning">
-        <item quantity="one">Remove %1$d day of imported cycles and any imported workouts from your plan? Your saved metric history stays.</item>
-        <item quantity="other">Remove %1$d days of imported cycles and any imported workouts from your plan? Your saved metric history stays.</item>
+        <item quantity="one">Remove %1$d day of imported cycles and any imported workouts from Spartan? Your export files are not changed. Sample data turns off, and today’s unfinished suggestions based on this data are cleared. Saved readings stay unless a new import replaces them or you delete local data.</item>
+        <item quantity="other">Remove %1$d days of imported cycles and any imported workouts from Spartan? Your export files are not changed. Sample data turns off, and today’s unfinished suggestions based on this data are cleared. Saved readings stay unless a new import replaces them or you delete local data.</item>
     </plurals>
     <string name="connections_import_dismiss">Dismiss</string>
     <string name="connections_import_failed_body">None of the selected files looked like a WHOOP export. Pick the CSV files from your export (physiological_cycles, sleeps, workouts, journal_entries) and try again.</string>
@@ -310,7 +312,7 @@
     <string name="plan_title">Weekly plan</string>
 
     <!-- Privacy -->
-    <string name="privacy_body">Your health records and profile are stored on this device. Spartan has no cloud backend, account, analytics, advertising, or crash-reporting SDK. Optional integrations require your consent and are disabled in sample mode. Sharing an export or opening an external link involves the destination app. Google Play handles any rating or review you choose to submit.</string>
+    <string name="privacy_body">Your health records and profile are stored on this device. Spartan has no cloud backend, account, analytics, advertising, or crash-reporting SDK. Plans use the WHOOP files you import, or clearly labeled sample data. A live connection, where offered, needs your consent. Sharing an export or opening an external link involves the destination app. Google Play handles any rating or review you choose to submit.</string>
     <string name="privacy_delete">Delete</string>
     <string name="privacy_delete_data">Delete local data</string>
     <string name="privacy_delete_dialog_text">This deletes the health records, settings, and private profile photo held by Spartan. It does not delete gallery originals, shared exports, or provider records. This action cannot be undone.</string>

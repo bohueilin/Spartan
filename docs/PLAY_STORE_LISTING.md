@@ -23,7 +23,7 @@ Spartan turns your exported WHOOP data into a short daily wellness plan, with ti
 
 An independent, founder-led app, Spartan helps you choose manageable actions and look back on what you completed. It shows recorded recovery, sleep, strain, HRV, and resting heart rate alongside your own recent history. Your readings describe past activity; they do not predict your health or guarantee a result.
 
-Start with clearly labeled sample data, or import the CSV files from your WHOOP data export. The import is processed on your phone. No Spartan account or cloud backend is required. Live WHOOP and Google Calendar sign-in are not enabled in this version; calendar gaps in sample mode are examples.
+Import the CSV files from your WHOOP data export, explore a clearly labeled sample day, or continue without data and import later. The import is processed on your phone. No Spartan account or cloud backend is required. Live WHOOP and Google Calendar sign-in are not available in this version; the sample calendar uses example free/busy times.
 
 What you can do
 • Build a daily activity plan from imported recovery, sleep, and strain data
