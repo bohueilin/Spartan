@@ -3035,6 +3035,9 @@ def self_test():
             check("final_restore stops on a target that comes back as another device (WrongTarget)",
                   isinstance(final, WrongTarget)
                   and not (Path(tmp) / "final-other" / "settings-after.json").exists())
+            check("final_restore: that WrongTarget keeps the restore errors found before it",
+                  steps(getattr(final, "restore_errors", None) or [])[:3] == steps(gone)
+                  and "stopped" in final.restore_errors[-1])
             fake = FakeAdbd(None)
             dev = Device("emulator-0", Path(tmp) / "verb-timeout")
             dev._run = fake.run
@@ -3156,7 +3159,8 @@ def final_restore(d, snap):
         if not d.trusted:  # the restore ended without an answer from the target: check again
             d.guard()
         after = d.snapshot()
-    except WrongTarget:
+    except WrongTarget as e:
+        e.restore_errors = errors + ["settings not read after the final restore: stopped, %s" % e]
         raise
     except Exception as e:  # includes a target that does not answer
         return errors + ["settings not read after the final restore: %s" % e]
@@ -3307,6 +3311,8 @@ def main():
                     summary["final_restore_errors"] = [scrub(x) for x in final_restore(d0, snap)]
                 except WrongTarget as e:
                     summary["aborted"] = scrub(str(e))
+                    errors = getattr(e, "restore_errors", None) or ["restore stopped: %s" % e]
+                    summary["final_restore_errors"] = [scrub(x) for x in errors]
                 except Exception as e:
                     summary["final_restore_errors"] = [scrub("%s: %s" % (type(e).__name__, e))]
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
