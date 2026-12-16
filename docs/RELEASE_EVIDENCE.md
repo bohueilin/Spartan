@@ -21,12 +21,14 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    creates anything, the script stops, naming keys but never values, if configuration could reach
    the build: a JVM or Gradle option variable (`JAVA_TOOL_OPTIONS`,
    `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, `GRADLE_OPTS`), an `ORG_GRADLE_PROJECT_*`,
-   `SPARTAN_*`, `WHOOP_*`, `GOOGLE_*` or signing variable, a Gradle init script (hidden ones in
-   `~/.gradle/init.d` and any in the wrapper distribution's `init.d` included), or a
-   `~/.gradle/gradle.properties` key other than a Gradle runtime setting (`org.gradle.*`, except
-   `org.gradle.jvmargs`) or one written with a backslash escape or continuation. It also stops if
-   `HOME` is not the folder Java uses as `user.home`, where Gradle and Robolectric find `~`. The
-   clone must not contain `local.properties` or `.env`. Each Gradle task runs under `env -i`
+   `SPARTAN_*`, `WHOOP_*`, `GOOGLE_*` or signing variable, a Gradle init script (a `*.gradle`,
+   `*.gradle.kts` or `*.gradle.dcl` file in `~/.gradle/init.d` or in the wrapper distribution's
+   `init.d`, hidden ones included, also when `init.d` is a link), a `gradle.properties` in the
+   wrapper distribution, `~/.m2/settings.xml` (it can move the folder Robolectric downloads into),
+   or a `~/.gradle/gradle.properties` key other than a Gradle runtime setting (`org.gradle.*`,
+   except `org.gradle.jvmargs`) or one written with a backslash escape or continuation. It also
+   stops if `HOME` is not the folder Java uses as `user.home`, where Gradle and Robolectric find
+   `~`. The clone must not contain `local.properties` or `.env`. Each Gradle task runs under `env -i`
    with only `HOME`, a system `PATH`, `LANG`, `TMPDIR`, `JAVA_HOME` and `ANDROID_HOME`, so the
    candidate gets repository defaults plus those runtime settings, which the record lists by name.
    Gradle runs offline, one task per invocation, under a lock (`~/.gradle/spartan-candidate.lock`)

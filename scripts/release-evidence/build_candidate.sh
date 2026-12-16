@@ -22,7 +22,8 @@
 # (recorded by name), and from the environment only HOME, PATH (system folders), LANG, TMPDIR,
 # JAVA_HOME and ANDROID_HOME. Before it creates anything, the script stops if a Gradle init script
 # exists (in ~/.gradle, in its init.d, hidden ones included, or in a wrapper distribution's
-# init.d), if a JVM or Gradle option variable, an ORG_GRADLE_PROJECT_* variable or a SPARTAN_*,
+# init.d), if a wrapper distribution has its own gradle.properties, if ~/.m2/settings.xml exists,
+# if a JVM or Gradle option variable, an ORG_GRADLE_PROJECT_* variable or a SPARTAN_*,
 # WHOOP_*, GOOGLE_* or signing variable is set, if ~/.gradle/gradle.properties sets anything but
 # Gradle runtime settings (org.gradle.*, except org.gradle.jvmargs), writes a key with a backslash
 # escape or continuation, or holds a NUL byte, or if HOME is not the folder Java uses as user.home
@@ -62,7 +63,7 @@ while [ $# -gt 0 ]; do
     --qa-keystore) QA_KEYSTORE=${2:-}; shift 2 ;;
     --qa-alias) QA_ALIAS=${2:-}; shift 2 ;;
     --min-free-gib) MIN_FREE_GIB=${2:-}; shift 2 ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -166,18 +167,30 @@ INIT_SCRIPTS=""
 for f in "$HOME/.gradle/init.gradle" "$HOME/.gradle/init.gradle.kts"; do
   if [ -e "$f" ]; then INIT_SCRIPTS="$INIT_SCRIPTS ${f#"$HOME"/}"; fi
 done
-# Gradle also runs init.d scripts, hidden ones included, and those in the init.d folder of the
-# wrapper's Gradle distribution, which holds only readme.txt as shipped. (set -e holds in the
-# subshell, hence || true: a missing init.d must not end the listing.)
+# Gradle also runs the script files (*.gradle, *.gradle.kts, *.gradle.dcl) in init.d, hidden ones
+# included, and in the init.d folder of the wrapper's Gradle distribution, which holds only
+# readme.txt as shipped. It follows an init.d that is a link, so find does too (-H). (set -e holds
+# in the subshell, hence || true: a missing init.d must not end the listing.)
+init_scripts_in() {
+  find -H "$1" -mindepth 1 -maxdepth 1 \
+    \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.gradle.dcl' \)
+}
 while IFS= read -r f; do
   INIT_SCRIPTS="$INIT_SCRIPTS ${f#"$HOME"/}"
 done < <(
-  find "$HOME/.gradle/init.d" -mindepth 1 -maxdepth 1 2> /dev/null || true
+  init_scripts_in "$HOME/.gradle/init.d" 2> /dev/null || true
   for d in "$HOME"/.gradle/wrapper/dists/*/*/*/init.d; do
-    if [ -d "$d" ]; then find "$d" -mindepth 1 -maxdepth 1 ! -name readme.txt || true; fi
+    if [ -d "$d" ]; then init_scripts_in "$d" || true; fi
   done
 )
 [ -z "$INIT_SCRIPTS" ] || BLOCKED="$BLOCKED init-scripts:$INIT_SCRIPTS"
+# Gradle also reads a distribution's gradle.properties (lowest precedence); stock ones have none.
+for f in "$HOME"/.gradle/wrapper/dists/*/*/*/gradle.properties; do
+  if [ -e "$f" ]; then BLOCKED="$BLOCKED gradle-distribution-properties:${f#"$HOME"/}"; fi
+done
+# Robolectric downloads into the localRepository that ~/.m2/settings.xml names, which the jar check
+# below would not see.
+if [ -e "$HOME/.m2/settings.xml" ]; then BLOCKED="$BLOCKED maven-settings:.m2/settings.xml"; fi
 [ -z "$BLOCKED" ] || die "configuration would reach the candidate build; unset or remove (names only):$BLOCKED"
 
 # Toolchain: JDK 17 and the Android SDK, from the environment.
