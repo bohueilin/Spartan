@@ -11,10 +11,12 @@ Safety
   read of the target's properties runs until they show ro.boot.qemu=1 (or ro.kernel.qemu=1), a
   non-empty AVD name given with --avd (ro.boot.qemu.avd_name or ro.kernel.qemu.avd_name) and an
   English locale. The check is repeated before every scenario, before every restore and after
-  every adbd restart (only the wait for adbd and an `id -u` read run before it). A physical phone
-  can never pass it. A target that answers with another identity stops the run at once, restoring
-  nothing more; one that does not answer ends the scenario as ERROR, and the restore is still
-  attempted (a restore step that finds no answer is skipped and counted as a restore error).
+  every adbd restart, also one whose root or unroot call timed out (only the wait for adbd and an
+  `id -u` read run before it). A physical phone can never pass it. A target that answers with
+  another identity stops the run at once, restoring nothing more; the scenario keeps the restore
+  errors found before that. One that does not answer ends the scenario as ERROR, and the restore
+  is still attempted (a restore step that finds no answer is skipped and counted as a restore
+  error).
 - One run per serial: the driver holds an exclusive flock(2) on spartan-emulator-acceptance-
   SERIAL.lock in --lock-dir (default: the system temporary folder, tempfile.gettempdir(), which
   follows TMPDIR) for the whole run and prints the file's path. The file is opened without
@@ -40,10 +42,11 @@ Safety
   after a failure, an exception or SIGTERM: animation scales, font scale, display size and
   density, rotation, airplane mode, Wi-Fi, mobile data, automatic time and time zone, the time
   zone, the wall clock (to the host's), colour correction and adb root. Every restore is read
-  back, and a difference counts as a restore error. Airplane mode is read back when it is set
-  (on means no default network is left). Files the driver puts in shared storage are deleted and
-  dropped from the media store. Battery and Doze overrides are reset only when they were not
-  already overridden before the run.
+  back, and a difference counts as a restore error. After a restore with errors the driver waits
+  and restores once more; if errors remain, no later scenario runs. Airplane mode is read back
+  when it is set (on means no default network is left). Files the driver puts in shared storage
+  are deleted and dropped from the media store. Battery and Doze overrides are reset only when
+  they were not already overridden before the run.
 - --out must be a new or empty folder outside any git work tree. summary.json records file
   names and SHA-256 hashes, not host paths.
 - Time zones: the zone-dependent scenarios (reminder, reminder-*, time-rollover) set TEST_ZONE
@@ -118,6 +121,7 @@ REMOTE_FIXTURES = "/sdcard/Download/" + SYNTH
 REMOTE_PICTURES = "/sdcard/Pictures"
 IMAGES = "content://media/external/images/media"
 LEGACY_REMOTE = ("/sdcard/acc-ui.xml",)  # left by earlier versions of this driver
+RESTORE_RETRY_WAIT = 30  # seconds before a restore that left errors runs once more
 WHOOP_FILES = ("physiological_cycles.csv", "sleeps.csv", "workouts.csv", "journal_entries.csv")
 REMINDER_TITLES = ("Exercise", "Health logging")
 FREQUENCIES = ("Daily", "Weekdays", "Weekends", "Custom")
@@ -777,8 +781,10 @@ class Device:
         return self.sh("id -u", check=False).strip() == "0"
 
     def _restart_adbd(self, verb, want_root):
-        self.adb(verb, check=False, timeout=60)
-        self.trusted = False  # adbd restarts: nothing but getprop until the check passes again
+        try:
+            self.adb(verb, check=False, timeout=60)
+        finally:  # adbd may restart even when the call timed out
+            self.trusted = False  # only wait-for-device, id -u and getprop until the check passes again
         end = time.time() + 60
         while time.time() < end:
             time.sleep(1.5)
@@ -1303,7 +1309,7 @@ class Device:
         after an adbd restart that did not come back, each later step first repeats the emulator
         check and is skipped (an error) while the target does not answer. Returns the failures and
         every difference left. Raises WrongTarget, restoring nothing more, when the target answers
-        as another device."""
+        as another device; its restore_errors holds what was found before that."""
         try:
             self.guard()
         except Fail as e:  # no answer: nothing can be restored now
@@ -1311,15 +1317,16 @@ class Device:
         errors = []
 
         def step(name, fn):
-            if not self.trusted:  # an earlier step's adbd restart did not come back
-                try:
-                    self.guard()  # WrongTarget (another identity) propagates
-                except Fail as e:
-                    errors.append("%s: skipped, %s" % (name, e))
-                    return
             try:
+                if not self.trusted:  # an earlier step's adbd restart did not come back
+                    try:
+                        self.guard()
+                    except Fail as e:
+                        errors.append("%s: skipped, %s" % (name, e))
+                        return
                 fn()
-            except WrongTarget:
+            except WrongTarget as e:  # another identity: stop here, keeping what was found so far
+                e.restore_errors = errors + ["%s: stopped, %s" % (name, e)]
                 raise
             except Exception as e:  # includes adb timeouts
                 errors.append("%s: %s" % (name, e))
@@ -2124,13 +2131,18 @@ def sc_tablet(d, a):
     time.sleep(2)
     d.refresh_size()
     onboard_sample(d)
-    nav = d.nav()
-    layout = {"portrait_navigation": nav["layout"] if nav else None}
-    seen, errors = visit_all(d, "tablet-portrait")
-    d.sh("settings put system accelerometer_rotation 0")
+    d.sh("settings put system accelerometer_rotation 0")  # the driver sets each orientation itself
+    layout = {}
+    nodes, layout["portrait_reached"], _ = d.rotate(0, "tablet-check-portrait")
+    nav = d.nav(nodes)
+    layout["portrait_navigation"] = nav["layout"] if nav else None
+    if layout["portrait_reached"]:
+        seen, errors = visit_all(d, "tablet-portrait")
+    else:  # captures would be mislabelled landscape pages
+        seen, errors = {}, ["portrait: the display did not turn to portrait"]
     try:
         d.tab("Today")
-        nodes, layout["landscape_reached"], _ = d.rotate(1, "tablet-landscape")
+        nodes, layout["landscape_reached"], _ = d.rotate(1, "tablet-check-landscape")
         nav = d.nav(nodes)
         layout["landscape_navigation"] = nav["layout"] if nav else None
         if not layout["landscape_reached"]:  # captures would be mislabelled portrait pages
@@ -2945,28 +2957,33 @@ def self_test():
 
     # restore() when adbd is not back from `adb unroot` within the wait (no adb is run): a fake
     # answers like the emulator, then not at all until the wait has timed out, then as back_as (an
-    # AVD name), or never (None).
+    # AVD name), or never (None). With wake_on_getprop=N it stays silent through the wait and the
+    # first N-1 property reads after it, and answers as back_as from the Nth.
     class FakeAdbd:
-        def __init__(self, back_as):
+        def __init__(self, back_as, wake_on_getprop=None):
             self.back_as, self.avd, self.up, self.root, self.ran = back_as, "testavd", True, False, []
+            self.wake_on_getprop, self.down_getprops = wake_on_getprop, 0
 
         def run(self, args, timeout):
             self.ran.append(" ".join(args))
             if args[0] == "unroot":
                 self.up = self.root = False
             elif args[0] == "wait-for-device":
-                if self.back_as:
+                if self.back_as and not self.wake_on_getprop:
                     self.up, self.avd = True, self.back_as
                 raise Fail("adb wait-for-device timed out after %ss" % timeout)
             elif not self.up:
-                return subprocess.CompletedProcess(args, 1, b"", b"error: device offline")
+                self.down_getprops += args[-1] == "getprop"
+                if not self.wake_on_getprop or self.down_getprops < self.wake_on_getprop:
+                    return subprocess.CompletedProcess(args, 1, b"", b"error: device offline")
+                self.up, self.avd = True, self.back_as
             out = {"getprop": props.replace("testavd", self.avd), "id -u": "0\n" if self.root else "2000\n",
                    "date +%s": "%d\n" % round(time.time()), "wm size": "Physical size: 1080x2400\n"}.get(args[-1], "")
             return subprocess.CompletedProcess(args, 0, out.encode(), b"")
 
-    def after_unroot(back_as, how, folder):
+    def after_unroot(back_as, how, folder, wake_on_getprop=None):
         """how(device, snapshot) for a snapshot taken unrooted, on a fake rooted since."""
-        fake = FakeAdbd(back_as)
+        fake = FakeAdbd(back_as, wake_on_getprop)
         dev = Device("emulator-0", folder)
         dev._run = fake.run
         dev.cleanup_driver_files = dev.airplane = lambda *a: None  # not under test
@@ -3001,8 +3018,12 @@ def self_test():
             check("restore: adbd back late: the error stays, the later steps and the read-back run",
                   steps(back) == ["adb root"] and dev.trusted
                   and "shell dumpsys battery" in fake.ran[fake.ran.index("unroot"):])
+            other = after_unroot("otheravd", Device.restore, Path(tmp) / "other")[2]
             check("restore: adbd back as another device still stops the run (WrongTarget)",
-                  isinstance(after_unroot("otheravd", Device.restore, Path(tmp) / "other")[2], WrongTarget))
+                  isinstance(other, WrongTarget))
+            check("restore: that WrongTarget keeps the errors found before it",
+                  steps(getattr(other, "restore_errors", None)) == ["adb root", "screen size"]
+                  and "stopped" in other.restore_errors[-1])
             final = after_unroot(None, final_restore, Path(tmp) / "final-gone")[2]
             check("final_restore keeps the restore errors and adds that the settings were not read",
                   steps(final)[:3] == steps(gone) and len(final) == 4 and final[3].startswith("settings not read")
@@ -3010,6 +3031,31 @@ def self_test():
             final = after_unroot("testavd", final_restore, Path(tmp) / "final-back")[2]
             check("final_restore reads the settings once the target answers again",
                   final == back and (Path(tmp) / "final-back" / "settings-after.json").is_file())
+            # silent through restore()'s last two steps; only final_restore's own check finds it back
+            final = after_unroot("testavd", final_restore, Path(tmp) / "final-late", wake_on_getprop=3)[2]
+            check("final_restore checks the target again itself and then reads the settings",
+                  steps(final) == steps(gone) and (Path(tmp) / "final-late" / "settings-after.json").is_file())
+            final = after_unroot("otheravd", final_restore, Path(tmp) / "final-other", wake_on_getprop=3)[2]
+            check("final_restore stops on a target that comes back as another device (WrongTarget)",
+                  isinstance(final, WrongTarget)
+                  and not (Path(tmp) / "final-other" / "settings-after.json").exists())
+            fake = FakeAdbd(None)
+            dev = Device("emulator-0", Path(tmp) / "verb-timeout")
+            dev._run = fake.run
+            dev.guard()
+
+            def unroot_times_out(args, timeout, run=fake.run):
+                out = run(args, timeout)
+                if args[0] == "unroot":  # adbd restarts, but the call itself was killed
+                    raise Fail("adb unroot timed out after %ss" % timeout)
+                return out
+            dev._run = unroot_times_out
+            try:
+                dev._restart_adbd("unroot", False)
+            except Fail:
+                pass
+            check("an adbd restart whose own call timed out still leaves the target unchecked",
+                  not dev.trusted)
     finally:
         time.sleep = sleep
         ALLOWED_AVDS.clear()
@@ -3207,7 +3253,7 @@ def main():
             print("REFUSING: could not read the settings to restore later: %s" % e, file=sys.stderr)
             return 2
         d0.write("settings-before.json", redacted(snap))
-        aborted = None
+        aborted = stopped = None
         try:
             for s in a.scenarios:
                 d = Device(a.serial, out / s)
@@ -3235,11 +3281,26 @@ def main():
                     if d.skipped_shots:
                         res["screenshots_skipped_app_not_in_front"] = d.skipped_shots
                     summary["results"][s] = res
-                errors = d0.restore(snap)  # raises WrongTarget (restoring nothing more) on another device
-                if errors:
-                    res["restore_errors"] = [scrub(x) for x in errors]
+                key = "restore_errors"
+                try:  # restore() raises WrongTarget (restoring nothing more) on another device
+                    errors = d0.restore(snap)
+                    if errors:  # never start a scenario on a device left changed: wait, then once more
+                        res[key] = [scrub(x) for x in errors]
+                        key = "restore_retry_errors"
+                        time.sleep(RESTORE_RETRY_WAIT)
+                        errors = d0.restore(snap)
+                        if errors:
+                            res[key] = [scrub(x) for x in errors]
+                            stopped = "the restore after %s did not complete, so no later scenario ran" % s
+                except WrongTarget as e:
+                    res[key] = [scrub(x) for x in getattr(e, "restore_errors", None) or ["restore stopped: %s" % e]]
+                    raise
                 print("%-14s %s (%ss)" % (s, res["result"], res["seconds"]), flush=True)
                 d0.write("summary.json", summary)
+                if stopped:
+                    summary["stopped"] = scrub(stopped)
+                    print("STOPPED: %s" % stopped, file=sys.stderr)
+                    break
         except WrongTarget as e:
             aborted = str(e)
             summary["aborted"] = scrub(aborted)
@@ -3255,7 +3316,8 @@ def main():
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             d0.write("summary.json", summary)
     results = [r["result"] for r in summary["results"].values()]
-    restore_ok = not summary.get("aborted") and not summary.get("final_restore_errors") and \
+    restore_ok = not summary.get("aborted") and not summary.get("stopped") and \
+        not summary.get("final_restore_errors") and \
         not any(r.get("restore_errors") for r in summary["results"].values())
     if any(r in ("FAIL", "ERROR") for r in results) or not restore_ok or len(results) < len(a.scenarios):
         return 1

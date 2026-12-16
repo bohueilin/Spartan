@@ -70,7 +70,8 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    before every scenario and every restore, the driver checks that the target is an emulator
    running the named AVD, so a physical phone cannot pass. It holds a lock per emulator, uses
    synthetic inputs only, restores every device setting it changes (also after a failure) and
-   keeps only `com.spartan` records in the evidence. Each scenario ends PASS, FAIL, ERROR,
+   keeps only `com.spartan` records in the evidence. A restore that leaves an error runs once
+   more, and if an error remains, no later scenario runs. Each scenario ends PASS, FAIL, ERROR,
    INCONCLUSIVE (with the reason) or CAPTURED (screens for human review; nothing else is
    claimed). `--list` names the scenarios, and `--self-test` checks the driver's helpers offline.
    The driver needs a POSIX host and Python 3.9 or later, standard library only.
