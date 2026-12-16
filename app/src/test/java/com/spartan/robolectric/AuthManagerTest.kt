@@ -14,6 +14,7 @@ import com.spartan.data.calendar.CalendarConfig
 import com.spartan.data.healthconnect.HealthConnectSource
 import com.spartan.data.local.AppDatabase
 import com.spartan.data.repository.HealthRepository
+import com.spartan.data.security.EncryptedTokenStore
 import com.spartan.data.security.InMemoryTokenStore
 import com.spartan.data.security.SecureTokenStore
 import com.spartan.data.security.SecureTokenStore.Companion.GOOGLE_ACCESS
@@ -39,6 +40,7 @@ import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -168,6 +170,19 @@ class AuthManagerTest {
         } finally {
             db.close()
         }
+    }
+
+    /** Over a build that saved tokens, an offline build keeps the Keystore store, so the erase reaches them. */
+    @Test
+    fun releaseAndDefaultBuilds_useTheKeystoreStoreOnlyWhenATokenFileExists() {
+        if (!BuildConfig.USE_MOCK_WHOOP || !BuildConfig.USE_MOCK_CALENDAR) return // a live debug build always uses it
+        val inMemory = InMemoryTokenStore()
+        val encrypted = EncryptedTokenStore(context) // opens the Keystore only when first used
+        fun chosen() = AppModule.provideSecureTokenStore(context, dagger.Lazy { inMemory }, dagger.Lazy { encrypted })
+
+        assertSame(inMemory, chosen())
+        context.getSharedPreferences("spartan_secure_tokens", Context.MODE_PRIVATE).edit().putString("k", "v").commit()
+        assertSame(encrypted, chosen())
     }
 
     @Test
