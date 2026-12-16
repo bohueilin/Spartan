@@ -111,7 +111,7 @@ release-evidence scripts, so they are not the candidate (Candidate rules).
 - **Rebuild.** 10:42:01 UTC: `--artifacts-only` from another clean clone gave the same APK, AAB,
   mapping and SDK-list hashes.
 - **Inspection.** `inspect_artifacts.py --candidate`: 72 checks, 0 failed.
-- **Script notes.** Three later commits tighten `build_candidate.sh`; none fixes anything that
+- **Script notes.** Four later commits tighten `build_candidate.sh`; none fixes anything that
   affected this build. `48981ca` reads `.properties` files as bytes. At `7a7d86d`, under a UTF-8
   locale, a byte that is not valid UTF-8 could hide later keys from the refusal checks; this build
   ran with no `LANG` or `LC_*` variable, and the committed `gradle.properties` is valid UTF-8.
@@ -120,43 +120,54 @@ release-evidence scripts, so they are not the candidate (Candidate rules).
   to `user.home`, with no init script in any of those places, and neither properties file holds a
   vertical tab. `545dc20` also refuses init scripts in an `init.d` that is a link, a wrapper
   distribution's own `gradle.properties` and `~/.m2/settings.xml`. The build machine has none of
-  them.
+  them. `422eda4` also refuses `~/.gradle/init.gradle.dcl`, which it does not have either.
 - **Device acceptance.** The QA copy on three emulators of the AVD `nqs60test` (Android 15, API 35,
   arm64 userdebug, build `AE3A.240806.043`; 1080x2400 unless a row says otherwise), driven on
   December 16, 2026 by `scripts/release-evidence/emulator_acceptance.py` at `4d7b3de` (SHA-256
-  `66bc226249d42546a5fcdb9922b5fa8a3fcb7b7085cc7268176cd0949dc04740`). All 18 scenarios ran: 14
-  PASS, 3 CAPTURED (the small screen, the tablet, and the grayscale, 200% text and reduced-motion
-  aids for H03–H05) and 1 FAIL. Every device setting the driver changed was restored and read back.
-  A later commit, `8392b0d`, changes what the driver does when adbd or a restore fails, and makes
-  the tablet scenario turn the display to portrait itself. None of that happened in this run: no
-  restore reported an error, no run lost its emulator, and the tablet run started in portrait (its
-  portrait captures are 1600x2560).
+  `66bc226249d42546a5fcdb9922b5fa8a3fcb7b7085cc7268176cd0949dc04740`). emu-a ran from 13:22 to
+  13:45 UTC, before that commit was made at 13:46:57 UTC, on a copy saved with the same SHA-256;
+  `acceptance/driver/PROVENANCE.txt` records which copy each emulator ran, which the run summaries
+  do not. All 18 scenarios ran: 14 PASS, 3 CAPTURED (the small screen, the tablet, and the 200%
+  text and reduced-motion aids for H04 and H05) and 1 FAIL. Every device setting the driver
+  changed was restored and read back. Later commits change the driver. `8392b0d` and `07a9481`
+  change what it does and records when adbd or a restore fails, and `8392b0d` makes the tablet
+  scenario turn the display to portrait itself. None of that happened in this run: no restore
+  reported an error, no run lost its emulator, and the tablet run started in portrait (its
+  portrait captures are 1600x2560). `d44db62` captures Reminders first, which opens the You tab's
+  Plan group for the tabs that follow (E09, E10). The aids scenario also turned on the grayscale
+  filter, but its captures came out in color: the filter is a display transform that screenshots
+  leave out. A later check on the same emulator image found SurfaceFlinger holding the grayscale
+  matrix while neither `screencap` nor the emulator console's screenshot showed it. `e57e5ff`
+  drops that pass; H03 needs a person looking at a device's screen.
 - **Failures.** E07: just after midnight the evening reflection sheet ("How did today feel?") opened
   for the new day, at 00:00:51, and the app closed it again. The hour and the date come from two
   separate once-a-minute loops in `MainViewModel`, so for up to a minute after midnight the app can
   pair the old hour with the new date. The defect is older than this build and needs its own fix and
   test. E09: on a 720x1552 screen at 200% text, the "Lab results" heading on Insights and the "Sleep
   performance" trend title on Progress break inside a word. Nothing is cut off, and at 1080x2400
-  both wrap between words.
+  both wrap between words. The supplementary run found two more on the You tab, in the
+  "High-pressure windows" heading and in "breathing-reset" in its text.
 - **Not the final candidate.** `7a7d86d` has a blank in-app policy link (O02) and the version that
   QA builds already used (O11). The owner's decisions add a code commit before the store build: the
   policy URL default at least, and O11's version or O12's service if either changes. That commit
   makes a new candidate, and every E row must be run again on it (Candidate rules).
 - **Evidence.** The lead keeps it outside the repository, in a folder named
   `Spartan-evidence/candidate-7a7d86d/` beside the checkout. The evidence paths in the ledger are
-  relative to that folder. `acceptance/` holds the runs above. `acceptance-early-driver-ef10cd76/`
-  and `acceptance-driver-b0ae6228/` hold earlier runs with superseded driver versions and fill no
+  relative to that folder. `acceptance/` holds the runs above. `acceptance-supplement-e57e5ff/`
+  holds the small-screen, tablet and aids scenarios run again on the same QA copy with the driver
+  at `e57e5ff`, for the You tab's Plan rows (E09, E10). `acceptance-early-driver-ef10cd76/` and
+  `acceptance-driver-b0ae6228/` hold earlier runs with superseded driver versions and fill no
   row.
 - **Reviewer.** The lead (Claude) ran and checked every filled row, including the screens that the
   driver only captures. The owner has not reviewed them yet.
 
 | file | SHA-256 |
 | --- | --- |
-| `artifacts/app-release.aab` | `876ee2a60c87bbbc49f04d50fd65729b3fde6e4d3e61832537afda046d3b4b84` |
-| `artifacts/app-release-unsigned.apk` | `4e4ecf643117d12dd9c47225e87822907e81d82c2f5915abe0de386c1e9f4feb` |
-| `artifacts/mapping.txt` | `bf8fed25877e05ed1ae9f0470d7f210d10efc66fe8b135ee5a1f131d10f9acec` |
-| `artifacts/app-debug.apk` | `36fd2c51b5373218a8a3002a3b0326436b0bbac297eeeae26ad908b8e1d82cbc` |
-| `qa-only/spartan-7a7d86d2b664-QA-ONLY-debug-signed.apk` (QA only, never uploaded) | `cc31e8cbc4e0c07b2e2254213e991124887f9f16d214cd7bfbd13d003f0ae09e` |
+| `candidate/artifacts/app-release.aab` | `876ee2a60c87bbbc49f04d50fd65729b3fde6e4d3e61832537afda046d3b4b84` |
+| `candidate/artifacts/app-release-unsigned.apk` | `4e4ecf643117d12dd9c47225e87822907e81d82c2f5915abe0de386c1e9f4feb` |
+| `candidate/artifacts/mapping.txt` | `bf8fed25877e05ed1ae9f0470d7f210d10efc66fe8b135ee5a1f131d10f9acec` |
+| `candidate/artifacts/app-debug.apk` | `36fd2c51b5373218a8a3002a3b0326436b0bbac297eeeae26ad908b8e1d82cbc` |
+| `candidate/qa-only/spartan-7a7d86d2b664-QA-ONLY-debug-signed.apk` (QA only, never uploaded) | `cc31e8cbc4e0c07b2e2254213e991124887f9f16d214cd7bfbd13d003f0ae09e` |
 | previous QA build used by `upgrade` (the December 12 QA APK, embeds `0daeb83`) | `917ba2a0eecf75ddb717bc031821c7fb641a6d6d164cd0a5100179e4e180cb13` |
 
 ## Ledger
@@ -171,17 +182,17 @@ Leave every unrun check open.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | E01 | Rebuild the exact candidate from a clean clone; hash the APK and AAB | Build host: macOS 27.2.1 arm64, JDK 17.0.19, Gradle 8.13 offline | — | APK `4e4ecf64…`, AAB `876ee2a6…` | `7a7d86d` | PASS | `candidate/build-record.txt` (full mode, every task and check passed); `rebuild-artifacts-only/` gave the same APK, AAB, mapping and SDK-list hashes | lead (Claude) | 2026-12-16 |
 | E02 | Upgrade in place over the prior QA build; data and reminders kept | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…`; previous QA build `917ba2a0…` | `7a7d86d` | PASS | `acceptance/emu-b/upgrade/`: updated in place over the December 12 QA build (versionCode 2 both times, O11); first-install time kept, no onboarding, dismissed reminder offer stayed dismissed, Exercise 07:35 Daily kept with the same job and next run, sample day unchanged; 12 of 12 checks | lead (Claude) | 2026-12-16 |
-| E03 | Clean install and first-launch choices | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-a, 1080x2400, airplane mode | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-a/clean-install/`: installed APK equals the QA copy, three onboarding choices shown; `acceptance/emu-a/sample-tabs/`: each tab selected, SAMPLE DATA chip and disclaimer on Today | lead (Claude) | 2026-12-16 |
+| E03 | Clean install and first-launch choices | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-a, 1080x2400, airplane mode | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-a/clean-install/`: installed APK equals the QA copy, three onboarding choices shown; `acceptance/emu-a/sample-tabs/`: each tab selected, SAMPLE DATA chip and disclaimer on Today. "Continue without data" was shown but not chosen on the device; `WellnessPresentationTest` and `SourceRemovalTest.continuingWithoutData_isNotSampleMode` cover that choice in the release unit tests (E20) | lead (Claude) | 2026-12-16 |
 | E04 | Offline import and retry (fixture set A) | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400, airplane mode | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-b/import/`: after the refused `bad.csv`, set A imported offline; Today shows set A's own 70% recovery for Dec 16 with no SAMPLE label | lead (Claude) | 2026-12-16 |
 | E05 | Stale input (fixture set S) and an unknown file (`bad.csv`) | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400, airplane mode | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-b/import/`: `bad.csv` refused with "Import didn't work" and what to pick instead; set S (newest Dec 13) shows "Waiting on newer WHOOP data · newest from Sun, Dec 13" | lead (Claude) | 2026-12-16 |
-| E06 | Denial of a previously enabled permission (notifications) | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-c/notif-revoke/`: granted, then revoked in system settings; Reminders shows the denied note and the saved 07:35 Daily Exercise reminder stays on. `acceptance/emu-c/notif-deny/`: denied at the offer's prompt; permission stays off and Reminders says so | lead (Claude) | 2026-12-16 |
+| E06 | Denial of a previously enabled permission (notifications) | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-c/notif-revoke/`: granted, then revoked, both with `pm` over adb, not through the app's prompt or the Settings screen; Reminders shows the denied note and the saved 07:35 Daily Exercise reminder stays on. `acceptance/emu-c/notif-deny/`: denied at the offer's prompt; permission stays off and Reminders says so | lead (Claude) | 2026-12-16 |
 | E07 | Time changes: time zone, daylight saving and manual clock | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-a and emu-b, 1080x2400; clock and zone set by the driver | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | FAIL | `acceptance/emu-a/time-rollover/`: the date header follows midnight in the foreground and after a resume, and zone moves both ways, but the evening reflection sheet opened at 00:00:51 for the new day (app defect older than this build; Candidate section); `acceptance/emu-b/reminder-zone/` and `reminder-dst/`: PASS | lead (Claude) | 2026-12-16 |
 | E08 | Rotation | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-a, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-a/rotation/`: each of the four tabs stays selected in landscape and back in portrait; after process death the task returns to Insights | lead (Claude) | 2026-12-16 |
-| E09 | Small phone layout | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c, 720x1552 at 200% text | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | FAIL | `acceptance/emu-c/small-200/`, reviewed by the lead: nothing is cut off or overlaps on any tab or Reminders, but two headings break inside a word, "Lab result/s" on Insights and "Sleep performanc/e" on Progress (cosmetic; at 1080x2400 and 200% they wrap between words) | lead (Claude) | 2026-12-16 |
-| E10 | Tablet layout | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c, 1600x2560, portrait and landscape | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-c/tablet/`, reviewed by the lead: every tab and Reminders in both orientations with the navigation rail, nothing cut off or overlapping | lead (Claude) | 2026-12-16 |
+| E09 | Small phone layout | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c, 720x1552 at density 360 and 200% text | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | FAIL | `acceptance/emu-c/small-200/`, reviewed by the lead: nothing is cut off or overlaps on any tab or Reminders, but two headings break inside a word, "Lab result/s" on Insights and "Sleep performanc/e" on Progress (cosmetic; at 1080x2400 and 200% they wrap between words). These captures show the You tab's Plan group collapsed; `acceptance-supplement-e57e5ff/emu-a/small-200/`, the same QA copy driven by `e57e5ff`, shows it open: nothing on the You tab is cut off or overlaps, but its "High-pressure windows" row breaks inside two more words, "High-pressur/e windows" and "breathing-rese/t nudge" | lead (Claude) | 2026-12-16 |
+| E10 | Tablet layout | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-c, 1600x2560 at density 320, portrait and landscape | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-c/tablet/`, reviewed by the lead: every tab and Reminders in both orientations with the navigation rail, nothing cut off or overlapping. The portrait captures show the You tab's Plan group collapsed and the landscape ones show it open; `acceptance-supplement-e57e5ff/emu-b/tablet/`, driven by `e57e5ff`, shows it open in both: the Plan rows fit, with nothing cut off or overlapping | lead (Claude) | 2026-12-16 |
 | E11 | Reminders post at the chosen local time | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-a, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-a/reminder/`: posted once at the chosen 05:40, not before, next run the next day at 05:40; `acceptance/emu-a/reminder-late/`: held back by a force-stop past its time, posted once when the app started, then back to the chosen time (not Doze coverage) | lead (Claude) | 2026-12-16 |
 | E12 | Private photo lifecycle: add, crop, replace and remove | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-b/photo/`: two synthetic PNGs with EXIF orientations 6 and 3 picked and cropped (both crops upright, reviewed by the lead), saved as one private 0600 JPEG without EXIF; replace changed it; remove deleted it and the add offer returned; originals unchanged | lead (Claude) | 2026-12-16 |
-| E13 | Local erasure removes records, tokens, photo, exports and reminder jobs | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-b/erase/`: with a photo, an export, a live reminder job and settings in place, Delete local data returned to onboarding; photo folder and exports empty, no reminder job, every table empty, audit only ALL_DATA_DELETED, settings cleared but for the two sample-data flags. Tokens: not shown on the device, as sample mode stores none; erase calls `clearLocalSession` for both providers (`MainViewModel.kt:2137–2138`), which AuthManagerTest covers, but no test erases with a stored token | lead (Claude) | 2026-12-16 |
+| E13 | Local erasure removes records, tokens, photo, exports and reminder jobs | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, 1080x2400 | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `acceptance/emu-b/erase/`: with a photo, an export, a live reminder job and settings in place, Delete local data returned to onboarding; photo folder and exports empty, no reminder job, every table empty, audit only ALL_DATA_DELETED, settings cleared but for the two sample-data flags. Tokens: not shown on the device, as sample mode stores none. `SourceRemovalTest.deletingLocalData_clearsEveryStoredToken`, added in `8fd8388` after the candidate (the app code is unchanged since `7a7d86d`), saves WHOOP and Google access and refresh tokens, runs the view model's erase and finds all four gone; it fails with the erase's two `clearLocalSession` calls removed. It uses the in-memory token store, so the Keystore-backed store's own erase is not checked on a device | lead (Claude) | 2026-12-16 |
 | E14 | Destructive tests used synthetic fixtures only (`FIXTURES.txt` hashes) | Emulator, AVD nqs60test (sdk_gphone64_arm64), emu-b, import, photo and erase | Android 15 (API 35) userdebug, AE3A.240806.043 | QA copy `cc31e8cb…` of APK `4e4ecf64…` | `7a7d86d` | PASS | `fixtures/FIXTURES.txt` (SHA-256 `7069d744…`, marked not real health data; each pushed file matched its listed hash before the push); `acceptance/emu-b/photo/inputs/SHA256SUMS` and `acceptance/emu-b/erase/inputs/SHA256SUMS` (generated synthetic pictures) | lead (Claude) | 2026-12-16 |
 | E15 | Signed manifest: six permissions, seven exported components and their guards, backup and cleartext settings, SDK levels | Candidate files, checked with aapt2, bundletool, apksigner and zipalign | — | APK `4e4ecf64…`, AAB `876ee2a6…`, QA copy `cc31e8cb…` | `7a7d86d` | PASS | `inspection/inspect.log` (72 checks, 0 failed) and `inventory.json`: six permissions, seven exported components with their guards, no backup or cleartext, minSdk 26, targetSdk 36 | lead (Claude) | 2026-12-16 |
 | E16 | Resolved runtime dependencies equal the last reviewed list, or every change is reviewed | Candidate files, checked with aapt2, bundletool, apksigner and zipalign | — | AAB `876ee2a6…` | `7a7d86d` | PASS | 186 components, equal to the list reviewed at `1e930e9` (−0 +0): `inspection/inspect.log`, `inspection/expected-deps-1e930e9-report.txt` | lead (Claude) | 2026-12-16 |
@@ -211,7 +222,7 @@ Leave every unrun check open.
 | O03 | Health apps declaration | — | — | — | — | OPEN | — | — | — |
 | O04 | Data safety, reviewed SDK by SDK | — | — | — | — | OPEN | — | — | — |
 | O05 | Wearable disclosure | — | — | — | — | OPEN | — | — | — |
-| O06 | Signed upload artifact: the owner signs a copy of the unsigned candidate AAB hashed in E01 | — | — | — | — | OPEN | — | — | — |
+| O06 | Signed upload artifact: the owner signs a copy of the final candidate's unsigned AAB, hashed in E01 once E01 is run on it (`876ee2a6…` is the `7a7d86d` build, not for signing) | — | — | — | — | OPEN | — | — | — |
 | O07 | Store screenshots | — | — | — | — | OPEN | — | — | — |
 | O08 | Complete general-wellness disclaimer retained in the app and listing | — | — | — | — | OPEN | — | — | — |
 | O09 | Real WHOOP and overnight testing stay on the [personal debug track](ANDROID_PERSONAL_SYNC.md) | — | — | — | — | OPEN | — | — | — |
