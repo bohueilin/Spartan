@@ -3311,7 +3311,6 @@ def main():
                     summary["final_restore_errors"] = [scrub(x) for x in final_restore(d0, snap)]
                 except WrongTarget as e:
                     summary["aborted"] = scrub(str(e))
-                    print("ABORTED: %s" % e, file=sys.stderr)
                     errors = getattr(e, "restore_errors", None) or ["restore stopped: %s" % e]
                     summary["final_restore_errors"] = [scrub(x) for x in errors]
                 except Exception as e:
@@ -3321,10 +3320,16 @@ def main():
                     summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
                     d0.write("summary.json", summary)
                     raise
-                for x in summary["final_restore_errors"]:
-                    print("FINAL RESTORE: %s" % x, file=sys.stderr)
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             d0.write("summary.json", summary)
+            if not aborted:  # after the record, so a closed terminal or pipe cannot cost the summary
+                try:
+                    if summary.get("aborted"):
+                        print("ABORTED: %s" % summary["aborted"], file=sys.stderr)
+                    for x in summary["final_restore_errors"]:
+                        print("FINAL RESTORE: %s" % x, file=sys.stderr)
+                except OSError:
+                    pass
     results = [r["result"] for r in summary["results"].values()]
     restore_ok = not summary.get("aborted") and not summary.get("stopped") and \
         not summary.get("final_restore_errors") and \
