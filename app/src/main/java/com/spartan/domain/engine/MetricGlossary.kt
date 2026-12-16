@@ -27,6 +27,18 @@ data class GlossaryEntry(
 enum class Trend { RISING, FALLING, STEADY, LEARNING }
 
 /**
+ * The two groups a [Trend] compares: the [perGroup] earliest and [perGroup] latest readings in its
+ * window, split by count rather than date. An odd middle reading is in neither ([middleLeftOut]).
+ */
+data class TrendHalves(
+    val earlierAverage: Double,
+    val laterAverage: Double,
+    val perGroup: Int,
+    val middleLeftOut: Boolean,
+    val direction: Trend,
+)
+
+/**
  * Plain-language glossary for the seven daily metrics Spartan coaches on, with the small trend
  * and "vs yesterday" helpers shown next to each number. Lab, body, and custom metric types
  * intentionally have no entry; [entry] returns null for them.
@@ -112,18 +124,23 @@ object MetricGlossary {
      * falling. A small per-metric floor keeps near-zero values, like a light sleep debt, from
      * flipping on noise.
      */
-    fun trend(signal: Signal, window: Int = 7): Trend {
+    fun trend(signal: Signal, window: Int = 7): Trend = trendHalves(signal, window)?.direction ?: Trend.LEARNING
+
+    /** The two groups [trend] compares, with their averages; null while it is still learning. */
+    fun trendHalves(signal: Signal, window: Int = 7): TrendHalves? {
         val recent = recentIndices(signal, window).map { signal.history[it] }
-        if (recent.size < MIN_TREND_READINGS) return Trend.LEARNING
+        if (recent.size < MIN_TREND_READINGS) return null
         val half = recent.size / 2
         val older = recent.take(half).average()
-        val delta = recent.takeLast(half).average() - older
+        val newer = recent.takeLast(half).average()
+        val delta = newer - older
         val threshold = maxOf(abs(older) * STEADY_SHARE, steadyFloor(signal.metric))
-        return when {
+        val direction = when {
             delta > threshold -> Trend.RISING
             delta < -threshold -> Trend.FALLING
             else -> Trend.STEADY
         }
+        return TrendHalves(older, newer, half, recent.size % 2 == 1, direction)
     }
 
     /**

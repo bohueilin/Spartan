@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,10 +30,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.R
@@ -57,6 +61,7 @@ import com.spartan.ui.screens.GlossaryFacts
 import com.spartan.ui.screens.INSIGHTS_USUAL_NOTE_TAG
 import com.spartan.ui.screens.InsightsScreen
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.SIGNAL_CHANGE
 import com.spartan.ui.screens.SIGNAL_FACTS
 import com.spartan.ui.screens.SIGNAL_LINE
 import com.spartan.ui.screens.SIGNAL_PILL
@@ -86,6 +91,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /**
@@ -97,7 +103,9 @@ import java.time.LocalDate
  * cards once crashed it with a duplicate LazyColumn key, found on a Pixel). WHOOP's resting heart
  * rate is a signal card and never also a "Lab results" card. A usual range whose two ends round to
  * one value reads as that value, never "78–78 ms". A position pill — on Insights, Today and metric
- * detail alike — is neutral: its words give the direction, and no colour grades it.
+ * detail alike — is neutral: its words give the direction, and no colour grades it. Recovery's
+ * day-to-day change has its own line apart from the period's trend, and "How is the trend worked
+ * out?" names the two groups of readings that trend compares.
  *
  * The card's value block and each chart are one TalkBack node (clearAndSetSemantics), so their
  * visible parts are read from the unmerged tree by test tag ([signalCardTag]) — where they still
@@ -595,6 +603,161 @@ class InsightsScreenTest {
         composeRule.onNodeWithContentDescription("Next signal").performClick()
         composeRule.onNodeWithText(string(R.string.daybreak_no_reading)).assertDoesNotExist()
         composeRule.onNodeWithText("29 ms").assertDoesNotExist()
+    }
+
+    // --- The day-to-day change apart from the period's trend ---
+
+    /** 62, 72, 65, 31, no reading, 58, then 82% today: up on the day, falling over the week. */
+    private val gapWeek = Signal(
+        MetricType.RECOVERY_SCORE, 82.0, listOf(62.0, 72.0, 65.0, 31.0, 58.0, 82.0), 55.0, 72.0, SignalPosition.ABOVE,
+        listOf(6L, 5L, 4L, 3L, 1L, 0L).map { LocalDate.now().minusDays(it) },
+    )
+    private val trendQuestion = "How is the trend worked out?"
+    private val trendSplit = "Readings are split by count, not by date, into earlier and later groups. Missing days are left out."
+    private val trendMiddle = "With an odd number of readings, the middle one is left out so both groups are the same size."
+
+    private fun showSignals(vararg signals: Signal) = composeRule.setContent {
+        SpartanTheme { InsightsScreen(MainUiState(signals = signals.toList()), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun recoveryCard_saysTheDayToDayChange_onItsOwnLine_apartFromThePeriodTrend() {
+        showSignals(gapWeek)
+        assertEquals(listOf("Falling over 7 days"), shown(MetricType.RECOVERY_SCORE, SIGNAL_FACTS))
+        assertEquals(listOf("Up from 58% yesterday"), shown(MetricType.RECOVERY_SCORE, SIGNAL_CHANGE))
+        // TalkBack hears both once, through the chart, which keeps the missing day as a gap.
+        val chart = composeRule.onAllNodes(
+            hasContentDescription("falling over 7 days, Up from 58% yesterday", substring = true), useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals(1, chart.size)
+        val summary = chart.single().config[SemanticsProperties.ContentDescription].single()
+        assertTrue(summary, summary.endsWith("No reading for 1 day in this period."))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun trendQuestion_explainsTheComparisonInPlainWords_withBothAverages() {
+        var signal by mutableStateOf(gapWeek)
+        composeRule.setContent {
+            SpartanTheme { InsightsScreen(MainUiState(signals = listOf(signal)), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {}) }
+        }
+        composeRule.onNodeWithText(trendQuestion).performClick()
+        composeRule.onNodeWithText("Up from 58% yesterday. Later readings averaged less than earlier ones.").assertExists()
+        composeRule.onNodeWithText("Your 3 earlier readings averaged 66.3%. Your 3 later readings averaged 57%.").assertExists()
+        composeRule.onNodeWithText(trendSplit).assertExists()
+        composeRule.onNodeWithText(trendMiddle).assertDoesNotExist()
+        // Five readings: the odd middle one is left out, so each group holds two.
+        composeRule.runOnIdle { signal = gapWeek.copy(history = gapWeek.history.drop(1), dates = gapWeek.dates.drop(1)) }
+        composeRule.onNodeWithText("Up from 58% yesterday. Later readings averaged about the same as earlier ones.").assertExists()
+        composeRule.onNodeWithText("Your 2 earlier readings averaged 68.5%. Your 2 later readings averaged 70%.").assertExists()
+        composeRule.onNodeWithText(trendMiddle).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun today_keepsTheDayToDayChange_withNoTrendToExplain() {
+        showSignals(gapWeek)
+        composeRule.onNodeWithText(string(R.string.v2_insights_today)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Up from 58% yesterday"), shown(MetricType.RECOVERY_SCORE, SIGNAL_CHANGE))
+        composeRule.onNodeWithText(trendQuestion).assertDoesNotExist()
+        // No chart today: the value block says the change, once.
+        val speakers = composeRule.onAllNodes(hasContentDescription("Up from 58% yesterday", substring = true), useUnmergedTree = true)
+        assertEquals(1, speakers.fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun dayToDayChange_readsAsShown_downOrUnchanged_andNamesAnUndatedReading() {
+        fun latest(value: Double) = gapWeek.copy(latest = value, history = gapWeek.history.dropLast(1) + value)
+        val signal = mutableStateOf(latest(57.0))
+        var facts: GlossaryFacts? = null
+        composeRule.setContent { SpartanTheme { facts = glossaryFacts(signal.value, MainUiState(), today = LocalDate.now()) } }
+        composeRule.waitForIdle()
+        assertEquals("Down from 58% yesterday", facts!!.change)
+        // 58.4% shows as 58%, so it is unchanged, never "up from 58%".
+        signal.value = latest(58.4)
+        composeRule.waitForIdle()
+        assertEquals("Unchanged from 58% yesterday", facts!!.change)
+        signal.value = gapWeek.copy(dates = emptyList())
+        composeRule.waitForIdle()
+        assertEquals("Up from the previous reading of 58%", facts!!.change)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun otherSignals_haveNoDayToDayLine_andExplainTheirTrendAlone() {
+        show(realData)
+        composeRule.onNodeWithContentDescription("Next signal").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), shown(MetricType.HRV_RMSSD, SIGNAL_CHANGE))
+        composeRule.onNodeWithText(trendQuestion).performClick()
+        composeRule.onNodeWithText("Later readings averaged more than earlier ones.").assertExists()
+        composeRule.onNodeWithText("Your 3 earlier readings averaged 30 ms. Your 3 later readings averaged 32 ms.").assertExists()
+        composeRule.onNodeWithText(trendMiddle).assertExists()
+    }
+
+    /** Sleep debt's averages keep its own units, hours and minutes. */
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun trendQuestion_saysSleepDebtsAverages_inHoursAndMinutes() {
+        showSignals(
+            Signal(
+                MetricType.SLEEP_DEBT, 0.5, listOf(2.0, 1.5, 1.0, 0.5), 0.5, 1.5, SignalPosition.WITHIN,
+                listOf(3L, 2L, 1L, 0L).map { LocalDate.now().minusDays(it) },
+            ),
+        )
+        composeRule.onNodeWithText(trendQuestion).performClick()
+        composeRule.onNodeWithText("Later readings averaged less than earlier ones.").assertExists()
+        composeRule.onNodeWithText("Your 2 earlier readings averaged 1h 45m. Your 2 later readings averaged 45m.").assertExists()
+    }
+
+    /** Nine readings over 25 days: too few this week for a trend; over the month, two groups of four. */
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun trendQuestion_overAMonth_groupsTheMonthsReadings_leavingTheOddMiddleOut() {
+        showSignals(
+            Signal(
+                MetricType.RECOVERY_SCORE, 54.0, listOf(70.0, 68.0, 67.0, 65.0, 50.0, 60.0, 58.0, 56.0, 54.0), 55.0, 72.0, SignalPosition.BELOW,
+                listOf(24L, 21L, 18L, 15L, 12L, 9L, 6L, 1L, 0L).map { LocalDate.now().minusDays(it) },
+            ),
+        )
+        composeRule.onNodeWithText(trendQuestion).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.v2_insights_month)).performClick()
+        composeRule.onNodeWithText(trendQuestion).performClick()
+        composeRule.onNodeWithText("Down from 56% yesterday. Later readings averaged less than earlier ones.").assertExists()
+        composeRule.onNodeWithText("Your 4 earlier readings averaged 67.5%. Your 4 later readings averaged 57%.").assertExists()
+        composeRule.onNodeWithText(trendMiddle).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h3000dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrowPhoneAtDoubleText_keepsTheChangeAndTheTrendNoteWhole() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                SpartanTheme { InsightsScreen(MainUiState(signals = listOf(gapWeek)), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {}) }
+            }
+        }
+        composeRule.onNodeWithText(trendQuestion).performScrollTo().performClick()
+        val edge = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.right
+        listOf(
+            "Falling over 7 days", "Up from 58% yesterday", trendQuestion,
+            "Up from 58% yesterday. Later readings averaged less than earlier ones.",
+            "Your 3 earlier readings averaged 66.3%. Your 3 later readings averaged 57%.", trendSplit,
+        ).forEach { text ->
+            val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            val layout = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+            // Wrapping text clips only in height or past the screen edge. (Its reported width overflow
+            // is relaid at the full width, so it flags any line shorter than the card.)
+            assertFalse("$text clipped: ${layout.size}", layout.didOverflowHeight)
+            assertTrue("$text past the edge: ${node.boundsInRoot}", node.boundsInRoot.right <= edge)
+        }
+        // The change wraps on its own line under the trend, and the card still says it once.
+        val trend = composeRule.onNodeWithTag(signalCardTag(MetricType.RECOVERY_SCORE, SIGNAL_FACTS), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val change = composeRule.onNodeWithTag(signalCardTag(MetricType.RECOVERY_SCORE, SIGNAL_CHANGE), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$trend / $change", trend.bottom <= change.top)
+        assertEquals(1, composeRule.onAllNodes(hasContentDescription("Up from 58% yesterday", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     // --- Usual ranges ---

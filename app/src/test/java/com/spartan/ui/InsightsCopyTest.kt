@@ -98,6 +98,25 @@ class InsightsCopyTest {
     }
 
     /**
+     * Recovery's day-to-day change and "How is the trend worked out?": safe, direction-only copy whose
+     * groups are readings, never calendar halves that a missing day would make wrong.
+     */
+    @Test
+    fun trendExplanation_andDayToDayChange_areSafeWellnessCopy_countingReadingsNotDays() {
+        val groups = listOf(R.string.daybreak_trend_more, R.string.daybreak_trend_less, R.string.daybreak_trend_same)
+            .map { context.getString(it) } + context.resources.getQuantityString(R.plurals.daybreak_trend_averages, 3, 3, "66.3%", "57%")
+        val lines = groups + listOf(R.string.daybreak_trend_question, R.string.daybreak_trend_split, R.string.daybreak_trend_middle)
+            .map { context.getString(it) } +
+            listOf(R.string.glossary_recovery_up, R.string.glossary_recovery_down, R.string.glossary_recovery_same)
+                .map { context.getString(it, "58% yesterday") }
+        lines.forEach { line ->
+            assertTrue("unsafe: $line", safety.validateCopy(line))
+            (banned + listOf("better", "worse", "because")).forEach { assertFalse("\"$it\" in: $line", line.contains(it, ignoreCase = true)) }
+        }
+        groups.forEach { assertTrue(it, it.contains("readings") && !it.contains("day") && !it.contains("week") && !it.contains("half")) }
+    }
+
+    /**
      * One name for one idea: the pill says "In your usual range", so every line for a reading inside
      * the usual — each metric, and Recovery in each zone — opens with those words, and no line says
      * "close to your usual" (which suggests just outside it).

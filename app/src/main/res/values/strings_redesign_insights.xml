@@ -10,7 +10,7 @@
     <!-- TalkBack: the value as spoken first in a signal's sentence, "HRV 58 ms" (name, value) -->
     <string name="glossary_a11y_value">%1$s %2$s</string>
 
-    <!-- The line under a card's value, starting with the trend: "Rising over 7 days · 81% on Tue" -->
+    <!-- The line under a card's value, starting with the trend: "Rising over 7 days · 7h 40m of about 8h 10m needed" -->
     <plurals name="insights_trend_rising">
         <item quantity="one">Rising over %1$d day</item>
         <item quantity="other">Rising over %1$d days</item>

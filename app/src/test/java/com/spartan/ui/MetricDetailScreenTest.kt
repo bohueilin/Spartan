@@ -245,6 +245,16 @@ class MetricDetailScreenTest {
     }
 
     @Test
+    fun recoverysDayToDayChange_saysItsDirectionAndRealDay_once() {
+        // 48% on Oct 5, then 64% on Oct 6: up on the day, named by its date when seen later.
+        show(MetricType.RECOVERY_SCORE, readings(MetricType.RECOVERY_SCORE, 40.0, 42.0, 44.0, 46.0, 48.0, 64.0))
+        val said = everythingSaid()
+        assertTrue(said.toString(), said.contains("Yellow zone · Up from 48% on Oct 5"))
+        val speakers = composeRule.onAllNodes(hasContentDescription("Up from 48% on Oct 5", substring = true), useUnmergedTree = true)
+        assertEquals(1, speakers.fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun chartCaptions_showActualDatesAndValues_withoutRepeatingTheRangeInTalkBack() {
         show(MetricType.HRV_RMSSD, readings(MetricType.HRV_RMSSD, 60.0, 62.0, 64.0, 66.0, 68.0, 80.0))
         composeRule.onNodeWithText("Dates · Oct 1–6, 2026", useUnmergedTree = true).assertExists()

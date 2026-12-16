@@ -7,6 +7,7 @@ import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.engine.Trend
+import com.spartan.domain.engine.TrendHalves
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import org.junit.Assert.assertEquals
@@ -210,6 +211,30 @@ class MetricGlossaryTest {
         assertEquals(Trend.LEARNING, MetricGlossary.trend(s, window = 0))
         assertEquals(0, MetricGlossary.trendSpanDays(s, window = 0))
         assertEquals(0, MetricGlossary.trendSpanDays(s, window = -3))
+    }
+
+    /** The two groups "How is the trend worked out?" names: split by count, a missing day left out. */
+    @Test
+    fun trendHalves_splitTheReadingsByCount_leavingAMissingDayOut() {
+        // 62, 72, 65, 31, (no reading), 58, 82: the first three average 66.3, the last three 57.
+        val s = dated(MetricType.RECOVERY_SCORE, 0 to 62.0, 1 to 72.0, 2 to 65.0, 3 to 31.0, 5 to 58.0, 6 to 82.0)
+        assertEquals(TrendHalves(199.0 / 3, 57.0, perGroup = 3, middleLeftOut = false, Trend.FALLING), MetricGlossary.trendHalves(s))
+        assertEquals(Trend.FALLING, MetricGlossary.trend(s))
+    }
+
+    @Test
+    fun trendHalves_leaveTheOddMiddleReadingOut_soBothGroupsMatch() {
+        // 72, 65 | 31 | 58, 82: +1.5 on 68.5 is under the 3% threshold.
+        val s = dated(MetricType.RECOVERY_SCORE, 1 to 72.0, 2 to 65.0, 3 to 31.0, 5 to 58.0, 6 to 82.0)
+        assertEquals(TrendHalves(68.5, 70.0, perGroup = 2, middleLeftOut = true, Trend.STEADY), MetricGlossary.trendHalves(s))
+        assertEquals(Trend.STEADY, MetricGlossary.trend(s))
+    }
+
+    @Test
+    fun trendHalves_areNull_whileTheTrendIsLearning() {
+        assertNull(MetricGlossary.trendHalves(signal(MetricType.HRV_RMSSD, 40.0, 60.0, 80.0)))
+        assertNull(MetricGlossary.trendHalves(signal(MetricType.HRV_RMSSD, 40.0, 40.0, 80.0, 80.0), window = 0))
+        assertEquals(Trend.LEARNING, MetricGlossary.trend(signal(MetricType.HRV_RMSSD, 40.0, 60.0, 80.0)))
     }
 
     @Test

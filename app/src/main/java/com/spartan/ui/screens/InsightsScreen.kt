@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
@@ -83,6 +84,7 @@ import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.engine.SuggestedAction
 import com.spartan.domain.engine.Trend
+import com.spartan.domain.engine.TrendHalves
 import com.spartan.domain.engine.formatHoursMinutes
 import com.spartan.domain.model.InsightCard
 import com.spartan.domain.model.MetricReading
@@ -499,6 +501,12 @@ private fun SignalCard(
                     )
                 }
             }
+            facts.change?.let {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    modifier = Modifier.testTag(signalCardTag(signal.metric, SIGNAL_CHANGE)),
+                )
+            }
             if (stamp != null && date != today) {
                 Text(stringResource(R.string.daybreak_latest_date, stamp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
@@ -517,6 +525,7 @@ private fun SignalDetails(
     onAddAction: (SuggestedAction, MetricType) -> Unit,
 ) {
     val series = insightSeries(signal, period, today)
+    val facts = glossaryFacts(signal, state, period.days, series, today = today)
     val calendar = series.calendar(period, today)
     val colors = MaterialTheme.colorScheme
     val gentle = state.todayActivities.isGentlePlan()
@@ -541,6 +550,30 @@ private fun SignalDetails(
         )
     }
     HorizontalDivider(color = colors.outlineVariant)
+    // The card's trend in plain words: the two groups it compares, after the day-to-day change.
+    facts.trendHalves?.let { halves ->
+        InsightDisclosure(Icons.AutoMirrored.Outlined.ShowChart, stringResource(R.string.daybreak_trend_question)) {
+            val compared = stringResource(
+                when (halves.direction) {
+                    Trend.RISING -> R.string.daybreak_trend_more
+                    Trend.FALLING -> R.string.daybreak_trend_less
+                    else -> R.string.daybreak_trend_same
+                },
+            )
+            val count = halves.perGroup
+            listOfNotNull(
+                facts.change?.let { stringResource(R.string.today_join_sentence, it, compared) } ?: compared,
+                pluralStringResource(
+                    R.plurals.daybreak_trend_averages, count, count,
+                    formatMetricValue(halves.earlierAverage, signal.metric, wholeNumber = false),
+                    formatMetricValue(halves.laterAverage, signal.metric, wholeNumber = false),
+                ),
+                stringResource(R.string.daybreak_trend_split),
+                if (halves.middleLeftOut) stringResource(R.string.daybreak_trend_middle) else null,
+            ).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+    }
     InsightDisclosure(Icons.AutoMirrored.Outlined.List, stringResource(R.string.daybreak_readings)) {
         val readings = series.dates.zip(series.values).toMap()
         val formatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
@@ -634,10 +667,11 @@ private fun InsightDisclosure(
 /** A signal card's parts, as test tags: "insights-RECOVERY_SCORE-pill" and so on. */
 internal fun signalCardTag(metric: MetricType, part: String): String = "insights-${metric.name}-$part"
 
-/** [signalCardTag] parts: the value, each status pill, the line under the value, the plain-language line. */
+/** [signalCardTag] parts: the value, each status pill, the line under the value, the day-to-day change, the plain-language line. */
 internal const val SIGNAL_VALUE = "value"
 internal const val SIGNAL_PILL = "pill"
 internal const val SIGNAL_FACTS = "facts"
+internal const val SIGNAL_CHANGE = "change"
 internal const val SIGNAL_LINE = "line"
 
 /** The explanation opened from "What’s my usual range?". */
@@ -769,16 +803,19 @@ internal fun shownLabInsights(cards: List<InsightCard>): List<InsightCard> =
 /**
  * What a coached metric's number is always shown with (research §3.1–3.3), ready to render:
  * [usualLine] is the user's usual plus the trend, [contextLine] the metric-specific addition
- * ("Yellow zone · 58% on Tue", "7h 40m of about 8h 10m needed"), and [summary] the one
+ * ("Yellow zone · Up from 58% on Tue", "7h 40m of about 8h 10m needed"), and [summary] the one
  * TalkBack sentence for all of the numbers. [populationNote] remains null for call compatibility.
  *
  * The Insights card reads the rest: [usualLabel] is the chart band's legend ("Your usual 49–78%";
  * null while Spartan is still learning), [factsLine] the line under the value — the usual's numbers
  * whenever no band legend shows them (while learning, the days so far; with too few readings this
  * week to chart, "Your usual 49–78%"), then the trend, then the numeric context, without the zone
- * (a pill beside the number) or [advice] (said in the card's plain-language line) — and
- * [cardSummary] the card's one TalkBack sentence: value, zone, usual, trend and numeric context,
- * with the advice left to the line itself.
+ * (a pill beside the number), [change] (its own line) or [advice] (said in the card's
+ * plain-language line) — and [cardSummary] the card's one TalkBack sentence: value, zone, usual,
+ * trend, numeric context and change, with the advice left to the line itself. [change] is
+ * Recovery's day-to-day change ("Up from 58% yesterday"), kept apart from the period's trend, and
+ * [trendHalves] the two groups that trend compares (null while learning), for "How is the trend
+ * worked out?".
  */
 internal data class GlossaryFacts(
     val name: String,
@@ -791,6 +828,8 @@ internal data class GlossaryFacts(
     val factsLine: String? = null,
     val advice: String? = null,
     val cardSummary: String = summary,
+    val change: String? = null,
+    val trendHalves: TrendHalves? = null,
 )
 
 /** The usual as TalkBack says it — "49 to 78%", or "78 ms" when both ends round alike — or null while learning. */
@@ -825,14 +864,15 @@ internal fun glossaryFacts(
     // The calendar days the trend's readings actually cover, so gaps in wear are never called "7 days".
     val trendSignal = signal.copy(history = series.values, dates = series.dates)
     val trendDays = MetricGlossary.trendSpanDays(trendSignal, days)
-    val direction = MetricGlossary.trend(trendSignal, days)
+    val halves = MetricGlossary.trendHalves(trendSignal, days)
+    val direction = halves?.direction ?: Trend.LEARNING
     val trend = when (direction) {
         Trend.RISING -> pluralStringResource(R.plurals.glossary_trend_rising, trendDays, trendDays)
         Trend.FALLING -> pluralStringResource(R.plurals.glossary_trend_falling, trendDays, trendDays)
         Trend.STEADY -> pluralStringResource(R.plurals.glossary_trend_steady, trendDays, trendDays)
         Trend.LEARNING -> null
     }
-    // The same trend opening a line: "Rising over 7 days · 81% on Tue".
+    // The same trend opening a line: "Rising over 7 days · 7h 40m of about 8h 10m needed".
     val trendLead = when (direction) {
         Trend.RISING -> pluralStringResource(R.plurals.insights_trend_rising, trendDays, trendDays)
         Trend.FALLING -> pluralStringResource(R.plurals.insights_trend_falling, trendDays, trendDays)
@@ -882,21 +922,25 @@ internal fun glossaryFacts(
         usualLabel = usualLabel,
         factsLine = (listOfNotNull(factsUsual, trendLead) + context.facts).takeIf { it.isNotEmpty() }?.joinToString(dot),
         advice = context.advice,
-        cardSummary = (listOfNotNull(spokenValue, context.zoneText, comparison, trend) + context.facts).joinToString(comma),
+        cardSummary = (listOfNotNull(spokenValue, context.zoneText, comparison, trend) + context.facts + listOfNotNull(context.change))
+            .joinToString(comma),
+        change = context.change,
+        trendHalves = halves,
     )
 }
 
 /**
- * A coached number's metric-specific context: Recovery's zone in words ([zoneText]), [facts] —
- * numbers, and words for numbers — and [advice], a plain-language tip. [all] is the order
- * [GlossaryFacts.contextLine] shows them in.
+ * A coached number's metric-specific context: Recovery's zone in words ([zoneText]) and day-to-day
+ * [change], [facts] — numbers, and words for numbers — and [advice], a plain-language tip. [all] is
+ * the order [GlossaryFacts.contextLine] shows them in.
  */
 private data class MetricContext(
     val zoneText: String? = null,
+    val change: String? = null,
     val facts: List<String> = emptyList(),
     val advice: String? = null,
 ) {
-    val all: List<String> get() = listOfNotNull(zoneText) + facts + listOfNotNull(advice)
+    val all: List<String> get() = listOfNotNull(zoneText, change) + facts + listOfNotNull(advice)
 }
 
 /**
@@ -908,7 +952,15 @@ private data class MetricContext(
 private fun glossaryContext(signal: Signal, state: MainUiState, today: LocalDate): MetricContext = when (signal.metric) {
     MetricType.RECOVERY_SCORE -> MetricContext(
         zoneText = signalZone(signal)?.let { stringResource(R.string.glossary_zone, it.label) },
-        facts = listOfNotNull(MetricGlossary.previousValue(signal)?.let { previousReadingLine(signal, formatMetricValue(it, signal.metric), today) }),
+        change = MetricGlossary.previousValue(signal)?.let { previous ->
+            val value = formatMetricValue(previous, signal.metric)
+            val direction = when {
+                formatMetricValue(signal.latest, signal.metric) == value -> R.string.glossary_recovery_same
+                signal.latest > previous -> R.string.glossary_recovery_up
+                else -> R.string.glossary_recovery_down
+            }
+            stringResource(direction, previousReadingLine(signal, value, today))
+        },
     )
     MetricType.SLEEP_PERFORMANCE -> MetricContext(
         facts = listOfNotNull(
@@ -930,7 +982,8 @@ private fun glossaryContext(signal: Signal, state: MainUiState, today: LocalDate
 /**
  * The reading before the latest, named by its real day: "58% yesterday" only when it is dated the
  * day before the latest reading and the latest is today's; otherwise "58% on Tue" (or "on Oct 3"
- * past a week), and "Previous reading 58%" when the signal carries no dates. [today] is the screen's day.
+ * past a week), and "the previous reading of 58%" when the signal carries no dates. [today] is the
+ * screen's day.
  */
 @Composable
 private fun previousReadingLine(signal: Signal, value: String, today: LocalDate): String {
@@ -1151,17 +1204,17 @@ private val WHOLE_NUMBERS = setOf(
     MetricType.STRENGTH_SESSIONS,
 )
 
-internal fun formatNumber(value: Double, metric: MetricType): String {
+internal fun formatNumber(value: Double, metric: MetricType, wholeNumber: Boolean = metric in WHOLE_NUMBERS): String {
     // "1h 48m" carries its own units, so a sleep-debt range reads "12m–1h 48m", never "0.2–1h 48m".
     if (metric == MetricType.SLEEP_DEBT) return formatHoursMinutes(value)
-    if (metric in WHOLE_NUMBERS) return value.roundToInt().toString()
+    if (wholeNumber) return value.roundToInt().toString()
     val oneDecimal = String.format(Locale.getDefault(), "%.1f", value)
     return if ((value * 10).roundToInt() % 10 == 0) value.roundToInt().toString() else oneDecimal
 }
 
-/** "58 ms", "1h 48m", "42%" — how every metric value is shown. */
-internal fun formatMetricValue(value: Double, metric: MetricType): String {
-    val number = formatNumber(value, metric)
+/** "58 ms", "1h 48m", "42%" — how every metric value is shown. An average passes [wholeNumber] false: "66.3%". */
+internal fun formatMetricValue(value: Double, metric: MetricType, wholeNumber: Boolean = metric in WHOLE_NUMBERS): String {
+    val number = formatNumber(value, metric, wholeNumber)
     if (metric == MetricType.SLEEP_DEBT) return number
     return when (metric.unit) {
         "" -> number
