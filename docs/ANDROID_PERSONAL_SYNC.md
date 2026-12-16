@@ -22,8 +22,10 @@ environment, even when blank. Gradle does not read `.env`. Leave Calendar in stu
 Run `./gradlew --no-daemon :app:assembleDebug` locally. A configured debug APK
 contains an extractable client secret. Keep it and its generated build files private.
 Use an owner-controlled device. Check the signing key before replacing an existing
-install, since uninstalling it destroys local data. Never include a credentialed APK,
-generated BuildConfig, account screenshot or personal export in a design review.
+install, since uninstalling it destroys local data. The last acceptance row below erases
+all local data, so run it last and export anything worth keeping first. Never include a
+credentialed APK, generated BuildConfig, account screenshot or personal export in a design
+review.
 
 ## What the app does
 

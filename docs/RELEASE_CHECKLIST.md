@@ -96,8 +96,8 @@ Current state: upload signing is not configured, and the repository has no `sign
 1.0 path does not add one. `scripts/release-evidence/build_candidate.sh` builds the unsigned
 candidate from a clean clone and refuses to start while `~/.gradle/gradle.properties` holds
 anything but Gradle runtime settings (the `SPARTAN_UPLOAD_*` keys below included) or while
-`SPARTAN_*`, signing or `ORG_GRADLE_PROJECT_*` variables are set. The owner signs the inspected
-AAB with the upload key afterwards, outside Gradle (§3), and records it in
+`SPARTAN_*`, signing or `ORG_GRADLE_PROJECT_*` variables are set. The owner signs a copy of the
+inspected AAB with the upload key afterwards, outside Gradle (§3), and records it in
 [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md). A Gradle signing config signs only what Gradle builds
 from a working tree, which is not the inspected candidate. The rest of this section is for a local
 experiment only; remove its keys before a candidate build.
@@ -187,11 +187,16 @@ Artifacts, under the `--out` folder:
 - [ ] Sign a copy of the inspected bundle with the upload key, outside Gradle, and record the
       copy's SHA-256 next to the unsigned hash (ledger O06). Leave `artifacts/` as it is: without
       `-signedjar`, `jarsigner` signs the file in place, which changes the file that was hashed and
-      inspected.
+      inspected. `<out>` is the `--out` folder. The copy is good only if `jarsigner -verify` prints
+      `jar verified.` and `keytool -printcert -jarfile` shows the upload certificate's SHA-256
+      fingerprint, the one `keytool -list -v` shows for the keystore. `jarsigner -verify` alone
+      also passes an unsigned file and a file signed with any other key.
   ```bash
   jarsigner -keystore ~/keystores/spartan-upload.jks \
-    -signedjar <new file outside the candidate folder> artifacts/app-release.aab spartan-upload
-  jarsigner -verify <that file>
+    -signedjar <signed copy, outside the --out folder> \
+    <out>/artifacts/app-release.aab spartan-upload
+  jarsigner -verify <signed copy>
+  keytool -printcert -jarfile <signed copy>
   ```
 - [ ] Before uploading, run the §6.3 smoke list with the QA copy on a physical test device that
       holds no personal data. The QA copy has the package name `com.spartan` and a debug key,
@@ -254,7 +259,9 @@ requires a separate security, privacy and provider review before release.
       `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in untracked `local.properties` or the environment.
       Never distribute the resulting debug APK. It contains the secret.
 - [ ] Verify the consent, cancellation, refresh, revocation, disconnect and erasure flows on
-      the owner’s device. Confirm that release still has mock WHOOP and blank credentials.
+      the owner’s device. Erasure deletes all of the app's local data on that device, so check it
+      last and export anything worth keeping first. Confirm that release still has mock WHOOP and
+      blank credentials.
 
 ### 5.2 Google Cloud OAuth consent screen
 
@@ -361,7 +368,7 @@ installs over a personal debug build (§3).
 | Google sensitive-scope verification lead time | Not started until a public privacy policy URL and homepage exist | **Weeks** of lead time; unverified apps are capped at 100 users with a warning screen. Start verification the day the privacy policy is hosted, even if 1.0 ships mock. |
 | WHOOP production app approval | Developer app exists only in dev/mock form | WHOOP's production review timeline is external and uncontrolled; confirm requirements early so a future live WHOOP release is not blocked on paperwork. Release builds stay on mock WHOOP until then. |
 | Health-app review lead time on Play | Health apps declaration adds manual review | First submission of a health-declared app can take noticeably longer than a standard app review; submit to internal/closed tracks early so the listing review runs in parallel with beta. |
-| No `signingConfigs` in the repository; the `release` build type exists and pins providers off with `offlineProviders()` | The owner signs the inspected, unsigned candidate AAB with the upload key outside Gradle (§3, ledger O06) | The repo intentionally carries no signing material, and the candidate script refuses to build while signing keys are configured (§2.2). Document the holder of the upload keystore. |
+| No `signingConfigs` in the repository; the `release` build type exists and pins providers off with `offlineProviders()` | The owner signs a copy of the inspected, unsigned candidate AAB with the upload key outside Gradle (§3, ledger O06) | The repo intentionally carries no signing material, and the candidate script refuses to build while signing keys are configured (§2.2). Document the holder of the upload keystore. |
 | R8 minify and resource shrinking are on in the release build | Smoke-test the minified candidate on a physical device (§6.3) and keep `mapping.txt` with each upload | The emulator acceptance runs use a QA-signed copy of the minified candidate ([RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md)). Keep-rule gaps show only at runtime, so repeat the check on every upload. |
 | Version `1.1.0` (code `2`) is already used by local QA builds | Owner keeps it or chooses new values before the candidate build | The version alone cannot tell the candidate from QA builds; record the choice in [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md). Every later upload needs a higher `versionCode`. |
 | Support contact | `support@spartan.app` placeholder | Replace with a monitored mailbox before submission; Play requires a working support email. |

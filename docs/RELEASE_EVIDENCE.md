@@ -86,9 +86,9 @@ or `bundleRelease`, so those results come only from the candidate run recorded h
   clean. Record the code commit and the artifact hashes; a later documentation commit is not the
   candidate.
 - Earlier outputs are not candidates. The December 12 QA APK (`917ba2a0…`) embeds `0daeb83`.
-- The store AAB stays unsigned, and the owner signs it with the upload key outside this flow. No
-  `signingConfigs` is added. `--sign-qa` signs a copy of the release APK with a local Android
-  debug key so that it installs on test devices. Before the build, the script checks that
+- The store AAB stays unsigned as inspected; the owner signs a copy with the upload key outside this
+  flow (O06). No `signingConfigs` is added. `--sign-qa` signs a copy of the release APK with a local
+  Android debug key so that it installs on test devices. Before the build, the script checks that
   `EVIDENCE_QA_KS_PASS` is set, the keystore and `apksigner` exist, and the key is a single
   certificate whose owner and issuer are `CN=Android Debug, O=Android, C=US`. It checks the signed
   copy again and deletes it on a mismatch, a failure or an interruption. That copy is for QA only
@@ -148,7 +148,7 @@ Leave every unrun check open.
 | O03 | Health apps declaration | — | — | — | — | OPEN | — | — | — |
 | O04 | Data safety, reviewed SDK by SDK | — | — | — | — | OPEN | — | — | — |
 | O05 | Wearable disclosure | — | — | — | — | OPEN | — | — | — |
-| O06 | Signed upload artifact: the owner signs the unsigned candidate AAB hashed in E01 | — | — | — | — | OPEN | — | — | — |
+| O06 | Signed upload artifact: the owner signs a copy of the unsigned candidate AAB hashed in E01 | — | — | — | — | OPEN | — | — | — |
 | O07 | Store screenshots | — | — | — | — | OPEN | — | — | — |
 | O08 | Complete general-wellness disclaimer retained in the app and listing | — | — | — | — | OPEN | — | — | — |
 | O09 | Real WHOOP and overnight testing stay on the [personal debug track](ANDROID_PERSONAL_SYNC.md) | — | — | — | — | OPEN | — | — | — |
@@ -167,8 +167,8 @@ December 15 and 16, 2026. These runs checked the scripts end to end on `1e930e9`
 candidate evidence and fill no ledger row.
 
 - Five builds from fresh clones of `1e930e9`, three artifacts-only and two full (the last full and
-  artifacts-only runs with the reviewed scripts, before git also ignored attributes files),
-  produced identical files:
+  artifacts-only runs used fix 2's scripts, an earlier version of those in `d902e78` from before
+  git also ignored attributes files), produced identical files:
 
   | file | SHA-256 |
   | --- | --- |
