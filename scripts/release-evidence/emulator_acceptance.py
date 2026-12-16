@@ -720,7 +720,6 @@ class Device:
         ("global", "animator_duration_scale"), ("system", "font_scale"),
         ("system", "accelerometer_rotation"), ("system", "user_rotation"),
         ("global", "auto_time"), ("global", "auto_time_zone"),
-        ("secure", "accessibility_display_daltonizer_enabled"), ("secure", "accessibility_display_daltonizer"),
     )
 
     def __init__(self, serial, out):
@@ -2162,23 +2161,19 @@ def sc_tablet(d, a):
 
 @scenario("aids")
 def sc_aids(d, a):
-    """Captures every tab in grayscale, then at 200% text with animations off, for the human review."""
+    """Captures every tab and Reminders at 200% text with animations off, for the human review."""
+    # No grayscale pass: the grayscale filter is a display transform that screenshots leave out, so its
+    # captures came out in color. A person checks grayscale on a device's screen.
     d.airplane(True)
     d.fresh_install(a.apk)
     onboard_sample(d)
-    d.sh("settings put secure accessibility_display_daltonizer_enabled 1")
-    d.sh("settings put secure accessibility_display_daltonizer 0")
-    time.sleep(1.5)
-    seen, errors = visit_all(d, "grayscale")
-    d.sh("settings put secure accessibility_display_daltonizer_enabled 0")
     for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         d.sh("settings put global %s 0" % k)
     d.sh("settings put system font_scale 2.0")
     time.sleep(1.5)
-    more, more_errors = visit_all(d, "font200-noanim")
-    seen.update({"font200-" + k: v for k, v in more.items()})
-    return captured(d, seen, errors + more_errors,
-                    "Aids for the human grayscale, 200% text and reduced-motion review; nothing else is checked.")
+    seen, errors = visit_all(d, "font200-noanim")
+    return captured(d, seen, errors,
+                    "Aids for the human 200% text and reduced-motion review; nothing else is checked.")
 
 
 def erase_state(d, label):
