@@ -39,10 +39,15 @@ class EncryptedTokenStoreTest {
     /** Delete local data clears each provider this way; this store has its own WHOOP erase. */
     @Test
     fun clearingBothProviders_removesTheirTokens() {
-        val keys = listOf(
+        // Every key the store defines, so a key added later is checked on this store too.
+        val keys = SecureTokenStore::class.java.fields
+            .filter { it.type == String::class.java }
+            .map { it.get(null) as String }
+        val known = listOf(
             SecureTokenStore.WHOOP_ACCESS, SecureTokenStore.WHOOP_REFRESH,
             SecureTokenStore.GOOGLE_ACCESS, SecureTokenStore.GOOGLE_REFRESH,
         )
+        assertTrue("the field scan missed a key", keys.containsAll(known))
         keys.forEach { store.save(it, "synthetic-token") }
 
         WhoopAuthManager(context, WhoopConfig("client-id", "fake-secret"), store).clearLocalSession()
