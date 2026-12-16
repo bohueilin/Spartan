@@ -80,9 +80,9 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    The driver needs a POSIX host and Python 3.9 or later, standard library only.
 6. **Instrumented tests.** On one disposable emulator, check that
    `adb -s emulator-NNNN shell getprop ro.boot.qemu` prints `1` and that
-   `adb -s emulator-NNNN shell getprop ro.boot.qemu.avd_name` prints the AVD you mean. Check that
-   the SHA-256 of the candidate's `artifacts/app-debug.apk` and
-   `artifacts/app-debug-androidTest.apk` match `artifacts/SHA256SUMS`. Remove any earlier install,
+   `adb -s emulator-NNNN shell getprop ro.boot.qemu.avd_name` prints the AVD you mean. In the
+   candidate's folder, `(cd artifacts && shasum -a 256 -c SHA256SUMS)` must print `OK` for every
+   file, `app-debug.apk` and `app-debug-androidTest.apk` among them. Remove any earlier install,
    whose data would change what the tests see: `adb -s emulator-NNNN uninstall com.spartan.test`,
    then `adb -s emulator-NNNN uninstall com.spartan`, and check that
    `adb -s emulator-NNNN shell pm list packages com.spartan` prints nothing: removing a package
@@ -91,8 +91,8 @@ pulls, build outputs and device identifiers stay outside the repository or in ig
    then `adb -s emulator-NNNN shell wm dismiss-keyguard`), install both APKs with
    `adb -s emulator-NNNN install -r -t <apk>`, and run
    `adb -s emulator-NNNN shell am instrument -w -r com.spartan.test/androidx.test.runner.AndroidJUnitRunner`.
-   Keep its output with the `pm list` result and the two hashes. The run passes only if the
-   output holds `OK (N tests)` and no `FAILURES!!!`, `INSTRUMENTATION_FAILED` or
+   Keep its output with the hash check's output and the `pm list` result. The run passes only
+   if the output holds `OK (N tests)` and no `FAILURES!!!`, `INSTRUMENTATION_FAILED` or
    `Process crashed`. Do not go by the exit status, which is 0 when tests fail. Then uninstall
    both packages again, as the tests leave the app's token file behind.
    The tests change and erase the app's data, so never run them where that data matters, and never
