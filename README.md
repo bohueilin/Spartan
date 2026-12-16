@@ -111,4 +111,5 @@ WHOOP automatic sync is disabled in release. The iOS shell has a separate valida
 
 - [Visual & Video Guide](docs/VISUAL_AND_VIDEO_GUIDE.md) — palette, screenshot shot list,
   app-preview storyboard, AI video-generation prompts, and the ffmpeg pipeline.
-- [Landing page](docs/brand/landing.html) — self-contained, uses the app's own tokens.
+- [Landing page](docs/brand/landing.html) — self-contained; its colors and type predate the
+  October 26 redesign, so it does not match the app yet.

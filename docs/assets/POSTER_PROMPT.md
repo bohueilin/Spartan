@@ -11,7 +11,7 @@ full-width); the portrait variant is for social/store use.
 > A premium minimalist cinematic movie-poster-style banner for a health technology brand called
 > "SPARTAN". Pure near-black background (#0A0F0E) with a subtle dark-teal atmospheric gradient and
 > very fine film grain. Centered slightly left of frame: a single luminous ring of light — an
-> incomplete circle, open at the upper right about 30 degrees, drawn in glowing teal-cyan (#3FE0C8)
+> incomplete circle, open at the upper right about 30 degrees, drawn in glowing soft teal (#84D5C4)
 > with soft volumetric bloom, like a ring of dawn light photographed in fog. Inside the ring, a
 > minimal off-white check mark (#EAF1EF) glows faintly, rendered as light, not an icon. The ring
 > casts a soft teal reflection downward onto a polished black floor, like a still lake at night.
@@ -42,7 +42,7 @@ the bottom margin like a theatrical one-sheet.
   check) — the poster renders the interface's core symbol as a physical object of light.
 - **No warrior imagery** — a hard brand rule. The name carries the discipline; the image carries
   the calm.
-- **Palette is the app's**: `#0A0F0E` canvas, `#3FE0C8` accent, `#EAF1EF` text, `#9DB0AB` muted —
+- **Palette is the app's**: `#0A0F0E` canvas, `#84D5C4` accent, `#EAF1EF` text, `#9DB0AB` muted —
   the poster and the product are one visual system.
 - **A24-poster restraint** photographs well at README width and thumbnails cleanly at social size.
 

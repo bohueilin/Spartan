@@ -18,8 +18,8 @@ design board: https://claude.ai/code/artifact/b7ac6b2c-112b-49b6-9f22-640505c794
 phone, shareable with anyone, zero build time.
 
 > Build an interactive HTML artifact: an iPhone-sized phone frame (390×844) rendering Spartan's
-> [SCREEN] with our design tokens — bg #0A0F0E, surface #121817, accent #3FE0C8, text #EAF1EF,
-> muted #9DB0AB, band colors primed #38D07E / easy #E7B25A / rest #E67A5A, 18px card radius,
+> [SCREEN] with our design tokens — bg #0A0F0E, surface #121817, accent #84D5C4, text #EAF1EF,
+> muted #9DB0AB, band colors primed #38D07E / easy #E7B25A / rest #E67A5A, 20px card radius,
 > Inter-like sans. Make [THE INTERACTION] actually work in JS (tap targets ≥48px). Copy must match
 > our real strings (paste from app/src/main/res/values/strings.xml). Include a side rail annotating
 > spacing/type/color decisions.

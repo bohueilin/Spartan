@@ -167,7 +167,7 @@ Always append the negative list. Generate 3–4 takes per prompt and pick.
 
 Shared **style suffix** (append to every prompt):
 
-> Style: minimal, premium, near-black background #0A0F0E, single teal accent #3FE0C8, high contrast,
+> Style: minimal, premium, near-black background #0A0F0E, single teal accent #84D5C4, high contrast,
 > soft volumetric depth, no text, no logos, no people, no UI elements, cinematic, shallow depth of
 > field, 24fps, slow deliberate motion, seamless loop.
 
@@ -213,11 +213,11 @@ If you must, a single low sub-bass swell at the ring's pulse — no drums, no ED
 
 ### Image models (Midjourney / Flux / Ideogram) for stills
 
-> minimal product poster, near-black background #0A0F0E, one luminous thin teal ring #3FE0C8
+> minimal product poster, near-black background #0A0F0E, one luminous thin teal ring #84D5C4
 > centred, vast negative space, soft bloom, fine film grain, Swiss typographic composition, premium
 > health-technology brand, no people, no text --ar 16:9 --style raw
 
-Swap `--ar 1:1` for the social card, `--ar 9:16` for phone wallpapers.
+Swap `--ar 40:21` for the 1200×630 social card, `--ar 9:16` for phone wallpapers.
 
 ---
 
