@@ -20,10 +20,11 @@ collected. Data the developer never receives is not collected by the developer.
 
 This is close to, but not identical to, Google Play's Data safety definition (Play asks about
 data transmitted off-device generally; Apple asks specifically about access by the developer and
-the developer's partners). Spartan's honest answer is the same under both: **the developer
-collects nothing.** There is no Spartan server, no account system, no analytics, no telemetry,
-no crash-reporting SDK, no advertising SDK. Nothing the app handles is ever transmitted to the
-developer.
+the developer's partners). For the iOS build, **the developer collects nothing**: there is no
+Spartan server, no account system, no analytics, no telemetry, no crash-reporting SDK, no
+advertising SDK, and nothing the app handles is transmitted to the developer. Do not carry this
+answer over to the Android app: its Data safety answers are still open, as "no Spartan server"
+does not settle them ([V2_STORE_READINESS.md](../../docs/V2_STORE_READINESS.md)).
 
 ---
 
