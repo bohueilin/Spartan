@@ -5,7 +5,7 @@
 The engineer's step-by-step path from this repo to a live Play listing.
 
 Scope: **Spartan 1.1.0** (`com.spartan`, `minSdk 26`, `targetSdk 36`). Companion documents:
-[PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) (store copy + data safety mapping),
+[PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) (store copy),
 [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (must be hosted at a public URL),
 [SECURITY_PRIVACY_CHECKLIST.md](SECURITY_PRIVACY_CHECKLIST.md) (per-release security gate).
 
@@ -234,9 +234,10 @@ Artifacts, under the `--out` folder:
   - **Health apps declaration:** declare Spartan as a **health & wellness** app (fitness/wellness
     category). It is not a medical device and makes no diagnostic claims; the listing and in-app
     copy must agree with this.
-  - **Data safety form:** fill it from the **data safety mapping table in
-    [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md)**. Summary of the truthful position: all data is
-    stored on device; nothing is collected by the developer or shared with third parties; no
+  - **Data safety form:** review it SDK by SDK with [V2_STORE_READINESS.md](V2_STORE_READINESS.md)
+    and the Data safety note in [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (LAUNCH_READINESS step 5).
+    The summary that follows is historical (see the note at the top): all data is stored on
+    device; nothing is collected by the developer or shared with third parties; no
     analytics/telemetry/ads SDKs; OAuth traffic (when real integrations are enabled) goes directly
     from the device to WHOOP/Google under the user's own consent; users can delete all data in-app.
   - **Ads:** declare **contains no ads**.
