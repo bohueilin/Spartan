@@ -130,13 +130,15 @@ class SourceRemovalTest {
         assertErased()
     }
 
+    /** Checks what the erase leaves, not that the clearing runs inside its resumable part. */
     @Test
     fun deletingLocalData_clearsEveryStoredToken() {
         val vm = startWithSample()
-        val keys = listOf(
-            SecureTokenStore.WHOOP_ACCESS, SecureTokenStore.WHOOP_REFRESH,
-            SecureTokenStore.GOOGLE_ACCESS, SecureTokenStore.GOOGLE_REFRESH,
-        )
+        // Every key the store defines, so a key added later is checked too.
+        val keys = SecureTokenStore::class.java.fields
+            .filter { it.type == String::class.java }
+            .map { it.get(null) as String }
+        assertTrue(keys.containsAll(listOf(SecureTokenStore.WHOOP_ACCESS, SecureTokenStore.GOOGLE_ACCESS)))
         keys.forEach { app.tokens.save(it, "synthetic-token") }
 
         vm.deleteAllLocalData()
