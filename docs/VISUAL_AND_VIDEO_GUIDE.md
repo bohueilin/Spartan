@@ -88,7 +88,7 @@ App Store screenshots and previews come from the iOS app, not from this Android 
 Capture the candidate's QA copy on an emulator or a test device with no personal data, in sample
 mode ("Explore a sample day"), as PLAY_STORE_LISTING's Console preparation requires. Use the
 light theme for the store set (dark as an alternate). Play takes 16:9 or 9:16 (§6), and a
-1080×2400 capture is 20:9, so pad each one to 9:16, as §5 step 4 does for video, or frame it.
+1080×2400 capture is 20:9, so pad each one to 9:16, bare or framed, as §5 step 4 does for video.
 The captions are the marketing copy — the screenshot itself must be unretouched.
 
 1. **Today / readiness** — ring at 42 "Take it easy" with "What's driving it". Caption: *"One number, and why."*
@@ -107,8 +107,8 @@ adb -s <serial> shell screencap -p /sdcard/s.png && adb -s <serial> pull /sdcard
 adb -s <serial> shell rm /sdcard/s.png
 ```
 
-Frame them in a device bezel for the store with any mockup tool, or keep them bare, padded to
-9:16 — bare screenshots read as more confident.
+Frame them in a device bezel for the store with any mockup tool, or keep them bare — bare
+screenshots read as more confident. Either way, pad the result to 9:16.
 
 ---
 
