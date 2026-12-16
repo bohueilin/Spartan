@@ -107,7 +107,7 @@ object AppModule {
     ): SecureTokenStore =
         if (realIntegrationEnabled() || EncryptedTokenStore.exists(context)) encrypted.get() else inMemory.get()
 
-    // --- WHOOP integration (mock by default; real client built, flag-gated off) ---
+    // --- WHOOP integration (mock in release and by default; debug builds may opt in) ---
     @Provides
     @Singleton
     fun provideWhoopConfig(): WhoopConfig = WhoopConfig(
@@ -135,7 +135,7 @@ object AppModule {
         repository: HealthRepository,
     ): WhoopClient {
         val configured = when {
-            // Health Connect alternative (flag-gated; see HealthConnectSource for enable steps).
+            // Health Connect alternative (debug-only flag; see HealthConnectSource for enable steps).
             BuildConfig.USE_HEALTH_CONNECT -> healthConnect.get()
             !auth.isAvailable -> mock.get()
             else -> RealWhoopClient(api.get(), auth::isConnected, repository::hasWhoopConsent)
@@ -144,7 +144,7 @@ object AppModule {
         return LocalFirstWhoopClient(configured, cycleDao)
     }
 
-    // --- Google Calendar integration (stub by default; real client built, flag-gated off) ---
+    // --- Google Calendar integration (stub in release and by default; debug builds may opt in) ---
     @Provides
     @Singleton
     fun provideCalendarConfig(): CalendarConfig = CalendarConfig(

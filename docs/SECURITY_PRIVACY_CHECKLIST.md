@@ -12,10 +12,10 @@ Legend: ✅ implemented · 🟡 partial / scaffolded · ⬜ planned (documented,
 
 ## Storage & secrets
 - ✅ Tokens are never stored in Room, never logged. `SecureTokenStore` abstraction; `InMemoryTokenStore` for mock, `EncryptedTokenStore` when a real integration is enabled.
-- ✅ `EncryptedTokenStore` (Android Keystore–backed `EncryptedSharedPreferences`, AES-256-GCM) implemented and bound via DI when `USE_MOCK_* = false`.
+- ✅ `EncryptedTokenStore` (Android Keystore–backed `EncryptedSharedPreferences`, AES-256-GCM) implemented and bound via DI when a debug build sets `USE_MOCK_* = false` or an encrypted store already exists. Release builds pin `USE_MOCK_* = true`.
 - ✅ Real OAuth via AppAuth (authorization-code + PKCE) for WHOOP and Google, in the auth managers (no screen launches the sign-in flow yet — *Connect* only records a status); tokens flow only through `SecureTokenStore`; bearer added per-request by an OkHttp interceptor (never in URLs/logs).
 - ✅ No secrets/keys in the repo. `.env` / `local.properties` / `*.keystore` are gitignored; only `.env.example` (placeholders) is tracked.
-- ✅ Secrets flow via `local.properties`/env → `BuildConfig` at build time; the app builds with none set (mock mode).
+- ✅ Secrets flow via `local.properties`/env → `BuildConfig` at build time for debug builds only (a `local.properties` key wins over the environment); release builds compile blank provider values whatever is configured, and every build works with none set (mock mode).
 - ✅ Android backup & device-transfer exclude the database, shared prefs, DataStore and private profile folder (`data_extraction_rules.xml`); `allowBackup=false`.
 
 ## Transport
@@ -49,7 +49,7 @@ Legend: ✅ implemented · 🟡 partial / scaffolded · ⬜ planned (documented,
 - ✅ Append-only, non-PHI audit trail (`audit_events` table): consent grants/revocations, sync runs,
   plan generation, and data deletion are recorded as actions + timestamps only. Cleared on
   delete-all (the right to erase includes the trail), leaving a single fresh `ALL_DATA_DELETED` marker.
-- ✅ Feature flags gate experimental data flows (`USE_MOCK_*`, `USE_HEALTH_CONNECT` — off by default).
+- ✅ Feature flags gate experimental data flows in debug builds only (`USE_MOCK_*`, `USE_HEALTH_CONNECT` — off by default). Release builds pin mock WHOOP, the stub calendar and Health Connect off.
 - ⬜ Role-based access control for coach/client workflows (needed only when multi-user lands; BAA/DPA review first).
 
 ## Business Associate Agreement (BAA) surface

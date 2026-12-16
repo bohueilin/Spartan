@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.VariantDimension
 import java.net.URI
 import java.util.Properties
 
@@ -20,13 +21,28 @@ android {
     namespace = "com.spartan"
     compileSdk = 36
 
-    // Secrets/config are read from local.properties (gitignored) or the environment. They default
-    // to blank + mock mode, so Spartan builds and runs with NO credentials committed. See .env.example.
+    // Secrets/config are read from local.properties (gitignored) or the environment; a key present in
+    // local.properties wins, even when blank. Every build defaults to blank + mock mode, and release
+    // builds ignore the provider keys, so Spartan builds and runs with NO credentials committed.
+    // See .env.example.
     val localProps = Properties()
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { localProps.load(it) }
     fun cfg(key: String, default: String = ""): String =
         localProps.getProperty(key) ?: System.getenv(key) ?: default
     fun strField(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    // Mock WHOOP, sample Calendar, no Health Connect, no credentials and a disabled Calendar callback.
+    fun VariantDimension.offlineProviders() {
+        buildConfigField("boolean", "USE_MOCK_WHOOP", "true")
+        buildConfigField("String", "WHOOP_CLIENT_ID", strField(""))
+        buildConfigField("String", "WHOOP_CLIENT_SECRET", strField(""))
+        buildConfigField("boolean", "USE_MOCK_CALENDAR", "true")
+        buildConfigField("boolean", "USE_HEALTH_CONNECT", "false")
+        buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", strField(""))
+        buildConfigField("String", "GOOGLE_OAUTH_REDIRECT_URI", strField(""))
+        manifestPlaceholders["calendarRedirectHost"] = "google"
+        manifestPlaceholders["calendarRedirectEnabled"] = false
+        manifestPlaceholders["calendarRedirectAction"] = "com.spartan.DISABLED"
+    }
 
     defaultConfig {
         applicationId = "com.spartan"
@@ -39,30 +55,9 @@ android {
 
         // Test manifest merging still resolves AppAuth's library placeholder before removal.
         manifestPlaceholders["appAuthRedirectScheme"] = "com.spartan.oauth"
-        // The receiver checks the complete callback and the pending request. Only advertise
-        // the specific provider hosts for which this build can initiate authorization.
-        val calendarRedirect = cfg("GOOGLE_OAUTH_REDIRECT_URI", "com.spartan.oauth://google")
-        val calendarHost = runCatching { URI(calendarRedirect).host }.getOrNull()
-        manifestPlaceholders["calendarRedirectHost"] = calendarHost ?: "google"
-        val calendarEnabled = cfg("SPARTAN_USE_MOCK_CALENDAR") == "false" &&
-            cfg("GOOGLE_OAUTH_CLIENT_ID").isNotBlank() && calendarHost != null && calendarHost != "whoop"
-
-        manifestPlaceholders["calendarRedirectEnabled"] = calendarEnabled
-        manifestPlaceholders["calendarRedirectAction"] = if (calendarEnabled) "android.intent.action.VIEW" else "com.spartan.DISABLED"
-
-        // Feature flags — default true => mock WHOOP + stub Calendar (no network, no credentials).
         buildConfigField("String", "SPARTAN_PRIVACY_POLICY_URL", strField(cfg("SPARTAN_PRIVACY_POLICY_URL")))
-        // Personal credentials are compiled only into explicitly opted-in debug builds below.
-        buildConfigField("boolean", "USE_MOCK_WHOOP", "true")
-        buildConfigField("String", "WHOOP_CLIENT_ID", strField(""))
-        buildConfigField("String", "WHOOP_CLIENT_SECRET", strField(""))
-        buildConfigField("boolean", "USE_MOCK_CALENDAR", cfg("SPARTAN_USE_MOCK_CALENDAR", "true"))
-        // Health Connect as a WHOOP alternative — adapter landed, OFF until manifest health
-        // permissions + Play Health-apps declaration ship (see docs/Spartan_Enhancements.md §3).
-        buildConfigField("boolean", "USE_HEALTH_CONNECT", cfg("SPARTAN_USE_HEALTH_CONNECT", "false"))
-        // Google Calendar OAuth (blank unless configured).
-        buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", strField(cfg("GOOGLE_OAUTH_CLIENT_ID")))
-        buildConfigField("String", "GOOGLE_OAUTH_REDIRECT_URI", strField(calendarRedirect))
+        // Feature flags start offline. Only an explicitly configured debug build below opts in.
+        offlineProviders()
     }
 
     buildFeatures {
@@ -75,6 +70,20 @@ android {
     val personalWhoop = cfg("SPARTAN_USE_MOCK_WHOOP") == "false" && cfg("SPARTAN_USE_HEALTH_CONNECT") != "true" &&
         clientId.isNotEmpty() && clientId.all { it in '!'..'~' } && clientId != "your_whoop_client_id" &&
         secret.isNotEmpty() && secret.all { it in '!'..'~' } && secret != "your_whoop_client_secret"
+    // Calendar needs exactly "false", a usable client ID and a com.spartan.oauth callback other
+    // than WHOOP's. Anything less keeps the copy, client and callback on the sample calendar.
+    val calendarClientId = cfg("GOOGLE_OAUTH_CLIENT_ID").trim()
+    val calendarRedirect = cfg("GOOGLE_OAUTH_REDIRECT_URI", "com.spartan.oauth://google")
+    val calendarHost = runCatching { URI(calendarRedirect) }.getOrNull()
+        ?.takeIf { it.scheme == "com.spartan.oauth" }?.host.orEmpty()
+    val devCalendar = cfg("SPARTAN_USE_MOCK_CALENDAR") == "false" && calendarHost.isNotEmpty() && calendarHost != "whoop" &&
+        calendarClientId.isNotEmpty() && calendarClientId.all { it in '!'..'~' } &&
+        calendarClientId != "your_google_oauth_client_id.apps.googleusercontent.com"
+    // Health Connect as a WHOOP alternative is debug-only and needs exactly "true". Release pins it
+    // off in offlineProviders(); shipping it also needs manifest health permissions, the Play
+    // Health-apps declaration and a reviewed release build-type change (see HealthConnectSource and
+    // docs/Spartan_Enhancements.md §3).
+    val healthConnect = cfg("SPARTAN_USE_HEALTH_CONNECT") == "true"
 
     buildTypes {
         debug {
@@ -83,8 +92,22 @@ android {
                 buildConfigField("String", "WHOOP_CLIENT_ID", strField(clientId))
                 buildConfigField("String", "WHOOP_CLIENT_SECRET", strField(secret))
             }
+            if (devCalendar) {
+                buildConfigField("boolean", "USE_MOCK_CALENDAR", "false")
+                buildConfigField("String", "GOOGLE_OAUTH_CLIENT_ID", strField(calendarClientId))
+                buildConfigField("String", "GOOGLE_OAUTH_REDIRECT_URI", strField(calendarRedirect))
+                // The receiver checks the complete callback and the pending request. Only advertise
+                // the provider host for which this build can initiate authorization.
+                manifestPlaceholders["calendarRedirectHost"] = calendarHost
+                manifestPlaceholders["calendarRedirectEnabled"] = true
+                manifestPlaceholders["calendarRedirectAction"] = "android.intent.action.VIEW"
+            }
+            if (healthConnect) buildConfigField("boolean", "USE_HEALTH_CONNECT", "true")
         }
         release {
+            // Whatever local.properties or the environment say: sample WHOOP and Calendar data,
+            // no Health Connect, no provider credentials and no exported provider callback.
+            offlineProviders()
             // Play-ready: shrink + obfuscate. Signing is configured locally per
             // docs/RELEASE_CHECKLIST.md (never committed); unsigned artifacts still build.
             isMinifyEnabled = true
@@ -165,13 +188,13 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.52")
     implementation("androidx.hilt:hilt-work:1.2.0") // @HiltWorker for DailyPlanRefreshWorker
     implementation("com.google.android.play:review-ktx:2.0.2") // in-app review prompt
-    implementation("androidx.health.connect:connect-client:1.1.0") // HC adapter (flag-gated off)
+    implementation("androidx.health.connect:connect-client:1.1.0") // HC adapter (debug-only flag, off in release)
     implementation("androidx.glance:glance-appwidget:1.1.1") // home-screen "next activity" widget
     // One-shot state-change animations (res/raw: completion_morph, morning_reveal). 6.6.2 is the
     // Dec 2024 release, matching compose-bom 2024.12.01; it only floors Compose at BOM 2024.02.01.
     implementation("com.airbnb.android:lottie-compose:6.6.2")
 
-    // Phase 2 — real integrations. Unused in the default mock build; enabled behind USE_MOCK_* flags.
+    // Phase 2 — real integrations. Off in release; only an explicitly configured debug build uses them.
     implementation("androidx.security:security-crypto:1.1.0") // Keystore-backed EncryptedSharedPreferences
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

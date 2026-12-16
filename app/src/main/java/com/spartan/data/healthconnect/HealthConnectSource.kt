@@ -24,12 +24,14 @@ import javax.inject.Inject
  * `ReadinessSnapshot.from`, every coaching rule, and the whole UI are reused unchanged. Same
  * local-first, consent-gated, non-diagnostic posture.
  *
- * FLAG-GATED OFF (`BuildConfig.USE_HEALTH_CONNECT = false`) for this release. Enabling requires:
+ * OFF in every release build (`BuildConfig.USE_HEALTH_CONNECT = false`); only a debug build with
+ * `SPARTAN_USE_HEALTH_CONNECT=true` binds it. Shipping it requires:
  *  1. Manifest `<uses-permission android:name="android.permission.health.READ_*">` declarations
  *     + the permissions-rationale intent filter (deliberately NOT declared while unused — health
  *     permissions in the manifest trigger Play Health-apps review).
  *  2. A connect-time permission request via `PermissionController.createRequestPermissionResultContract()`.
  *  3. The Play Console Health apps declaration.
+ *  4. A reviewed change to the `release` build type in app/build.gradle.kts, which pins it off.
  * Until granted, this source degrades to an empty list (→ the existing "couldn't refresh" path),
  * never a crash. Health Connect has no "recovery score", and `ReadinessBand.fromRecovery(null)`
  * is BALANCED with `isStale = true` — so if this flag flips as-is, every day gets the gentle

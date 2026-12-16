@@ -11,7 +11,8 @@ import java.time.Instant
  * Real WHOOP Developer API client. Pulls recovery, sleep, and cycle collections for the window and
  * normalizes them via [WhoopResponseMapper] into per-day [WhoopSnapshot]s — so [WhoopMapper] and
  * everything above the client stay unchanged. Bearer auth is injected by the OkHttp interceptor
- * configured in DI. Bound only when `USE_MOCK_WHOOP = false` and credentials are present.
+ * configured in DI. Bound only in a debug build with `USE_MOCK_WHOOP = false` and credentials;
+ * release builds always use the mock client.
  *
  * Deliberately does not call `v2/activity/workout`: exercise minutes come from the WHOOP CSV import,
  * and pain/RPE adaptation comes from the user's own exercise debriefs.

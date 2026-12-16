@@ -40,9 +40,29 @@ export ANDROID_HOME="$HOME/android-sdk"
       Verify the release code against prior Console uploads before submission.
 - [ ] **Verify integration availability in the exact artifact.** Default builds use sample
       data or an on-device WHOOP export and a stub calendar. WHOOP authorization is limited
-      to the explicitly configured personal debug build in §5. Release must have blank WHOOP
-      credentials, disabled callback and no sign-in button, including with local opt-in values.
-      Keep Health Connect off. Check the final merged manifest and installed behavior.
+      to the explicitly configured personal debug build in §5. The `release` build type in
+      `app/build.gradle.kts` pins mock WHOOP, the stub calendar, Health Connect off, blank
+      WHOOP and Google client values and a disabled, unexported `com.spartan.CalendarRedirect`,
+      whatever `local.properties` or the environment say. Check the final merged manifest and
+      installed behavior: no sign-in button and no provider callback.
+- [ ] **Release pins hold under conflicting configuration.** Run the release unit tests twice with
+      synthetic opt-in values (never real credentials). A `local.properties` key wins over these
+      variables; the pins must hold either way. `SPARTAN_USE_HEALTH_CONNECT=true` turns the personal
+      WHOOP path off, so the second run leaves it out to exercise the WHOOP client ID and secret.
+      `--rerun` makes Gradle run the tests even though the pinned release inputs did not change.
+      Run these from a checkout without `local.properties` (CI, or a scratch worktree with
+      `ANDROID_HOME` set), so Gradle reads the synthetic values rather than a personal setting.
+      Rebuild without these variables before producing an artifact.
+  ```bash
+  SPARTAN_USE_MOCK_CALENDAR=false GOOGLE_OAUTH_CLIENT_ID=synthetic-calendar-client \
+  SPARTAN_USE_HEALTH_CONNECT=true SPARTAN_USE_MOCK_WHOOP=false \
+  WHOOP_CLIENT_ID=synthetic-whoop-id WHOOP_CLIENT_SECRET=synthetic-whoop-secret \
+  ./gradlew --no-daemon :app:testReleaseUnitTest --rerun
+  SPARTAN_USE_MOCK_WHOOP=false WHOOP_CLIENT_ID=synthetic-whoop-id WHOOP_CLIENT_SECRET=synthetic-whoop-secret \
+  SPARTAN_USE_MOCK_CALENDAR=false GOOGLE_OAUTH_CLIENT_ID=synthetic-calendar-client \
+  ./gradlew --no-daemon :app:testReleaseUnitTest --rerun
+  ```
+  `.github/workflows/ci.yml` does not run these yet. Adding them as CI steps is an owner decision.
 - [ ] **Manifest posture unchanged.** `allowBackup="false"`, `dataExtractionRules` excluding the
       database/prefs/DataStore, cleartext traffic disabled. (Verified present; do not regress.)
 - [ ] **Security gate.** Complete the "Pre-release gate" section of
@@ -81,9 +101,10 @@ SPARTAN_UPLOAD_KEY_ALIAS=spartan-upload
 SPARTAN_UPLOAD_KEY_PASSWORD=...
 ```
 
-Then add to `android { ... }` in `app/build.gradle.kts` (the repo has no `signingConfigs` or
-`buildTypes` block yet — add both; property lookup degrades gracefully so CI/dev machines without
-the keystore still build debug):
+Then add to `android { ... }` in `app/build.gradle.kts` (the repo has no `signingConfigs` block
+yet — add it, and add the `signingConfig` line to the existing `release` build type without
+removing its `offlineProviders()` call; property lookup degrades gracefully so CI/dev machines
+without the keystore still build debug):
 
 ```kotlin
 signingConfigs {
@@ -100,6 +121,7 @@ signingConfigs {
 
 buildTypes {
     release {
+        offlineProviders() // already present: keeps every release build offline
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -172,9 +194,11 @@ Artifacts:
       mode the app runs fully with no credentials — state "no login required; app ships with
       labeled sample data" in the App access notes.
 
-## 5. OAuth production readiness (required before flipping `USE_MOCK_*` to false)
+## 5. OAuth production readiness (required before any release can use a live integration)
 
 Skip this section entirely if 1.0 ships in sample-data mode, but read the lead-time notes in §8.
+Setting `USE_MOCK_*` to false no longer affects release builds: the `release` build type pins
+them. A live integration in release needs a reviewed change to that build type plus this section.
 
 ### 5.1 WHOOP personal debug only
 
@@ -193,6 +217,9 @@ requires a separate security, privacy and provider review before release.
       the owner’s device. Confirm that release still has mock WHOOP and blank credentials.
 
 ### 5.2 Google Cloud OAuth consent screen
+
+Release builds always use the stub calendar, blank Google client values and a disabled Calendar
+callback. A Calendar client ID only affects a debug build (§5.3).
 
 - [ ] Create a Google Cloud project; configure the OAuth consent screen as **External /
       In production**.
@@ -213,9 +240,11 @@ requires a separate security, privacy and provider review before release.
   - SHA-1: the **app signing key** SHA-1 from Play Console (§2.3) — this is what Play-delivered
     builds are signed with.
 - [ ] Add a second Android client (or additional fingerprint) for the **upload key** SHA-1 so
-      internal-track and locally installed release builds can also complete OAuth.
-- [ ] Set `GOOGLE_OAUTH_CLIENT_ID` in `local.properties`; rebuild; verify the round trip
-      (consent → redirect → token in `EncryptedTokenStore`, never logged).
+      internal-track and locally installed release builds can also complete OAuth once a reviewed
+      build change allows live Calendar in release.
+- [ ] For a debug build only, set `SPARTAN_USE_MOCK_CALENDAR=false` and `GOOGLE_OAUTH_CLIENT_ID`
+      in `local.properties`; rebuild; verify the round trip (consent → redirect → token in
+      `EncryptedTokenStore`, never logged). Release builds ignore both values.
 
 ## 6. Testing tracks and rollout
 
@@ -285,11 +314,11 @@ requires a separate security, privacy and provider review before release.
 
 | Decision / risk | Position for 1.0 | Impact / mitigation |
 |---|---|---|
-| Sample-data default (`USE_MOCK_* = true`) | Ship 1.0 in clearly-labeled sample-data mode | Honest and reviewable with zero credentials, but the listing must say "sample data" plainly or reviews will call it out. Real integrations arrive in an update once §5 completes. |
+| Sample-data release (`USE_MOCK_* = true`, pinned by the `release` build type) | Ship 1.0 in clearly-labeled sample-data mode | Honest and reviewable with zero credentials, but the listing must say "sample data" plainly or reviews will call it out. Real integrations need a reviewed release build change and a completed §5 before any update ships them. |
 | Google sensitive-scope verification lead time | Not started until a public privacy policy URL and homepage exist | **Weeks** of lead time; unverified apps are capped at 100 users with a warning screen. Start verification the day the privacy policy is hosted, even if 1.0 ships mock. |
-| WHOOP production app approval | Developer app exists only in dev/mock form | WHOOP's production review timeline is external and uncontrolled; confirm requirements early so `USE_MOCK_WHOOP=false` is not blocked on paperwork. |
+| WHOOP production app approval | Developer app exists only in dev/mock form | WHOOP's production review timeline is external and uncontrolled; confirm requirements early so a future live WHOOP release is not blocked on paperwork. Release builds stay on mock WHOOP until then. |
 | Health-app review lead time on Play | Health apps declaration adds manual review | First submission of a health-declared app can take noticeably longer than a standard app review; submit to internal/closed tracks early so the listing review runs in parallel with beta. |
-| No release `buildTypes`/`signingConfigs` in repo yet | Added locally per §2 | The repo intentionally carries no signing material; each release machine needs `~/.gradle/gradle.properties` set up. Document the holder of the upload keystore. |
+| No `signingConfigs` in repo yet; the `release` build type exists and pins providers off with `offlineProviders()` | Signing added locally per §2, keeping `offlineProviders()` | The repo intentionally carries no signing material; each release machine needs `~/.gradle/gradle.properties` set up. Document the holder of the upload keystore. |
 | R8/minify untested | Enable per §2.2, fall back to unminified if keep rules bite | Unminified 1.0 is acceptable; revisit in 1.1 with device coverage. |
 | `versionName` currently `0.1.0` | Bump to `1.0.0` in §1 | Upload will be rejected or mislabeled otherwise. |
 | Support contact | `support@spartan.app` placeholder | Replace with a monitored mailbox before submission; Play requires a working support email. |

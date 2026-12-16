@@ -1,6 +1,8 @@
 package com.spartan.data
 
 import com.spartan.BuildConfig
+import com.spartan.data.calendar.GoogleCalendarApi
+import com.spartan.data.calendar.StubCalendarClient
 import com.spartan.data.security.InMemoryTokenStore
 import com.spartan.data.security.SecureTokenStore.Companion.GOOGLE_ACCESS
 import com.spartan.data.security.SecureTokenStore.Companion.WHOOP_ACCESS
@@ -37,6 +39,41 @@ class TokenAuthTest {
             assertFalse(config.isConfigured)
         } else {
             assertTrue(config.isConfigured)
+        }
+    }
+
+    /**
+     * Literal values, not BuildConfig mirrors: a release must not follow local.properties or the environment.
+     * String checks never print the compiled value, so a broken pin cannot copy a credential into test reports.
+     */
+    @Test
+    fun releaseBuild_keepsProvidersOffWhateverTheLocalConfiguration() {
+        val calendar = AppModule.provideCalendarConfig()
+        if (!BuildConfig.DEBUG) {
+            assertTrue(BuildConfig.USE_MOCK_WHOOP)
+            assertTrue(BuildConfig.USE_MOCK_CALENDAR)
+            assertFalse(BuildConfig.USE_HEALTH_CONNECT)
+            assertTrue("release WHOOP client ID must be blank", BuildConfig.WHOOP_CLIENT_ID.isEmpty())
+            assertTrue("release WHOOP client secret must be blank", BuildConfig.WHOOP_CLIENT_SECRET.isEmpty())
+            assertTrue("release Google client ID must be blank", BuildConfig.GOOGLE_OAUTH_CLIENT_ID.isEmpty())
+            assertTrue("release Google redirect must be blank", BuildConfig.GOOGLE_OAUTH_REDIRECT_URI.isEmpty())
+            assertFalse(AppModule.provideWhoopConfig().isConfigured)
+            assertFalse(calendar.isConfigured)
+            val client = AppModule.provideCalendarClient(
+                calendar,
+                dagger.Lazy { StubCalendarClient() },
+                dagger.Lazy<GoogleCalendarApi> { throw AssertionError("live Calendar API built in release") },
+            )
+            assertTrue(client.isStub)
+        } else {
+            // A debug opt-in is all or nothing: no live Calendar copy over the stub client, and
+            // Health Connect never runs beside WHOOP sign-in.
+            assertEquals(!BuildConfig.USE_MOCK_CALENDAR, calendar.isConfigured)
+            // The build script, not only AppModule, keeps personal WHOOP out of a Health Connect build.
+            if (BuildConfig.USE_HEALTH_CONNECT) {
+                assertTrue("a Health Connect build must keep mock WHOOP", BuildConfig.USE_MOCK_WHOOP)
+                assertTrue("a Health Connect build must not carry a WHOOP secret", BuildConfig.WHOOP_CLIENT_SECRET.isEmpty())
+            }
         }
     }
 

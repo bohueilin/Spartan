@@ -8,13 +8,13 @@ Spartan is an independent, founder-led general-wellness planner. It processes im
 
 | Claim | Source / limit |
 | --- | --- |
-| No Spartan backend or app account | Local Room/DataStore repositories; default mock WHOOP and stub Calendar injection. This does not mean every dependency or external action is offline. |
+| No Spartan backend or app account | Local Room/DataStore repositories; mock WHOOP and stub Calendar injection by default and in every release build. This does not mean every dependency or external action is offline. |
 | Data stays local during CSV parsing/planning | WHOOP CSV importer and domain engines. Sharing an export is an explicit user-directed transfer. |
 | Credentials separated from health records | `SecureTokenStore`/`EncryptedTokenStore`, Keystore-backed encryption. Hardware backing varies by device. |
 | Backup and transfer excluded | `allowBackup=false`, `fullBackupContent=false`, `data_extraction_rules.xml`; database, preferences and private profile files excluded. Validate the candidate on actual OS versions. |
 | Optional local profile photo | OS Photo Picker, private image copy, metadata stripped; no library-wide permission. Remove/full delete must clear private files and in-flight work; gallery originals remain unchanged. |
 | User-directed external flows | Google Play review/rating, external video/policy links, export receiver, and enabled provider APIs. See the privacy draft and SDK inventory. |
-| Health Connect off | Adapter dependency exists; default flag false and no health permissions. Any activation is a separate release review. |
+| Health Connect off | Adapter dependency exists; the flag is false by default, pinned false in release builds, and there are no health permissions. Any activation is a reviewed build change and a separate release review. |
 | Local deletion | Repository data/preferences/token cleanup and reminder/notification cleanup; profile-photo deletion added in v2. Cannot delete shared exports, gallery originals, provider data or Play feedback. |
 | General-wellness presentation | Full not-medical-device disclaimer, neutral recorded readings/history, generic healthcare-professional prompt. Automated tests and UI audit complement each other; the limited `SafetyEngine` patterns are not proof that all possible medical claims are blocked. |
 | No declared analytics/ad/crash SDK | Direct dependency and source audit. Confirm the full final release dependency tree and runtime behavior. Play Review is present and must be accounted for. |

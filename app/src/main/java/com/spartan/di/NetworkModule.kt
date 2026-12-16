@@ -25,7 +25,8 @@ import javax.inject.Singleton
 
 /**
  * Networking for the Phase-2 real integrations. These bindings are only exercised when a real
- * client is bound (i.e. `USE_MOCK_* = false` with credentials). Each request carries a bearer token
+ * client is bound: a debug build with `USE_MOCK_* = false` and credentials. Release builds pin the
+ * mock and stub clients and blank credentials (app/build.gradle.kts). Each request carries a bearer token
  * read from [SecureTokenStore]; on a 401 the [Authenticator] transparently refreshes the token once
  * and retries. Tokens never appear in URLs, logs, or request bodies.
  */

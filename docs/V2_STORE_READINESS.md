@@ -18,8 +18,8 @@ The visible disclaimer in About and onboarding, and the full store description, 
 | Developer/contact identity | **Blocked.** A real monitored support/privacy contact has not been supplied. The old `support@spartan.app` address was a placeholder, not verified contact information. Confirm the developer identity shown in Console and policy. |
 | Data safety | **Not submitted/verified.** Review every runtime SDK and the exact release flags. Do not infer “no collection” from “no Spartan server.” Third-party transmission counts even if the developer receives nothing; Google's definitions include specific exceptions that must be assessed per flow. |
 | Wearable disclosure | Describe WHOOP data export as the current real-data source. A WHOOP device/account is needed to obtain the user's own WHOOP export; sample mode requires neither. The phone does not measure recovery, HRV, sleep, or lab values. No affiliation or endorsement is claimed. |
-| Health Connect | Adapter dependency exists; default `USE_HEALTH_CONNECT=false`, no health permissions. Keep off in this candidate. Any activation needs separate permissions, consent, disclosure, feature validation and declaration review. |
-| Live integrations | WHOOP sign-in is limited to [explicitly configured personal debug builds](ANDROID_PERSONAL_SYNC.md). Release compiles empty WHOOP credentials and disables its callback. Calendar stays stubbed by default. Do not advertise live sync or real Calendar availability. Recheck the exact artifact before submission. |
+| Health Connect | Adapter dependency exists; `USE_HEALTH_CONNECT=false` by default and pinned false in every release build, no health permissions. Keep off in this candidate. Any activation needs a reviewed build change plus separate permissions, consent, disclosure, feature validation and declaration review. |
+| Live integrations | WHOOP sign-in is limited to [explicitly configured personal debug builds](ANDROID_PERSONAL_SYNC.md). Whatever `local.properties` or the environment say, release compiles empty WHOOP and Google client values, omits the WHOOP callback, disables the Calendar callback and keeps the stub calendar. Do not advertise live sync or real Calendar availability. Recheck the exact artifact before submission. |
 | Privacy controls | Verify import consent, disconnect, export destination notice, local delete, private-photo removal, and backup/transfer exclusions on the final release build. User-created exports and provider-held data remain under the user's control outside Spartan. |
 | Device and accessibility checks | [Daybreak device results](DAYBREAK_BUILD.md) cover the Pixel update, tab navigation, plan explanation and picker cancellation. Emulator checks include large fonts, reduced motion, the photo lifecycle, offline flow and TalkBack focus. Human spoken-output review, physical photo replacement and removal, and Accessibility Scanner remain open. |
 
@@ -37,7 +37,7 @@ Source: `app/build.gradle.kts`, `MainActivity`, integration adapters, export for
 | Glance AppWidget 1.1.1 | Local home-screen widget; user-selected surface can reveal an activity title. |
 | Lottie Compose 6.6.2 | Bundled local animation JSON. No remote animations or tracking. |
 | Security Crypto 1.1.0 | Keystore-backed OAuth token storage. Hardware backing depends on the device; do not promise it universally. |
-| Kotlinx Serialization JSON 1.7.3; OkHttp 4.12.0; Retrofit and serialization converter 2.11.0; AppAuth 0.11.1 | Optional provider API/OAuth traffic. Default mock/stub mode does not invoke provider sync. Tokens are sent to the relevant provider for authentication only when enabled and consented. |
+| Kotlinx Serialization JSON 1.7.3; OkHttp 4.12.0; Retrofit and serialization converter 2.11.0; AppAuth 0.11.1 | Optional provider API/OAuth traffic in explicitly configured debug builds only. Release builds pin mock/stub mode, so they do not start provider sign-in or sync. Tokens are sent to the relevant provider for authentication only when enabled and consented. |
 | Health Connect client 1.1.0 | Present but disabled. No permission grant or health access in this candidate. |
 | Google Play Review KTX 2.0.2 | Used by `MainActivity` at a completion milestone. Google handles ratings and review text; public reviews appear on Play, closed-track feedback can be visible to the developer. The user can delete reviews via Play/Google. Include the SDK in the form assessment; do not claim all SDKs stay offline. |
 | AndroidX ExifInterface 1.3.7 | Reads orientation for the user-selected image before creating the metadata-free private copy. Photo is local-only and omitted from text exports. |
@@ -69,7 +69,7 @@ Finish the private v2 validation and keep store submission blocked until the pub
 ## Top risks + mitigations
 
 - Stale clinical copy can reappear through legacy routes: test the rendered routes and keep clinical engine output out of UI/export interpretation.
-- Local-first can be overstated: disclose user-directed external flows and Play Review, and verify the exact candidate rather than assuming every build has the same flags.
+- Local-first can be overstated: disclose user-directed external flows and Play Review, and verify the exact candidate. Release builds pin the provider flags, but debug builds can differ.
 - Documentation can precede implementation: keep unperformed Console/device actions unchecked and verify the fresh merged manifest and resolved dependencies.
 
 ## Next 3 actions

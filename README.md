@@ -50,7 +50,8 @@ Name, height and age are optional in **You → Edit profile**.
 Records live in local Android storage. The default configuration uses sample data
 or user-selected exports. Spartan has no cloud backend or analytics SDK.
 Sharing an export, opening a video or submitting Play feedback involves another app
-or service. Optional integrations require configuration and consent.
+or service. Release builds keep provider integrations off. A debug build can opt in
+with local configuration, and a live connection still needs consent.
 
 Removing a data source stops its use. **You → Privacy → Delete local data** removes
 local records, the private photo, stored tokens and scheduled work. Provider data,

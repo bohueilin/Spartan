@@ -10,14 +10,14 @@ release build use the local WHOOP path. Importing an export works without signin
 | Default debug | Sample data or a selected CSV import. The WHOOP OAuth callback is absent from the manifest. |
 | Missing or blank credentials, or the exact placeholder values from `.env.example` | The build uses the same offline path, even with the mock flag turned off. |
 | Configured personal debug | Select Continue without data or import files at first launch. You → Data offers sign-in, including when an export is already present. |
-| Release with or without personal WHOOP settings | The WHOOP mock flag is true, both credential fields are empty and the WHOOP callback is absent from the manifest. |
+| Release with or without personal WHOOP, Calendar or Health Connect settings | The WHOOP and Calendar mock flags are true, Health Connect is off, every provider credential field is empty, the WHOOP callback is absent and the Calendar callback is disabled and unexported. |
 
 For a personal build, register the exact callback `com.spartan.oauth://whoop` in the
 owner’s provider app. Supply `WHOOP_CLIENT_ID` and `WHOOP_CLIENT_SECRET` in ignored
 `local.properties` or environment variables. Set `SPARTAN_USE_MOCK_WHOOP=false`
 and leave Health Connect off. Gradle includes the personal debug manifest only when
-the configuration is complete. Local properties take precedence. Gradle does not read
-`.env`. Leave Calendar in stub mode for this test.
+the configuration is complete. A key in `local.properties` takes precedence over the
+environment, even when blank. Gradle does not read `.env`. Leave Calendar in stub mode for this test.
 
 Run `./gradlew --no-daemon :app:assembleDebug` locally. A configured debug APK
 contains an extractable client secret. Keep it and its generated build files private.

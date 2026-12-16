@@ -145,7 +145,8 @@ class CalendarAuthManager(
 
 /**
  * Real Google Calendar client. Reads use the free/busy endpoint (busy intervals only); event
- * creation is opt-in. Bound only when `USE_MOCK_CALENDAR = false` and credentials are present.
+ * creation is opt-in. Bound only in a debug build with `USE_MOCK_CALENDAR = false` and credentials;
+ * release builds always bind [StubCalendarClient].
  */
 class GoogleCalendarClient(
     private val api: GoogleCalendarApi,

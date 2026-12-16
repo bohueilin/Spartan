@@ -4,8 +4,8 @@ import com.spartan.domain.model.TimeWindow
 
 /**
  * The seam Spartan depends on for calendar availability. Implementations:
- *  - [StubCalendarClient]    — mock free/busy; the default when no credentials exist.
- *  - GoogleCalendarClient    — Phase-2, backed by the Google Calendar API.
+ *  - [StubCalendarClient]    — mock free/busy; always used in release, and in debug without credentials.
+ *  - GoogleCalendarClient    — Phase-2, backed by the Google Calendar API; configured debug builds only.
  *
  * Least privilege: reads use free/busy only (never event contents). Event creation is a separate,
  * strictly opt-in capability.

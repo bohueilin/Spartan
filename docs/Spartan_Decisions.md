@@ -111,6 +111,7 @@ CSV import rows; normalized readings still land in `metric_entries`) · **6 → 
 ## 6. Feature flags, scopes, redirect URIs
 
 - Flags: `BuildConfig.USE_MOCK_WHOOP` (default `true`), `BuildConfig.USE_MOCK_CALENDAR` (default `true`). `.env`: `SPARTAN_USE_MOCK_WHOOP`, `SPARTAN_USE_MOCK_CALENDAR`.
+- Release pin (2026-12-15): the `release` build type ignores these flags, `SPARTAN_USE_HEALTH_CONNECT` and the provider client values. It keeps mock WHOOP, the stub calendar and Health Connect off. Only a debug build can opt in; a live release needs a reviewed build-type change (docs/RELEASE_CHECKLIST.md §5).
 - WHOOP scopes: `read:recovery read:sleep read:workout read:cycles read:profile offline` (+`read:body_measurement` only if body metrics surfaced — omitted from MVP default).
 - Calendar scopes: `calendar.freebusy` (read) · `calendar.events` (opt-in write).
 - Redirect URIs: `com.spartan.oauth://whoop`, `com.spartan.oauth://google`.

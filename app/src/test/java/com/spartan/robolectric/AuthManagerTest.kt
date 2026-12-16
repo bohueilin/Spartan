@@ -1,14 +1,19 @@
 package com.spartan.robolectric
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.BuildConfig
 import com.spartan.data.calendar.CalendarAuthManager
 import com.spartan.data.calendar.CalendarConfig
+import com.spartan.data.healthconnect.HealthConnectSource
+import com.spartan.data.local.AppDatabase
+import com.spartan.data.repository.HealthRepository
 import com.spartan.data.security.InMemoryTokenStore
 import com.spartan.data.security.SecureTokenStore
 import com.spartan.data.security.SecureTokenStore.Companion.GOOGLE_ACCESS
@@ -16,8 +21,11 @@ import com.spartan.data.security.SecureTokenStore.Companion.GOOGLE_REFRESH
 import com.spartan.data.security.SecureTokenStore.Companion.WHOOP_ACCESS
 import com.spartan.data.security.SecureTokenStore.Companion.WHOOP_REFRESH
 import com.spartan.data.security.redirectForAppAuth
+import com.spartan.data.whoop.MockWhoopClient
+import com.spartan.data.whoop.WhoopApi
 import com.spartan.data.whoop.WhoopAuthManager
 import com.spartan.data.whoop.WhoopConfig
+import com.spartan.di.AppModule
 import kotlinx.coroutines.runBlocking
 import net.openid.appauth.AuthorizationManagementActivity
 import net.openid.appauth.AuthorizationRequest
@@ -31,6 +39,7 @@ import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,19 +102,72 @@ class AuthManagerTest {
         lazyOf(client),
     )
 
+    /** Whether a browser could hand [uri] to this app. */
+    private fun resolves(uri: String): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
+        return context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .any { it.activityInfo.enabled && it.activityInfo.exported }
+    }
+
     @Test
     fun browserCallback_onlyResolvesForEnabledProvidersAndExactHosts() {
-        fun resolves(uri: String): Boolean {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-                .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
-            return context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                .any { it.activityInfo.enabled && it.activityInfo.exported }
-        }
         assertTrue(resolves("spartan://today"))
+        assertTrue(resolves("spartan://connections"))
         assertFalse(resolves("com.spartan.oauth://unknown"))
         assertEquals(BuildConfig.DEBUG && !BuildConfig.USE_MOCK_WHOOP, resolves(WhoopConfig.REDIRECT_URI))
         assertEquals(!BuildConfig.USE_MOCK_CALENDAR && BuildConfig.GOOGLE_OAUTH_CLIENT_ID.isNotBlank(),
             resolves(BuildConfig.GOOGLE_OAUTH_REDIRECT_URI))
+    }
+
+    /**
+     * Literal callbacks, not BuildConfig mirrors: a release never follows local.properties or the
+     * environment, and a debug build exposes only the callback of a provider it opted into. Default
+     * debug builds, the variant CI tests, run the same checks.
+     */
+    @Test
+    fun releaseAndDefaultBuilds_resolveNoProviderCallbackButKeepAppLinks() {
+        val packages = context.packageManager
+        fun component(name: String) =
+            packages.getActivityInfo(ComponentName(context.packageName, name), PackageManager.MATCH_DISABLED_COMPONENTS)
+        assertTrue(resolves("spartan://today"))
+        assertTrue(resolves("spartan://connections"))
+        assertFalse(resolves("com.spartan.oauth://unknown"))
+        assertFalse(component("com.spartan.data.security.OAuthRedirectActivity").exported)
+        assertThrows(PackageManager.NameNotFoundException::class.java) {
+            component("net.openid.appauth.RedirectUriReceiverActivity")
+        }
+        if (!BuildConfig.DEBUG || BuildConfig.USE_MOCK_CALENDAR) {
+            assertFalse(resolves("com.spartan.oauth://google"))
+            val calendarAlias = component("com.spartan.CalendarRedirect")
+            assertFalse(calendarAlias.enabled)
+            assertFalse(calendarAlias.exported)
+        }
+        if (!BuildConfig.DEBUG || BuildConfig.USE_MOCK_WHOOP) {
+            assertFalse(resolves(WhoopConfig.REDIRECT_URI))
+            assertThrows(PackageManager.NameNotFoundException::class.java) { component("com.spartan.WhoopRedirect") }
+        }
+    }
+
+    /** Neither WHOOP sign-in nor Health Connect is ever built into a release: it keeps the mock source. */
+    @Test
+    fun releaseAndDefaultBuilds_bindOnlyTheMockWhoopSource() {
+        // Only a debug build may opt in to a live source; that path is covered by the tests above.
+        if (BuildConfig.DEBUG && (BuildConfig.USE_HEALTH_CONNECT || AppModule.provideWhoopConfig().isConfigured)) return
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val source = AppModule.provideWhoopClient(
+                WhoopAuthManager(context, AppModule.provideWhoopConfig(), store),
+                dagger.Lazy { MockWhoopClient() },
+                dagger.Lazy<WhoopApi> { throw AssertionError("WHOOP API built in release") },
+                dagger.Lazy<HealthConnectSource> { throw AssertionError("Health Connect built in release") },
+                db.whoopCycleDao(),
+                HealthRepository(db.healthDao(), db),
+            )
+            assertTrue(source.isMock)
+        } finally {
+            db.close()
+        }
     }
 
     @Test

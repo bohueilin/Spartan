@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
+import com.spartan.BuildConfig
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.robolectric.Shadows
@@ -167,6 +168,23 @@ class WellnessPresentationTest {
         connections(MainUiState())
         compose.onNodeWithText("Sign in for automatic sync").assertDoesNotExist()
         compose.onNodeWithText("Live WHOOP sign-in is not available", substring = true).assertExists()
+    }
+
+    /** A release keeps the sample calendar copy and the import-only note whatever the local configuration. */
+    @Test
+    fun releaseConnections_offerOnlyTheSampleCalendarAndImportNote() {
+        connections(MainUiState())
+        if (!BuildConfig.DEBUG || BuildConfig.USE_MOCK_CALENDAR) {
+            compose.onNodeWithText("does not read or write your Google Calendar", substring = true).assertExists()
+            compose.onNodeWithText("Use sample calendar").assertExists()
+            compose.onNodeWithText("calendar.freebusy", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("calendar.events", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Live sign-in is not available in this version", substring = true).assertExists()
+            compose.onNodeWithText("use an available sign-in option", substring = true).assertDoesNotExist()
+        } else {
+            compose.onNodeWithText("calendar.freebusy", substring = true).assertExists()
+            compose.onNodeWithText("use an available sign-in option", substring = true).assertExists()
+        }
     }
 
     @Test
