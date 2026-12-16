@@ -38,8 +38,8 @@ the bottom margin like a theatrical one-sheet.
 
 ## Art direction notes (why these choices)
 
-- **The ring is the brand.** It is the app's readiness ring and launcher icon (330° teal arc +
-  check) — the poster renders the interface's core symbol as a physical object of light.
+- **The ring is the brand.** It is the app's readiness ring — the poster renders the
+  interface's core symbol as a physical object of light.
 - **No warrior imagery** — a hard brand rule. The name carries the discipline; the image carries
   the calm.
 - **Palette is the app's**: `#0A0F0E` canvas, `#84D5C4` accent, `#EAF1EF` text, `#9DB0AB` muted —

@@ -202,9 +202,9 @@ but shipping both sets keeps text crisp. Capture from the iOS Simulator at exact
 | 5 | Privacy screen — on-device storage, disconnect, delete all data | Your data stays on your device |
 | 6 | Onboarding — sample-data welcome state with "Connect WHOOP" call to action | Explore with sample data before connecting anything |
 
-App icon: 1024 × 1024 px, no alpha, no rounded corners (Apple applies the mask); matches the
-launcher concept — dark, minimal, teal ring motif. No App Store feature-graphic equivalent exists;
-the icon and screenshot 1 do that job.
+App icon: 1024 × 1024 px, no alpha, no rounded corners (Apple applies the mask); the app's own
+icon from its asset catalog (§10), now the July helmet. No App Store feature-graphic equivalent
+exists; the icon and screenshot 1 do that job.
 
 ---
 
