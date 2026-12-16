@@ -126,8 +126,12 @@ also what App Review checks the label against. Before submission:
       implements (Keychain items stored this-device-only; app data excluded from iCloud backup if
       that is what ships); Google Play reviews (§3, §4); Health Connect (§1, §3, §5); Android
       notification permission and settings (§1, §5); the home-screen widget (§5), which the iOS
-      build does not have; the Console (§7) → App Store Connect. **Do not host claims the iOS
-      build does not literally satisfy.**
+      build does not have; the Console (§7) → App Store Connect. The policy also describes
+      features the iOS build does not have yet, such as the first-launch sample choice (§1, §4;
+      iOS shows labelled sample data whenever nothing is imported), the profile photo (§2–§5),
+      export (§3, §4) and the local deletion record (§4): read every section against the iOS
+      build, and drop or rewrite what it does not do. **Do not host claims the iOS build does not
+      literally satisfy.**
 - [ ] Adapt the policy's "Release-only note: Data safety mapping" for Apple: its App Privacy
       counterpart is sections 1–3 of this file, reviewed SDK by SDK as
       [V2_STORE_READINESS.md](../../docs/V2_STORE_READINESS.md) does for Play.
