@@ -292,4 +292,4 @@ on `d693f34`. They are not candidate evidence and fill no ledger row.
   `app-debug.apk` is the candidate's, byte for byte; its release APK and AAB differ from the
   candidate's only in `META-INF/version-control-info.textproto`, which names the commit. Step 6 on
   emu-a with its two debug APKs passed, OK (9 tests), `EncryptedTokenStoreTest` among them
-  (`Spartan-evidence/dryrun-d693f34/`).
+  (the evidence folder's `dryrun-d693f34/`).
