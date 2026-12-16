@@ -119,11 +119,14 @@ Apple requires a privacy manifest bundled in the app. It must agree with the lab
 App Store Connect requires a privacy policy URL for every app; for a Health & Fitness app it is
 also what App Review checks the label against. Before submission:
 
-- [ ] Adapt [docs/PRIVACY_POLICY.md](../../docs/PRIVACY_POLICY.md) for iOS wording: "Android app"
-      → "iOS app"; Android Keystore/Room/DataStore sentences → iOS Keychain and local app-container
-      storage; "excluded from Android cloud backup" → the iOS equivalent actually implemented
-      (Keychain items stored this-device-only; app data excluded from iCloud backup if that is
-      what ships). **Do not host claims the iOS build does not literally satisfy.**
+- [ ] Adapt [docs/PRIVACY_POLICY.md](../../docs/PRIVACY_POLICY.md) for iOS. Give each
+      Android-only passage the iOS build's equivalent, or drop it: Android Photo Picker (§2, §3,
+      §5); Android-Keystore-backed credentials and Android's sandbox (§2) → iOS Keychain and the
+      app container; the backup and device-transfer exclusion (§2) → what the iOS build actually
+      implements (Keychain items stored this-device-only; app data excluded from iCloud backup if
+      that is what ships); Google Play reviews (§3); Health Connect (§1, §3, §5); Android
+      notification permission and settings (§1, §5). **Do not host claims the iOS build does not
+      literally satisfy.**
 - [ ] Adapt the policy's "Release-only note: Data safety mapping" for Apple: its App Privacy
       counterpart is sections 1–3 of this file, reviewed SDK by SDK as
       [V2_STORE_READINESS.md](../../docs/V2_STORE_READINESS.md) does for Play.
