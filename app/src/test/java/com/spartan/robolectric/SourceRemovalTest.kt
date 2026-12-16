@@ -137,7 +137,7 @@ class SourceRemovalTest {
     @Test
     fun deletingLocalData_clearsEveryStoredToken() {
         val vm = startWithSample()
-        // Every key the store defines, so a key added later is checked too.
+        // Every key constant the store defines, so a constant added later is checked too.
         val keys = SecureTokenStore::class.java.fields
             .filter { it.type == String::class.java }
             .map { it.get(null) as String }

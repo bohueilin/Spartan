@@ -39,7 +39,7 @@ class EncryptedTokenStoreTest {
     /** Delete local data clears each provider this way; this store has its own WHOOP erase. */
     @Test
     fun clearingBothProviders_removesTheirTokens() {
-        // Every key the store defines, so a key added later is checked on this store too.
+        // Every key constant the store defines, so a constant added later is checked on this store too.
         val keys = SecureTokenStore::class.java.fields
             .filter { it.type == String::class.java }
             .map { it.get(null) as String }
