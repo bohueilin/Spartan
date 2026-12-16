@@ -17,7 +17,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore("spartan_preferences")
+/** Must match the DataStore excludes in res/xml/data_extraction_rules.xml (BackupRulesTest). */
+internal const val PREFERENCES_DATASTORE_NAME = "spartan_preferences"
+
+private val Context.dataStore by preferencesDataStore(PREFERENCES_DATASTORE_NAME)
 
 class PreferencesStore(private val context: Context) {
     val onboardingComplete: Flow<Boolean> = context.dataStore.data.map { preferences ->

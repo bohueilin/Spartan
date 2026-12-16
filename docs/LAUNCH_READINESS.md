@@ -44,6 +44,10 @@ typically 24–48h+; live tomorrow is not plausible for a first submission.
   disabled; backup exclusions match policy; zero PHI-capable log statements; tokens never in
   Room/URLs; exported components all justified; blocked-phrase safety engine enforced over all
   generated coaching copy.
+  December 2026 recheck: the exported components include Health Connect's `HealthDataSdkService`,
+  which has no permission and verifies its caller's package in code (keeping it is an open owner
+  decision), and the `DUMP`-protected `DiagnosticsReceiver` and `ProfileInstallReceiver`. See
+  [release evidence](RELEASE_EVIDENCE.md).
 
 ## Fixed during this audit (were real findings)
 

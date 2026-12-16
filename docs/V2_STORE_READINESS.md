@@ -25,7 +25,7 @@ The visible disclaimer in About and onboarding, and the full store description, 
 
 ## SDK and data-flow inventory
 
-Source: `app/build.gradle.kts`, `MainActivity`, integration adapters, export formatter and manifest. Version numbers below are directly declared, not a complete transitive dependency bill of materials. Capture `:app:dependencies --configuration releaseRuntimeClasspath` for the final candidate and review changed/transitive dependencies before answering Console forms.
+Source: `app/build.gradle.kts`, `MainActivity`, integration adapters, export formatter and manifest. Version numbers below are directly declared, not a complete transitive dependency bill of materials. For the final candidate, `scripts/release-evidence/build_candidate.sh` captures `:app:dependencies --configuration releaseRuntimeClasspath` and `inspect_artifacts.py` compares the bundle's dependency metadata with the last reviewed list. Review every changed or transitive dependency before answering Console forms, and record the result in [release evidence](RELEASE_EVIDENCE.md).
 
 | Runtime libraries / direct versions | Purpose and data handling to verify |
 | --- | --- |
@@ -41,6 +41,7 @@ Source: `app/build.gradle.kts`, `MainActivity`, integration adapters, export for
 | Health Connect client 1.1.0 | Present but disabled. No permission grant or health access in this candidate. |
 | Google Play Review KTX 2.0.2 | Used by `MainActivity` at a completion milestone. Google handles ratings and review text; public reviews appear on Play, closed-track feedback can be visible to the developer. The user can delete reviews via Play/Google. Include the SDK in the form assessment; do not claim all SDKs stay offline. |
 | AndroidX ExifInterface 1.3.7 | Reads orientation for the user-selected image before creating the metadata-free private copy. Photo is local-only and omitted from text exports. |
+| Transitive libraries in the `1e930e9` release report (186 components): Play Review 2.0.2, Play Core common 2.0.4, Play services basement 18.4.0 and tasks 18.2.0 (from Play Review KTX); Tink 1.8.0 and Gson 2.8.9 (from Security Crypto); AndroidX Browser 1.3.0 (Custom Tabs, from AppAuth); Okio (DataStore, OkHttp, Lottie) | Arrive with the direct libraries above; no analytics, advertising or crash-reporting library is named in the report. Re-run the comparison on the final candidate and assess each change for the Data safety form. |
 | Compiler/test/debug-only dependencies | Room/Hilt KSP, JUnit, Robolectric, test core, WorkManager testing, Espresso, Compose test/tooling and instrumentation runner are not release app collection SDKs. Confirm release resolution. |
 
 There is no declared analytics, advertising, crash-reporting, or cloud backend SDK. This is a dependency/source audit, not proof of all runtime network behavior.
@@ -52,6 +53,8 @@ Explicit user actions also cross app boundaries: opening a YouTube video, openin
 The app source declares `POST_NOTIFICATIONS` (optional local reminders) and `INTERNET` (flag-gated integrations; do not treat it as consent). The merged artifact also contains WorkManager's `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, and AndroidX's app-scoped dynamic-receiver signature permission. These support local workers/restoration. No camera, location, contacts, media-library/storage, body-sensor, or Health Connect permission is required for this version.
 
 `FOREGROUND_SERVICE` came from WorkManager but no `setForeground`, `ForegroundInfo`, or foreground service invocation exists in app code. The source manifest removes that unused merged permission. Repeat the manifest audit and reminder checks on the final signed candidate. Future long-running work must separately justify its permission and service type.
+
+Exported components in the release manifest are `MainActivity` (launcher) and the home-screen widget receiver, plus library components behind system permissions: Glance's `GlanceRemoteViewsService` (`BIND_REMOTEVIEWS`), WorkManager's `SystemJobService` (`BIND_JOB_SERVICE`), WorkManager's `DiagnosticsReceiver` and Profile Installer's `ProfileInstallReceiver` (`DUMP`). The Health Connect client merges an exported `HealthDataSdkService` without a permission; its calls accept only the Health Connect app's package (`com.google.android.apps.healthdata`) and reject other callers. Keeping it with this rationale or removing it from the public build is an open owner decision. `ReleaseManifestTest` pins this list and the permissions above, and `inspect_artifacts.py` rechecks them on the built candidate.
 
 ## Official references checked on 2026-10-26
 

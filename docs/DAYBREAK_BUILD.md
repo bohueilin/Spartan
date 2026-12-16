@@ -56,7 +56,7 @@ can be removed by a clean build. The package is `com.spartan`.
 
 | Local output | Purpose |
 | --- | --- |
-| `app/build/outputs/daybreak/Spartan-Daybreak-QA.apk` | Installable release variant for local review. APK signature and 16 KB alignment checks passed. |
+| `app/build/outputs/daybreak/Spartan-Daybreak-QA.apk` | Installable release variant for local review. APK signature and 16 KB alignment checks passed for this `0daeb83` QA build. |
 | `app/build/outputs/daybreak/Spartan-Daybreak-Android.png` | Four release screens captured on the emulator after a synthetic CSV import. |
 | `app/build/outputs/daybreak/Spartan-Daybreak-Screens.zip` | First launch, all tabs, import error, missing data, action check, photo, dark tablet, rotation, enlarged text and TalkBack focus captures. |
 | `app/build/outputs/bundle/release/app-release.aab` | Unsigned bundle for inspection. |
@@ -68,6 +68,17 @@ results. The unsigned APK hash changed. A file comparison against the tested APK
 found only signing entries, R8 mapping IDs and dependent DEX and baseline profile
 checksums differed. The executable instructions and resources matched. The QA
 download retains the exact signed file exercised on the emulator.
+
+### Release candidate evidence
+
+The QA APK above (`917ba2a0…`) embeds revision `0daeb83`, the baseline in the header. It is the
+prior QA build, not a release candidate, and its signing, alignment and update results describe
+that build only. A candidate is rebuilt from a clean clone of one code commit with
+`scripts/release-evidence/build_candidate.sh` and checked with `inspect_artifacts.py`. The embedded
+`version-control-info` records HEAD only, not a clean tree, so only that clean-clone build counts.
+[Release evidence](RELEASE_EVIDENCE.md) tracks the candidate's hashes, device results and the open
+human and owner checks. Re-verify every signing, alignment, manifest and dependency fact on the
+final candidate. Distribution stays on hold for the owner.
 
 ### Pixel 10 Pro XL device check
 

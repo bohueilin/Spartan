@@ -17,7 +17,7 @@ parallelized). All commands assume the repo root.
 
 ```bash
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
-export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_HOME="$HOME/Library/Android/sdk"   # needs platform android-36
 ```
 
 ---
@@ -92,6 +92,13 @@ upload key is recoverable (Play lets you register a new one), but it costs suppo
 
 ### 2.2 Gradle signing config (local only — NEVER commit keystore or passwords)
 
+Current state: upload signing is not configured, and the repository has no `signingConfigs`.
+`scripts/release-evidence/build_candidate.sh` builds the unsigned candidate from a clean clone and
+refuses to start while `~/.gradle/gradle.properties` holds anything but Gradle runtime settings
+(the `SPARTAN_UPLOAD_*` keys below included) or while `SPARTAN_*`, signing or
+`ORG_GRADLE_PROJECT_*` variables are set. If you keep that flow, sign the inspected AAB with the
+upload key afterwards and record it in [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md).
+
 Put credentials in **`~/.gradle/gradle.properties`** (user-level, never in the repo):
 
 ```properties
@@ -146,7 +153,7 @@ buildTypes {
 
 ```bash
 JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" \
-ANDROID_HOME="$HOME/android-sdk" \
+ANDROID_HOME="$HOME/Library/Android/sdk" \
 ./gradlew --no-daemon :app:bundleRelease
 ```
 
@@ -158,6 +165,9 @@ Artifacts:
 | R8 mapping file (upload with each release if minify is on) | `app/build/outputs/mapping/release/mapping.txt` |
 | Release APK (device smoke tests) | `app/build/outputs/apk/release/app-release.apk` via `:app:assembleRelease` |
 
+- [ ] Build the candidate from a clean clone with `scripts/release-evidence/build_candidate.sh`,
+      check it with `inspect_artifacts.py`, and record hashes and results in
+      [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md).
 - [ ] AAB builds and is signed with the upload key (`jarsigner -verify` or upload dry-run).
 - [ ] Install the release APK on a physical device and run the §6.3 smoke list before uploading.
 - [ ] Keep `mapping.txt` alongside every uploaded `versionCode` (needed to deobfuscate Play crash
@@ -318,8 +328,8 @@ callback. A Calendar client ID only affects a debug build (§5.3).
 | Google sensitive-scope verification lead time | Not started until a public privacy policy URL and homepage exist | **Weeks** of lead time; unverified apps are capped at 100 users with a warning screen. Start verification the day the privacy policy is hosted, even if 1.0 ships mock. |
 | WHOOP production app approval | Developer app exists only in dev/mock form | WHOOP's production review timeline is external and uncontrolled; confirm requirements early so a future live WHOOP release is not blocked on paperwork. Release builds stay on mock WHOOP until then. |
 | Health-app review lead time on Play | Health apps declaration adds manual review | First submission of a health-declared app can take noticeably longer than a standard app review; submit to internal/closed tracks early so the listing review runs in parallel with beta. |
-| No `signingConfigs` in repo yet; the `release` build type exists and pins providers off with `offlineProviders()` | Signing added locally per §2, keeping `offlineProviders()` | The repo intentionally carries no signing material; each release machine needs `~/.gradle/gradle.properties` set up. Document the holder of the upload keystore. |
-| R8/minify untested | Enable per §2.2, fall back to unminified if keep rules bite | Unminified 1.0 is acceptable; revisit in 1.1 with device coverage. |
-| `versionName` currently `0.1.0` | Bump to `1.0.0` in §1 | Upload will be rejected or mislabeled otherwise. |
+| No `signingConfigs` in the repository; the `release` build type exists and pins providers off with `offlineProviders()` | The owner signs the unsigned candidate AAB with the upload key (§2), or adds a local signing config per §2.2, keeping `offlineProviders()` | The repo intentionally carries no signing material. A local signing config needs `~/.gradle/gradle.properties` on each release machine, and the candidate script refuses to build while it holds signing keys (§2.2). Document the holder of the upload keystore. |
+| R8 minify and resource shrinking are on in the release build | Smoke-test the minified candidate on a physical device (§6.3) and keep `mapping.txt` with each upload | The emulator acceptance runs use a QA-signed copy of the minified candidate ([RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md)). Keep-rule gaps show only at runtime, so repeat the check on every upload. |
+| Version `1.1.0` (code `2`) is already used by local QA builds | Owner keeps it or chooses new values before the candidate build | The version alone cannot tell the candidate from QA builds; record the choice in [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md). Every later upload needs a higher `versionCode`. |
 | Support contact | `support@spartan.app` placeholder | Replace with a monitored mailbox before submission; Play requires a working support email. |
 | No crash SDK | Deliberate (privacy posture) | Slower crash signal than Crashlytics-style tooling; mitigated by staged rollout + daily vitals checks (§7). |
