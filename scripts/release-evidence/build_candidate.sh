@@ -21,11 +21,13 @@
 # Gradle gets repository defaults plus the Gradle runtime settings in ~/.gradle/gradle.properties
 # (recorded by name), and from the environment only HOME, PATH (system folders), LANG, TMPDIR,
 # JAVA_HOME and ANDROID_HOME. Before it creates anything, the script stops if a Gradle init script
-# exists, if a JVM or Gradle option variable, an ORG_GRADLE_PROJECT_* variable or a SPARTAN_*,
-# WHOOP_*, GOOGLE_* or signing variable is set, or if ~/.gradle/gradle.properties sets anything but
+# exists (in ~/.gradle, in its init.d, hidden ones included, or in a wrapper distribution's
+# init.d), if a JVM or Gradle option variable, an ORG_GRADLE_PROJECT_* variable or a SPARTAN_*,
+# WHOOP_*, GOOGLE_* or signing variable is set, if ~/.gradle/gradle.properties sets anything but
 # Gradle runtime settings (org.gradle.*, except org.gradle.jvmargs), writes a key with a backslash
-# escape or continuation, or holds a NUL byte. It reads .properties files as bytes, as Gradle does,
-# and records key NAMES, never values. It also stops if the clone has local.properties or .env. Git
+# escape or continuation, or holds a NUL byte, or if HOME is not the folder Java uses as user.home
+# (Gradle and Robolectric find ~ there). It reads .properties files as bytes, as Gradle does, and
+# records key NAMES, never values. It also stops if the clone has local.properties or .env. Git
 # ignores the caller's git configuration, attributes files and GIT_* variables. Gradle runs offline
 # with the default Gradle user home, one task per invocation, never piped, under a lockf lock shared
 # by candidate builds. Everything is written below --out, a new folder outside every git work tree.
@@ -60,7 +62,7 @@ while [ $# -gt 0 ]; do
     --qa-keystore) QA_KEYSTORE=${2:-}; shift 2 ;;
     --qa-alias) QA_ALIAS=${2:-}; shift 2 ;;
     --min-free-gib) MIN_FREE_GIB=${2:-}; shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -126,7 +128,7 @@ properties_lines() { LC_ALL=C sed $'s/\r$//' < "$1" | LC_ALL=C tr '\r' '\n'; }
 # it. A file with a NUL byte fails (status 3): the shell would drop the byte, which
 # java.util.Properties keeps.
 property_names() {
-  local line continued=0 LC_ALL=C
+  local line continued=0 LC_ALL=C ws=$' \t\f'  # whitespace to java.util.Properties
   [ -f "$1" ] || return 0
   LC_ALL=C tr -d '\000' < "$1" | LC_ALL=C cmp -s - "$1" || return 3
   properties_lines "$1" | while IFS= read -r line || [ -n "$line" ]; do
@@ -134,9 +136,9 @@ property_names() {
       odd_trailing_backslashes "$line" || continued=0
       continue
     fi
-    line=${line#"${line%%[![:space:]]*}"}
+    line=${line#"${line%%[!$ws]*}"}
     case "$line" in ''|'#'*|'!'*) continue ;; esac
-    printf '%s\n' "${line%%[=:[:space:]]*}"
+    printf '%s\n' "${line%%[=:$ws]*}"
     if odd_trailing_backslashes "$line"; then continued=1; fi
   done
 }
@@ -161,9 +163,20 @@ for name in $USER_PROP_NAMES; do
   esac
 done
 INIT_SCRIPTS=""
-for f in "$HOME/.gradle/init.gradle" "$HOME/.gradle/init.gradle.kts" "$HOME"/.gradle/init.d/*; do
+for f in "$HOME/.gradle/init.gradle" "$HOME/.gradle/init.gradle.kts"; do
   if [ -e "$f" ]; then INIT_SCRIPTS="$INIT_SCRIPTS ${f#"$HOME"/}"; fi
 done
+# Gradle also runs init.d scripts, hidden ones included, and those in the init.d folder of the
+# wrapper's Gradle distribution, which holds only readme.txt as shipped. (set -e holds in the
+# subshell, hence || true: a missing init.d must not end the listing.)
+while IFS= read -r f; do
+  INIT_SCRIPTS="$INIT_SCRIPTS ${f#"$HOME"/}"
+done < <(
+  find "$HOME/.gradle/init.d" -mindepth 1 -maxdepth 1 2> /dev/null || true
+  for d in "$HOME"/.gradle/wrapper/dists/*/*/*/init.d; do
+    if [ -d "$d" ]; then find "$d" -mindepth 1 -maxdepth 1 ! -name readme.txt || true; fi
+  done
+)
 [ -z "$INIT_SCRIPTS" ] || BLOCKED="$BLOCKED init-scripts:$INIT_SCRIPTS"
 [ -z "$BLOCKED" ] || die "configuration would reach the candidate build; unset or remove (names only):$BLOCKED"
 
@@ -172,6 +185,12 @@ JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents
 [ -x "$JAVA_HOME/bin/java" ] || die "JAVA_HOME has no bin/java (JDK 17 required)"
 JAVA_VERSION=$("$JAVA_HOME/bin/java" -version 2>&1)
 case "$JAVA_VERSION" in *' version "17'*) ;; *) die "JAVA_HOME is not a JDK 17" ;; esac
+# Gradle, the Android plugin and Robolectric's test JVM find ~ through Java's user.home, which on
+# macOS comes from the account record, not from HOME. Every ~ path this script checks must be it.
+JAVA_USER_HOME=$(/usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" "$JAVA_HOME/bin/java" \
+  -XshowSettings:properties -version 2>&1 | LC_ALL=C sed -n 's/^ *user\.home = //p') || true
+[ -n "$JAVA_USER_HOME" ] && [ "$HOME" = "$JAVA_USER_HOME" ] ||
+  die "HOME is not the folder Java uses as user.home; set HOME to the account's home folder"
 [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/platforms" ] || die "set ANDROID_HOME to the Android SDK"
 
 # QA signing is checked before the build: the password, the keystore, apksigner and the key itself.
@@ -231,7 +250,8 @@ mkdir -p "$HOME/.gradle"
 ROBOLECTRIC_JARS="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
 robolectric_jars() { if [ -d "$ROBOLECTRIC_JARS" ]; then ls "$ROBOLECTRIC_JARS" | tr '\n' ' '; fi; }
 
-GRADLE_VERSION=$(sed -n 's#^distributionUrl=.*/gradle-\(.*\)-[a-z]*\.zip$#\1#p' "$CLONE/gradle/wrapper/gradle-wrapper.properties")
+GRADLE_VERSION=$(LC_ALL=C sed -n 's#^distributionUrl=.*/gradle-\(.*\)-[a-z]*\.zip$#\1#p' \
+  "$CLONE/gradle/wrapper/gradle-wrapper.properties")
 {
   echo "Spartan release candidate build record"
   echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
