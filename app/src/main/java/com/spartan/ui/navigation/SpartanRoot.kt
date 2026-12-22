@@ -189,6 +189,7 @@ fun SpartanRoot(
     val reflectionDay by viewModel.reflectionDay.collectAsStateWithLifecycle()
     reflectionDay?.let { day ->
         ReflectionSheet(
+            day,
             initialMood = state.lastReflectionMood,
             onSave = { mood, note -> viewModel.saveReflection(day, mood, note) },
             onDismiss = { viewModel.dismissReflection(day) },

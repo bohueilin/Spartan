@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,16 +40,18 @@ import com.spartan.ui.theme.Spacing
  * neutral peers, and dismissing costs nothing. Offered at most once a day, in-app only.
  * [initialMood] (the last saved answer) comes pre-selected, so an unchanged day is one tap on Save
  * (research §4.4: use your previous answer, change what's different).
+ * An unsaved answer belongs to [day]: a sheet left open until the next evening starts again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReflectionSheet(
+    day: Long,
     onSave: (ReflectionMood, String) -> Unit,
     onDismiss: () -> Unit,
     initialMood: ReflectionMood? = null,
 ) {
-    var mood by rememberSaveable { mutableStateOf(initialMood) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var mood by key(day) { rememberSaveable { mutableStateOf(initialMood) } }
+    var note by key(day) { rememberSaveable { mutableStateOf("") } }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
