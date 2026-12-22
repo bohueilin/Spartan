@@ -98,6 +98,7 @@ import traceback
 import zlib
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 PKG = "com.spartan"
@@ -3089,6 +3090,42 @@ def self_test():
                 pass
             check("an adbd restart whose own call timed out still leaves the target unchecked",
                   not dev.trusted)
+
+            def run_main(name, scenarios, console):
+                """main() on a fake emulator, printing to console: (exit status or exception, summary.json)."""
+                folder, fake = Path(tmp) / name, FakeAdbd("testavd")
+                folder.mkdir()
+                (folder / "fake.apk").write_bytes(b"PK\x03\x04")
+                argv = ["driver", "--serial", "emulator-0", "--avd", "testavd", "--apk", str(folder / "fake.apk"),
+                        "--out", str(folder / "out"), "--lock-dir", str(folder), *scenarios]
+                handlers = [(s, signal.getsignal(s)) for s in (signal.SIGTERM, signal.SIGHUP)]
+                try:
+                    with mock.patch.multiple(sys, argv=argv, stdout=console, stderr=console), \
+                            mock.patch.multiple(sys.modules[__name__], SCENARIOS=scenarios, SCRUB=[], ADB=None,
+                                                find_adb=lambda: "no adb"), \
+                            mock.patch.multiple(Device, _run=lambda self, args, timeout: fake.run(args, timeout),
+                                                cleanup_driver_files=lambda self: None,  # as in after_unroot
+                                                airplane=lambda self, on: None):
+                        ended = main()
+                except (Exception, SystemExit) as e:
+                    ended = e
+                finally:
+                    for s, handler in handlers:
+                        signal.signal(s, handler)
+                return ended, json.loads((folder / "out" / "summary.json").read_text())
+
+            reader, writer = os.pipe()
+            console = os.fdopen(writer, "w", buffering=1)
+
+            def reader_goes(d, a):
+                os.close(reader)
+                return {"result": "CAPTURED"}
+            ended, kept = run_main("console-closed", {"one": reader_goes, "two": reader_goes}, console)
+            with contextlib.suppress(BrokenPipeError):
+                console.close()
+            check("main: a console that closes stops the run, and summary.json says why and what was asked for",
+                  ended == 1 and list(kept["results"]) == ["one"] and kept.get("scenarios") == ["one", "two"]
+                  and "BrokenPipeError" in kept.get("stopped", "") and kept["final_restore_errors"] == [])
     finally:
         time.sleep = sleep
         ALLOWED_AVDS.clear()
@@ -3284,7 +3321,8 @@ def main():
         summary = {"serial": a.serial, "props": d0.props, "lock": "spartan-emulator-acceptance-%s.lock" % a.serial,
                    "apk": {"name": Path(a.apk).name, "sha256": sha256(a.apk)},
                    "from": {"name": Path(a.from_apk).name, "sha256": sha256(a.from_apk)} if a.from_apk else None,
-                   "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "results": {}}
+                   "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "scenarios": a.scenarios, "results": {}}
         try:
             snap = d0.snapshot()
         except Fail as e:
@@ -3333,11 +3371,19 @@ def main():
                 except WrongTarget as e:
                     res[key] = [scrub(x) for x in getattr(e, "restore_errors", None) or ["restore stopped: %s" % e]]
                     raise
-                print("%-14s %s (%ss)" % (s, res["result"], res["seconds"]), flush=True)
-                d0.write("summary.json", summary)
+                try:
+                    print("%-14s %s (%ss)" % (s, res["result"], res["seconds"]), flush=True)
+                except OSError as e:  # the console has closed; a failed restore stays the reason if there was one
+                    stopped = stopped or "the console failed after %s (%s: %s), so no later scenario ran" % (
+                        s, type(e).__name__, e)
                 if stopped:
                     summary["stopped"] = scrub(stopped)
-                    print("STOPPED: %s" % stopped, file=sys.stderr)
+                d0.write("summary.json", summary)
+                if stopped:
+                    try:
+                        print("STOPPED: %s" % stopped, file=sys.stderr)
+                    except OSError:
+                        pass
                     break
         except WrongTarget as e:
             aborted = str(e)
