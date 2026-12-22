@@ -182,18 +182,22 @@ fun ScreenTitle(title: String, subtitle: String? = null, trailing: @Composable (
     }
 }
 
-/** Section title with an optional trailing text action ("See all"). */
+/**
+ * Section title with an optional trailing text action ("See all"). When the two do not fit side by
+ * side, the action moves below, so the title is never squeezed until it breaks inside a word.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(
+    FlowRow(
         modifier.fillMaxWidth().padding(top = Spacing.section, bottom = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
         )
         if (action != null && onAction != null) {
             TextButton(onClick = onAction) { Text(action, style = MaterialTheme.typography.labelLarge) }

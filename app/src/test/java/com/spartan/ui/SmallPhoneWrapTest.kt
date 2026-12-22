@@ -19,6 +19,7 @@ import com.spartan.data.local.UserProfileEntity
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.model.MetricType
+import com.spartan.ui.screens.InsightsScreen
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.ProgressScreen
 import com.spartan.ui.screens.YouScreen
@@ -37,8 +38,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * On a 720x1552 phone at density 360 (320dp wide) and 200% text, every line on Progress and You
- * ends at a space or a hyphen, never inside a word. Native graphics, so glyphs are really
+ * On a 720x1552 phone at density 360 (320dp wide) and 200% text, every line on Insights, Progress
+ * and You ends at a space or a hyphen, never inside a word. Native graphics, so glyphs are really
  * measured; the window is taller than the phone so the whole list composes.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -86,6 +87,13 @@ class SmallPhoneWrapTest {
         val texts = textsWithBrokenWordsMarked()
         assertEquals(emptyList<String>(), texts.filter { "¦" in it })
         shown.forEach { label -> assertTrue("\"$label\" is not on screen: $texts", texts.any { label in it }) }
+    }
+
+    @Test
+    fun insights_labResultsHeading_wrapsBetweenWords() {
+        showAtDoubleText { InsightsScreen(MainUiState(), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {}) }
+
+        assertNoWordIsBroken("Lab results")
     }
 
     @Test
