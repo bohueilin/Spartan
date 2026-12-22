@@ -27,7 +27,7 @@ class RealWhoopClientTest {
             cyclePages[nextToken].also { calls += "cycle:$nextToken" } ?: WhoopCollection()
     }
 
-    private fun client(api: WhoopApi) = RealWhoopClient(api, WhoopResponseMapper(ZoneId.of("UTC")))
+    private fun client(api: WhoopApi) = RealWhoopClient(api, { true }, { true }, WhoopResponseMapper(ZoneId.of("UTC")))
     private fun day(d: Int) = LocalDate.of(2024, 1, d).toEpochDay()
     private fun recovery(d: Int, score: Double) =
         WhoopRecoveryRecord(createdAt = "2024-01-0${d}T07:00:00Z", score = WhoopRecoveryScore(recoveryScore = score))
@@ -39,6 +39,35 @@ class RealWhoopClientTest {
         WhoopCycleRecord(start = "2024-01-0${d}T00:00:00Z", score = WhoopCycleScore(strain = strain))
     // DebugLog is a process-wide buffer, so tests compare counts before/after rather than absolutes.
     private fun cappedLines() = DebugLog.entries().filter { "paging capped" in it }
+
+    @Test
+    fun storedBearerCannotFetchWithoutCurrentRoomConsent() = runTest {
+        val api = FakeWhoopApi()
+        var consent = false
+        val client = RealWhoopClient(api, { true }, hasConsent = { consent && api.calls.isEmpty() })
+        assertTrue(client.fetchRecentDays().isEmpty())
+        assertTrue(api.calls.isEmpty())
+        consent = true
+        assertTrue(client.fetchRecentDays().isEmpty())
+        assertEquals(listOf("recovery:null"), api.calls)
+    }
+
+    @Test
+    fun signedOut_neverTouchesApi_andCanFetchTracksTokenChanges() = runTest {
+        val api = FakeWhoopApi()
+        var connected = false
+        val client = RealWhoopClient(api, { connected }, { true })
+        assertFalse(client.canFetch)
+        assertTrue(client.fetchRecentDays().isEmpty())
+        assertTrue(api.calls.isEmpty())
+        connected = true
+        assertTrue(client.canFetch)
+        client.fetchRecentDays()
+        assertEquals(3, api.calls.size)
+        connected = false
+        assertTrue(client.fetchRecentDays().isEmpty())
+        assertEquals(3, api.calls.size)
+    }
 
     @Test
     fun followsNextToken_andAccumulatesEveryPage_forAllThreeCollections() = runTest {
@@ -108,5 +137,51 @@ class RealWhoopClientTest {
             ),
         )
         assertEquals(85, client(api).fetchRecentDays(7).single().sleepPerformance)
+    }
+
+    @Test
+    fun emptyCurrentAndDuplicateOlderPagesCannotPushOutTheNewestScoredDay() = runTest {
+        val api = FakeWhoopApi(
+            recoveryPages = mapOf(
+                null to WhoopCollection(listOf(recovery(3, 77.0), recovery(4, Double.NaN)), "older"),
+                "older" to WhoopCollection(
+                    listOf(recovery(3, 43.0).copy(createdAt = "2024-01-03T04:00:00Z"), recovery(2, 55.0)),
+                ),
+            ),
+            sleepPages = mapOf(
+                null to WhoopCollection(listOf(sleep(3, 89.0), sleep(4, 50.0, nap = true)), "older"),
+                "older" to WhoopCollection(listOf(sleep(3, 0.0).copy(scoreState = "PENDING"))),
+            ),
+            cyclePages = mapOf(
+                null to WhoopCollection(listOf(cycle(3, 10.0), cycle(4, Double.NaN)), "older"),
+                "older" to WhoopCollection(listOf(cycle(3, 0.0).copy(scoreState = "UNSCORABLE"))),
+            ),
+        )
+        val snapshot = client(api).fetchRecentDays(1).single()
+        assertEquals(day(3), snapshot.dateEpochDay)
+        assertEquals(77, snapshot.recoveryScore)
+        assertEquals(89, snapshot.sleepPerformance)
+        assertEquals(10.0, snapshot.dayStrain!!, 0.0)
+    }
+
+    @Test
+    fun disconnectDuringPagingStopsAllFollowingRequestsAndDiscardsPartialResults() = runTest {
+        val api = FakeWhoopApi(
+            recoveryPages = mapOf(null to WhoopCollection(listOf(recovery(1, 72.0)), "more")),
+        )
+        val client = RealWhoopClient(api, { api.calls.isEmpty() }, { true })
+        assertTrue(client.fetchRecentDays().isEmpty())
+        assertEquals(listOf("recovery:null"), api.calls)
+    }
+
+    @Test
+    fun disconnectOnFinalResponseAndNonpositiveWindowsDoNotReturnReadings() = runTest {
+        val api = FakeWhoopApi(cyclePages = mapOf(null to WhoopCollection(listOf(cycle(1, 5.0)))))
+        val client = RealWhoopClient(api, { api.calls.size < 3 }, { true })
+        assertTrue(client.fetchRecentDays(0).isEmpty())
+        assertTrue(client.fetchRecentDays(-1).isEmpty())
+        assertTrue(api.calls.isEmpty())
+        assertTrue(client.fetchRecentDays().isEmpty())
+        assertEquals(3, api.calls.size)
     }
 }

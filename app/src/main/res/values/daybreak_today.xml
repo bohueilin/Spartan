@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="daybreak_today_history">Recovery history</string>
+    <string name="daybreak_today_no_reading">No reading</string>
+    <string name="daybreak_today_why">Why this plan?</string>
+    <string name="daybreak_today_adjusted">Plan adjusted</string>
+    <string name="daybreak_today_strength">A good day for strength.</string>
+    <string name="daybreak_today_move">A good day to move.</string>
+    <string name="daybreak_today_rest">Make room for rest.</string>
+    <string name="daybreak_today_no_score">No score for today.</string>
+    <string name="daybreak_today_holding">Saved activities only</string>
+    <string name="daybreak_today_first_a11y">First step. %1$s. %2$s</string>
+    <string name="daybreak_today_saved">Saved plan</string>
+    <string name="daybreak_today_import">Import a newer export</string>
+    <string name="daybreak_today_goal">Your goal · %1$s</string>
+    <string name="daybreak_today_count">%1$d of %2$d · %3$d min</string>
+    <string name="daybreak_today_action">%1$d min · %2$s</string>
+    <string name="daybreak_today_step_a11y">Next up. %1$s. %2$s</string>
+    <string name="daybreak_today_details">Open steps</string>
+    <string name="daybreak_today_within">Within your usual %1$s</string>
+    <string name="daybreak_today_above">Above your usual %1$s</string>
+    <string name="daybreak_today_below">Below your usual %1$s</string>
+    <!-- One short line beside the highlighted action, without a full stop. The pain and check-in
+         lines are the opening words of the "Why this plan?" conclusion (WhyTodayEngine), written
+         with its straight apostrophe so the row and the conclusion read the same. -->
+    <string name="daybreak_today_reason_goal">Part of your %1$s goal</string>
+    <string name="daybreak_today_reason_pain">You flagged pain recently, so today stays gentle</string>
+    <string name="daybreak_today_reason_check_in">One of today\'s readings is outside your usual range</string>
+</resources>

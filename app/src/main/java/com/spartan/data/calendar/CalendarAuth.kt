@@ -115,6 +115,12 @@ class CalendarAuthManager(
             }
         }
 
+    /** Erasure works offline, including when a prior installation used a real calendar. */
+    fun clearLocalSession() {
+        tokenStore.clear(SecureTokenStore.GOOGLE_ACCESS)
+        tokenStore.clear(SecureTokenStore.GOOGLE_REFRESH)
+    }
+
     /**
      * Deletes the local tokens first (the source of truth), then asks Google to revoke the grant in
      * the background. Best-effort: it never delays or fails a disconnect, and sends nothing when
@@ -123,8 +129,7 @@ class CalendarAuthManager(
     fun disconnect() {
         // Revoking the refresh token ends the whole grant; the access token is the fallback.
         val token = tokenStore.load(SecureTokenStore.GOOGLE_REFRESH) ?: tokenStore.load(SecureTokenStore.GOOGLE_ACCESS)
-        tokenStore.clear(SecureTokenStore.GOOGLE_ACCESS)
-        tokenStore.clear(SecureTokenStore.GOOGLE_REFRESH)
+        clearLocalSession()
         if (token == null) return
         // Token in the form body, never the URL: URLs end up in server and proxy logs.
         val request = Request.Builder()
@@ -140,7 +145,8 @@ class CalendarAuthManager(
 
 /**
  * Real Google Calendar client. Reads use the free/busy endpoint (busy intervals only); event
- * creation is opt-in. Bound only when `USE_MOCK_CALENDAR = false` and credentials are present.
+ * creation is opt-in. Bound only in a debug build with `USE_MOCK_CALENDAR = false` and credentials;
+ * release builds always bind [StubCalendarClient].
  */
 class GoogleCalendarClient(
     private val api: GoogleCalendarApi,

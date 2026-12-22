@@ -7,9 +7,10 @@ replace before submission**.
 
 Companion documents: [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md) (App Privacy
 answers), [IOS_RELEASE_CHECKLIST.md](IOS_RELEASE_CHECKLIST.md) (path to submission), and the
-Android originals in `docs/` (this file adapts
-[docs/PLAY_STORE_LISTING.md](../../docs/PLAY_STORE_LISTING.md) — same voice, same claims,
-Apple's field limits).
+Android originals in `docs/`. This file adapts the July text of
+[docs/PLAY_STORE_LISTING.md](../../docs/PLAY_STORE_LISTING.md) to Apple's field limits. That
+listing was rewritten in October as a general-wellness draft, and this copy has not been
+reconciled with it: check every claim here against it before submission.
 
 Apple indexes the app name, subtitle, and keyword field for search. Do not waste characters
 repeating a word across those three fields.
@@ -74,7 +75,8 @@ Ships with clearly labeled sample data, so you can explore the full experience b
 > Max 4,000 characters. The copy below is ~2,270 characters. Adapted from the Play full
 > description with iOS-accurate claims: no Trends bullet (iOS renders no trends surface yet),
 > the real-data path is the on-device WHOOP CSV import, and Keychain token protection is
-> stated future-tense (no OAuth in the 1.x binary). Paste verbatim.
+> stated future-tense (no OAuth in the 1.x binary). Paste verbatim after the reconciliation
+> the header asks for.
 
 ```
 Spartan reads your WHOOP recovery and turns it into a short daily plan you can actually complete.
@@ -178,7 +180,7 @@ or treatment. Keep the answer and the in-app copy aligned.
 
 ## 8. Screenshot plan
 
-Same six shots and captions as the Play listing (dark theme, sample-data state — keep the
+Six shots with their own captions, below (dark theme, sample-data state — keep the
 "Sample data" label visible where it appears; it is a trust asset, not a defect). Two required
 device sets for an iPhone-only app:
 
@@ -200,9 +202,11 @@ but shipping both sets keeps text crisp. Capture from the iOS Simulator at exact
 | 5 | Privacy screen — on-device storage, disconnect, delete all data | Your data stays on your device |
 | 6 | Onboarding — sample-data welcome state with "Connect WHOOP" call to action | Explore with sample data before connecting anything |
 
-App icon: 1024 × 1024 px, no alpha, no rounded corners (Apple applies the mask); matches the
-launcher concept — dark, minimal, teal ring motif. No App Store feature-graphic equivalent exists;
-the icon and screenshot 1 do that job.
+App icon: 1024 × 1024 px, no alpha, no rounded corners (Apple applies the mask); the app's own
+icon from its asset catalog (§10), now the July helmet. Its `AppIcon-1024.png` draws the helmet
+on a rounded tile inside a black frame, so the owner still has to supply a full-bleed square
+before submission. No App Store feature-graphic equivalent exists; the icon and screenshot 1 do
+that job.
 
 ---
 
@@ -234,7 +238,8 @@ Ships with labeled sample data — connect WHOOP and Google Calendar when you ar
 - [ ] **App Privacy labels** completed per [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md)
       (Data Not Collected for the sample-data build; tracking: No).
 - [ ] **Category + age rating** set per §6 and §7; certificate shows 4+.
-- [ ] **Name/subtitle/keywords** pasted exactly from §1, §2, §5 — counts verified above; do not
-      improvise copy, it is written to the same safety constraints as the app.
+- [ ] **Name/subtitle/keywords** pasted exactly from §1, §2, §5 after the reconciliation the
+      header asks for, with the counts checked again; do not improvise copy, it is written to the
+      same safety constraints as the app.
 - [ ] **Trademark hygiene** — WHOOP used descriptively only (not in name, subtitle, or icon);
       the non-affiliation line in §4 retained verbatim; keyword fallback ready per §5.

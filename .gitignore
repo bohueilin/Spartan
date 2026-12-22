@@ -13,3 +13,20 @@ local.properties
 *.jks
 .DS_Store
 ios/SpartanKit/.build/
+
+# Owner-supplied design references stay local: some contain personal health/profile data.
+# Public implementation requirements live in docs/SPARTAN_ANDROID_V2_SPEC.md.
+/SPARTAN_AIRBNB_V2_SPEC.md
+/SPARTAN_WORLD_CLASS_SPEC.md
+/SPARTAN_LOTTIE_USAGE.md
+/Spartan Redesign.html
+/spartan-redesign.html
+/report.md
+/spartan-*-airbnb-v2.png
+/spartan-*-motion-v2.mp4
+/media-generation-spartan-*.webp
+/media-generation-spartan-*.mp4
+/spartan-checkoff-lottie.json
+/spartan-ring-lottie.json
+/completion-morph.json
+/morning-reveal.json

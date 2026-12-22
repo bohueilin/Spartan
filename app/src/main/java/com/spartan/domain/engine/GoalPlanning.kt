@@ -74,7 +74,7 @@ data class GoalDraft(
     val weeks: Int,
     /** The recent average the target is anchored to, in display units; null while Spartan is still learning. */
     val baselineDisplayValue: Double?,
-    /** Where the target lands, in display units (e.g. 86.0 = % sleep performance, 3.0 = sessions a week). */
+    /** Stepper input. Without a personal sleep average, display the relative [targetValue] instead. */
     val targetDisplayValue: Double,
     /** Unit for the display values: "%" or "sessions a week". */
     val displayUnit: String,
@@ -297,10 +297,13 @@ object GoalPlanning {
         val gain = maxOf(floor, (target - baseline) / baseline * 100.0)
         val safeWeeks = safeSleepWeeks(gain)
         val weeks = maxOf(weeksOverride?.coerceIn(MIN_WEEKS, MAX_WEEKS) ?: safeWeeks, safeWeeks)
-        val clause = when {
-            known == null -> ","
-            target.roundToInt() > known.roundToInt() -> " — up from your usual ${known.roundToInt()}% —"
-            else -> " — keeping up your usual ${known.roundToInt()}% —"
+        val sentence = if (known == null) {
+            // The default only sizes the suggested gain. It cannot predict a personal target.
+            "Aim for sleep performance about ${gain.roundToInt()}% above your starting average. Review in $weeks weeks."
+        } else {
+            val change = if (target.roundToInt() > known.roundToInt()) "up from" else "keeping up"
+            "Get ${target.roundToInt()}% of the sleep you need on most nights — " +
+                "$change your usual ${known.roundToInt()}% — and review in $weeks weeks."
         }
         return GoalDraft(
             preset = GoalPreset.SLEEP_BETTER,
@@ -309,8 +312,7 @@ object GoalPlanning {
             baselineDisplayValue = known,
             targetDisplayValue = target,
             displayUnit = "%",
-            smartSentence = "Get ${target.roundToInt()}% of the sleep you need on most nights$clause " +
-                "and review in $weeks weeks.",
+            smartSentence = sentence,
         )
     }
 

@@ -6,13 +6,19 @@ import com.spartan.data.local.WhoopImportInfoRow
 import com.spartan.data.local.WhoopWorkoutEntity
 import com.spartan.data.whoop.LocalFirstWhoopClient
 import com.spartan.data.whoop.MockWhoopClient
+import com.spartan.data.whoop.WhoopClient
+import com.spartan.data.whoop.WhoopSource
+import com.spartan.domain.model.WhoopSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class LocalFirstWhoopClientTest {
 
@@ -74,5 +80,88 @@ class LocalFirstWhoopClientTest {
         assertEquals(1, afterImport.size)
         assertFalse(afterImport.single().isMock)
         assertFalse(client.isMock)
+    }
+
+    // --- A signed-in live source ---
+
+    /** Signed-in WHOOP: returns [days] or throws [failure], and counts its calls. */
+    private class FakeLiveClient(private val days: List<WhoopSnapshot> = emptyList(), private val failure: Exception? = null) : WhoopClient {
+        var calls = 0
+        override val isMock = false
+        override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> {
+            calls++
+            failure?.let { throw it }
+            return this.days
+        }
+    }
+
+    private fun importedWeek() = FakeWhoopCycleDao().apply { cycles += (1001L..1007L).map { cycle(day = it, recovery = 60) } }
+
+    @Test
+    fun signedOut_usesImportOrNeutralEmptyState_withoutNetworkOrFailure() = runTest {
+        val signedOut = object : WhoopClient {
+            override val canFetch = false
+            override val isMock = false
+            override suspend fun fetchRecentDays(days: Int): List<WhoopSnapshot> = error("unexpected request")
+        }
+        val dao = importedWeek()
+        val client = LocalFirstWhoopClient(signedOut, dao)
+        val fromFile = client.fetchWithSource(7)
+        assertEquals(WhoopSource.IMPORT, fromFile.source)
+        assertFalse(fromFile.usedImportFallback)
+        assertFalse(fromFile.liveFailed)
+        dao.cycles.clear()
+        val none = client.fetchWithSource(7)
+        assertEquals(WhoopSource.NONE, none.source)
+        assertTrue(none.readings.isEmpty())
+    }
+
+    @Test
+    fun offlineAndNotScoredYet_useTheSameFile_butOnlyOfflineIsAFailure() = runTest {
+        val offline = LocalFirstWhoopClient(FakeLiveClient(failure = IOException()), importedWeek()).fetchWithSource(7)
+        val pending = LocalFirstWhoopClient(FakeLiveClient(), importedWeek()).fetchWithSource(7)
+        assertEquals(WhoopSource.IMPORT, offline.source)
+        assertTrue(offline.usedImportFallback)
+        assertTrue(offline.liveFailed)
+        assertEquals(offline.copy(liveFailed = false), pending)
+    }
+
+    @Test
+    fun liveData_winsOverAnOlderImport() = runTest {
+        val live = FakeLiveClient(days = (1008L..1010L).map { WhoopSnapshot(dateEpochDay = it, recoveryScore = 70) })
+        val client = LocalFirstWhoopClient(live, importedWeek())
+
+        assertEquals((1008L..1010L).toList(), client.fetchRecentDays(7).map { it.dateEpochDay })
+        assertFalse(client.isMock)
+    }
+
+    @Test
+    fun liveFailure_fallsBackToTheImport() = runTest {
+        val client = LocalFirstWhoopClient(FakeLiveClient(failure = IOException("offline")), importedWeek())
+
+        assertEquals((1001L..1007L).toList(), client.fetchRecentDays(7).map { it.dateEpochDay })
+    }
+
+    @Test
+    fun liveWithNothingYet_fallsBackToTheImport() = runTest {
+        val client = LocalFirstWhoopClient(FakeLiveClient(days = emptyList()), importedWeek())
+
+        assertEquals((1001L..1007L).toList(), client.fetchRecentDays(7).map { it.dateEpochDay })
+    }
+
+    @Test
+    fun liveFailure_withoutAnImport_isReported_andNotRetried() = runTest {
+        val live = FakeLiveClient(failure = IOException("offline"))
+        val client = LocalFirstWhoopClient(live, FakeWhoopCycleDao())
+
+        assertThrows(IOException::class.java) { kotlinx.coroutines.runBlocking { client.fetchRecentDays(7) } }
+        assertEquals(1, live.calls)
+    }
+
+    @Test
+    fun cancellation_isNeverSwallowed_evenWithAnImport() = runTest {
+        val client = LocalFirstWhoopClient(FakeLiveClient(failure = CancellationException("left the screen")), importedWeek())
+
+        assertThrows(CancellationException::class.java) { kotlinx.coroutines.runBlocking { client.fetchRecentDays(7) } }
     }
 }

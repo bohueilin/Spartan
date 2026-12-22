@@ -2,6 +2,7 @@ package com.spartan.robolectric
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import androidx.room.Room
@@ -9,13 +10,18 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.spartan.data.local.AppDatabase
+import com.spartan.data.local.PreferencesStore
 import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.DailyActivityEntity
 import com.spartan.data.local.HealthDao
 import com.spartan.data.local.IntegrationProvider
+import com.spartan.data.local.ReminderEntity
 import com.spartan.data.reminder.ReminderScheduler
+import com.spartan.data.reminder.ReminderWorker
 import com.spartan.data.reminder.digestPlan
 import com.spartan.data.reminder.ignoringFailures
 import com.spartan.data.repository.HealthRepository
@@ -30,6 +36,7 @@ import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.TimeOfDay
+import com.spartan.domain.model.WhoopSnapshot
 import com.spartan.ui.screens.CONSISTENCY_WINDOW_DAYS
 import com.spartan.ui.screens.STREAK_WINDOW_DAYS
 import kotlinx.coroutines.CancellationException
@@ -82,12 +89,45 @@ class ErasureWindowTest {
             .build()
         dao = db.healthDao()
         repository = HealthRepository(dao, db)
-        importer = WhoopCsvImporter(context, db.whoopCycleDao(), repository)
+        importer = WhoopCsvImporter(context, repository)
     }
 
     @After
     fun tearDown() {
         db.close()
+    }
+
+    @Test
+    fun interruptedCleanupBlocksOnboardingAndRemindersUntilSuccessfulRetry() = runBlocking<Unit> {
+        val store = PreferencesStore(context)
+        try {
+            store.setOnboardingComplete(true)
+            store.setPlanRemindersEnabled(true)
+            val first = runCatching {
+                store.eraseLocalData {
+                    assertTrue(store.erasurePending.first())
+                    assertFalse(store.onboardingComplete.first())
+                    assertFalse(store.planRemindersEnabled.first())
+                    throw java.io.IOException("simulated interruption during cleanup")
+                }
+            }
+            assertTrue(first.exceptionOrNull() is java.io.IOException)
+            val reopened = PreferencesStore(context)
+            assertTrue(reopened.erasurePending.first())
+            reopened.setOnboardingComplete(true)
+            assertFalse(reopened.onboardingComplete.first())
+            assertFalse(reopened.sampleDataEnabled.first())
+            var cleaned = false
+            reopened.eraseLocalData { cleaned = true }
+            assertTrue(cleaned)
+            assertFalse(reopened.erasurePending.first())
+            assertFalse(reopened.onboardingComplete.first())
+            assertFalse(reopened.sampleDataEnabled.first())
+            reopened.setOnboardingComplete(true)
+            assertTrue(reopened.onboardingComplete.first())
+        } finally {
+            store.clear()
+        }
     }
 
     // --- The erasure marker ---------------------------------------------------------------------
@@ -130,6 +170,59 @@ class ErasureWindowTest {
         val uri = Uri.parse("content://com.spartan.test/$name")
         shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { text.byteInputStream() }
         return uri
+    }
+
+    private suspend fun importCsv(content: String) =
+        importer.persist(importer.read(listOf(picked("data.csv", content))).getOrThrow()).getOrThrow()
+
+    @Test
+    fun sampleRefreshAfterDisconnect_cannotEraseTheUsersNormalizedMeasurements() = runBlocking<Unit> {
+        importCsv(cyclesCsv)
+        repository.clearImportedWhoopSource()
+        repeat(2) {
+            repository.persistWhoopReadings(listOf(WhoopSnapshot(importedDay, recoveryScore = 42, isMock = true)))
+        }
+        val scores = repository.metrics.first().filter { it.type == MetricType.RECOVERY_SCORE }
+        assertEquals(75.0, scores.single { it.note == "WHOOP" }.value!!, 0.0)
+        assertEquals(42.0, scores.single { it.note == HealthRepository.SAMPLE_WHOOP_NOTE }.value!!, 0.0)
+        // Reconnecting must retire the sample and keep the newly imported value exactly once.
+        importCsv(cyclesCsv.replace(",75,58,", ",72,58,"))
+        assertEquals(72.0, repository.metrics.first().single { it.type == MetricType.RECOVERY_SCORE }.value!!, 0.0)
+    }
+
+    @Test
+    fun separateSleepImport_updatesSleepWithoutDiscardingTheSameMorningsRecovery() = runBlocking<Unit> {
+        importCsv(cyclesCsv)
+        importCsv("Cycle start time,Wake onset,Sleep performance %,Nap\n2030-01-10 00:40:00,2030-01-10 07:42:00,91,false")
+        val cycle = db.whoopCycleDao().latestCycles(1).single()
+        assertEquals(75, cycle.recoveryScore)
+        assertEquals(91, cycle.sleepPerformance)
+        assertEquals(462, cycle.wakeMinuteOfDay)
+        assertEquals(75.0, dao.latestReadingOnDay(MetricType.RECOVERY_SCORE, importedDay)?.value!!, 0.0)
+        assertEquals(91.0, dao.latestReadingOnDay(MetricType.SLEEP_PERFORMANCE, importedDay)?.value!!, 0.0)
+    }
+
+    @Test
+    fun partialWorkoutImports_keepEachSessionOnceAndRecomputeItsDay() = runBlocking<Unit> {
+        val header = "Workout start time,Duration (min),Activity name\n"
+        importCsv(header + "2030-01-10 07:30:00,20,Walk")
+        repeat(2) { importCsv(header + "2030-01-10 12:00:00,30,Ride") }
+        assertEquals(2, db.whoopCycleDao().observeWorkouts().first().size)
+        assertEquals(50.0, dao.latestReadingOnDay(MetricType.EXERCISE_MINUTES, importedDay)?.value!!, 0.0)
+    }
+
+    @Test
+    fun failedImport_rollsBackRawAndNormalizedRowsTogetherAndPreservesTheOldSource() = runBlocking<Unit> {
+        repository.persistWhoopReadings(listOf(WhoopSnapshot(importedDay, recoveryScore = 42, isMock = true)))
+        val staged = importer.read(listOf(picked("cycles.csv", cyclesCsv))).getOrThrow()
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_measurement BEFORE INSERT ON metric_entries " +
+                "BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        )
+        assertTrue(importer.persist(staged).isFailure)
+        assertEquals(0, db.whoopCycleDao().cycleCount())
+        assertEquals(42.0, dao.latestReadingOnDay(MetricType.RECOVERY_SCORE, importedDay)?.value!!, 0.0)
+        assertTrue(repository.connections.first().isEmpty())
     }
 
     @Test
@@ -239,6 +332,45 @@ class ErasureWindowTest {
 
         val left = workManager.getWorkInfosForUniqueWork("activity-pressure-w1").get()
         assertTrue(left.all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    @Test
+    fun purgeAllForErasure_cancelsAReminderReturnedToItsLocalTime() = runBlocking<Unit> {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().setExecutor { it.run() }.build(),
+        )
+        val workManager = WorkManager.getInstance(context)
+        val scheduler = ReminderScheduler(context, workManager, ReminderEngine())
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val store = PreferencesStore(context)
+        try {
+            store.clear()
+            store.setOnboardingComplete(true)
+            scheduler.schedule(ReminderEntity("exercise", "Exercise", "Move", 8, 0, true))
+            val id = workManager.getWorkInfosForUniqueWork("exercise").get().single().id
+            // A late run updates its job in place, which replaces its tags and input, then posts.
+            val late = workDataOf(
+                ReminderWorker.KEY_REMINDER_ID to "exercise",
+                ReminderWorker.KEY_TITLE to "Exercise",
+                ReminderWorker.KEY_BODY to "Move",
+                ReminderWorker.KEY_HOUR to 8,
+                ReminderWorker.KEY_MINUTE to 0,
+                ReminderWorker.KEY_DUE_DAY to LocalDate.now().minusDays(1).toEpochDay(),
+            )
+            TestListenableWorkerBuilder<ReminderWorker>(context).setId(id).setInputData(late).build().doWork()
+            assertEquals(1, workManager.getWorkInfoById(id).get()!!.generation)
+            assertEquals(1, notifications.activeNotifications.size)
+
+            scheduler.purgeAllForErasure()
+
+            assertTrue(workManager.getWorkInfosForUniqueWork("exercise").get().none { !it.state.isFinished })
+            assertTrue(notifications.activeNotifications.isEmpty())
+        } finally {
+            store.clear()
+            WorkManagerTestInitHelper.closeWorkDatabase()
+        }
     }
 
     // --- The background refresh -----------------------------------------------------------------

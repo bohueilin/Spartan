@@ -1,20 +1,21 @@
 package com.spartan.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -53,42 +54,44 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.MetricType
+import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 import com.spartan.ui.theme.SpartanBands
+import com.spartan.ui.theme.heroColors
 
 /** Page gutter shared by every screen, so edges line up when switching tabs. */
-val PageGutter = Spacing.xxl
+val PageGutter = Spacing.lg
 
 /**
- * The one card. Light mode lifts it with a soft, wide shadow (depth without lines); dark mode,
- * where shadows vanish, uses a lifted surface plus a hairline instead.
+ * The one card: flat (0dp, no stacked shadows) with a hairline outline, in both themes — the hero
+ * ([HeroCard]) is the only filled, emphasised surface on a screen. Metric and action cards share
+ * the card radius (20dp).
  */
 @Composable
 fun SpartanCard(
@@ -98,15 +101,10 @@ fun SpartanCard(
     contentPadding: PaddingValues = PaddingValues(Spacing.xl),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = isSystemInDarkTheme()
     val shape = RoundedCornerShape(Radius.card)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (dark) Modifier
-                else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.10f)),
-            )
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier),
         shape = shape,
@@ -118,8 +116,37 @@ fun SpartanCard(
 }
 
 /**
- * The general-wellness disclaimer that closes every plan and trends screen (research §3.4): what
- * Spartan is, what it is not, and when to talk to a clinician. One string, so no screen drifts.
+ * The one hero per screen: a soft teal surface ([heroColors]) at the hero radius (28dp),
+ * flat. Text inside defaults to the hero's content colour (ink); use
+ * [HeroColors.contentVariant] for secondary lines and zoneOnHeroColor for the zone.
+ */
+@Composable
+fun HeroCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    contentPadding: PaddingValues = PaddingValues(Spacing.xxl),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val hero = heroColors()
+    val shape = RoundedCornerShape(Radius.hero)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier),
+        shape = shape,
+        color = hero.container,
+        contentColor = hero.content,
+    ) {
+        Column(Modifier.padding(contentPadding), content = content)
+    }
+}
+
+/**
+ * The full general-wellness disclaimer: what Spartan is, what it is not, and when to talk to a
+ * clinician. Shown once, in You → About — every other screen carries no footer, and Today keeps
+ * only its short in-context line. One string, so it never drifts.
  */
 @Composable
 fun WellnessFooter(modifier: Modifier = Modifier) {
@@ -131,14 +158,16 @@ fun WellnessFooter(modifier: Modifier = Modifier) {
     )
 }
 
-/** Top-of-tab title block: a confident headline, an optional supporting line, optional trailing slot. */
+/** Let the source label wrap as a unit before it can squeeze a greeting or split a date range. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(top = Spacing.xxl, bottom = Spacing.sm),
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column {
             Text(
                 title,
                 style = MaterialTheme.typography.headlineLarge,
@@ -153,18 +182,22 @@ fun ScreenTitle(title: String, subtitle: String? = null, trailing: @Composable (
     }
 }
 
-/** Section title with an optional trailing text action ("See all"). */
+/**
+ * Section title with an optional trailing text action ("See all"). When the two do not fit side by
+ * side, the action moves below, so the title is never squeezed until it breaks inside a word.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(
+    FlowRow(
         modifier.fillMaxWidth().padding(top = Spacing.section, bottom = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
         )
         if (action != null && onAction != null) {
             TextButton(onClick = onAction) { Text(action, style = MaterialTheme.typography.labelLarge) }
@@ -217,7 +250,10 @@ fun IconTile(icon: ImageVector, tint: Color, size: Dp = 44.dp) {
     }
 }
 
-/** A tappable settings-style row: leading tile, title, optional subtitle, chevron. */
+/**
+ * A tappable settings-style row: leading tile, title, optional subtitle, chevron. [onClickLabel]
+ * names the destination for TalkBack ("Open Recovery") when the title alone does not.
+ */
 @Composable
 fun ListRow(
     icon: ImageVector,
@@ -225,14 +261,18 @@ fun ListRow(
     subtitle: String? = null,
     onClick: () -> Unit,
     showDivider: Boolean = true,
+    onClickLabel: String? = null,
 ) {
     Column {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(vertical = Spacing.md),
+            Modifier.fillMaxWidth().clickable(onClickLabel = onClickLabel, onClick = onClick).heightIn(min = 64.dp).padding(vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
-            Spacer(Modifier.width(Spacing.lg))
+            // Decorative, so at large text its width goes to the words: a narrow column breaks inside them.
+            if (LocalDensity.current.fontScale <= 1.3f) {
+                IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
+                Spacer(Modifier.width(Spacing.lg))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 // Wraps, never ellipsizes: goal state and progress must stay readable at 200% font.
@@ -246,12 +286,43 @@ fun ListRow(
     }
 }
 
-/** The single primary call to action: full-width, 52dp, pill-shaped. */
+/**
+ * The single primary call to action: full-width, 52dp, pill-shaped. Its label is centred, so a
+ * label that wraps at large text stays balanced. [onHero] inverts it (hero content on the hero
+ * container) for the one action that sits on a [HeroCard] — the standard deep teal would vanish on
+ * the teal hero. 8.0:1 / 9.0:1 either way (TokenContrastTest).
+ */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 52.dp), shape = CircleShape) {
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    onHero: Boolean = false,
+) {
+    val hero = heroColors()
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 52.dp),
+        shape = CircleShape,
+        colors = if (onHero) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) else ButtonDefaults.buttonColors(),
+    ) {
         icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(Spacing.sm)) }
-        Text(text, style = MaterialTheme.typography.labelLarge)
+        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+    }
+}
+
+/** A quiet action on the hero: a text button in the hero's content colour, at least 48dp tall. */
+@Composable
+fun HeroTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = MinTouchTarget),
+        colors = ButtonDefaults.textButtonColors(contentColor = heroColors().content),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 
@@ -336,49 +407,6 @@ fun DetailPage(title: String, onBack: () -> Unit, content: @Composable ColumnSco
     }
 }
 
-/**
- * A trend line drawn oldest → newest with a gradient area fill, an optional shaded band for the
- * user's personal normal range, and a dot on the newest value. Decorative to TalkBack — callers
- * state the takeaway in text.
- */
-@Composable
-fun Sparkline(
-    values: List<Double>,
-    color: Color,
-    modifier: Modifier = Modifier,
-    normalLow: Double? = null,
-    normalHigh: Double? = null,
-    height: Dp = 56.dp,
-) {
-    if (values.size < 2) return
-    val bandColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    val dotRing = MaterialTheme.colorScheme.surface
-    Canvas(modifier.fillMaxWidth().height(height).clearAndSetSemantics {}) {
-        val all = values + listOfNotNull(normalLow, normalHigh)
-        val min = all.min()
-        val max = all.max()
-        val span = (max - min).takeIf { it > 0.0 } ?: 1.0
-        val pad = 6.dp.toPx()
-        val h = size.height - pad * 2
-        fun y(v: Double) = pad + (h - ((v - min) / span).toFloat() * h)
-        if (normalLow != null && normalHigh != null) {
-            drawRect(bandColor, topLeft = Offset(0f, y(normalHigh)), size = androidx.compose.ui.geometry.Size(size.width, y(normalLow) - y(normalHigh)))
-        }
-        val points = values.mapIndexed { i, v -> Offset(size.width * i / values.lastIndex, y(v)) }
-        val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
-        val area = Path().apply {
-            addPath(line)
-            lineTo(points.last().x, size.height)
-            lineTo(points.first().x, size.height)
-            close()
-        }
-        drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))))
-        drawPath(line, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
-        drawCircle(dotRing, radius = 6.dp.toPx(), center = points.last())
-        drawCircle(color, radius = 4.dp.toPx(), center = points.last())
-    }
-}
-
 /** The leading icon for an activity, by what kind of activity it is. */
 fun categoryIcon(category: ActivityCategory): ImageVector = when (category) {
     ActivityCategory.RECOVERY -> Icons.Outlined.Spa
@@ -404,4 +432,34 @@ fun metricIcon(metric: MetricType): ImageVector = when (metric) {
     MetricType.EXERCISE_MINUTES, MetricType.STRENGTH_SESSIONS -> Icons.Outlined.Timer
     MetricType.WEIGHT, MetricType.WAIST_CIRCUMFERENCE, MetricType.BMI, MetricType.WAIST_TO_HEIGHT_RATIO -> Icons.Outlined.Straighten
     else -> Icons.Outlined.Bloodtype
+}
+
+/** Material sizes the slider's focus node from the thumb, independently of the outer padding. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SpartanSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    steps: Int = 0,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        modifier = modifier,
+        enabled = enabled,
+        steps = steps,
+        interactionSource = interactions,
+        thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = interactions,
+                enabled = enabled,
+                thumbSize = DpSize(4.dp, MinTouchTarget),
+            )
+        },
+    )
 }

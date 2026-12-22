@@ -13,7 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import com.spartan.ui.components.SpartanSlider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,7 +76,7 @@ fun ExerciseDebriefSheet(
             )
             Text(stringResource(R.string.debrief_effort, rpe.roundToInt()), style = MaterialTheme.typography.labelLarge)
             val effortDescription = stringResource(R.string.a11y_effort_slider)
-            Slider(
+            SpartanSlider(
                 value = rpe,
                 onValueChange = { rpe = it },
                 valueRange = 1f..10f,

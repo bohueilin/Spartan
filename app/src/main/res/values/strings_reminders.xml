@@ -1,0 +1,21 @@
+<resources>
+    <string name="reminders_plan_title">Plan reminders</string>
+    <string name="reminders_plan_detail">A morning summary around 7:15 AM and a nudge around 6 PM if activities are still open.</string>
+    <plurals name="reminders_digest_body">
+        <item quantity="one">%1$d activity, about %2$d min. Tap to see your plan.</item>
+        <item quantity="other">%1$d activities, about %2$d min. Tap to see your plan.</item>
+    </plurals>
+    <plurals name="reminders_evening_title">
+        <item quantity="one">%1$d activity still open today</item>
+        <item quantity="other">%1$d activities still open today</item>
+    </plurals>
+    <string name="reminders_evening_sample">%1$s · %2$s</string>
+    <string name="reminders_evening_body">About %1$d min left today. %2$s is a good place to start.</string>
+    <plurals name="reminder_activity_minutes">
+        <item quantity="one">About %1$d minute. Open your plan when you’re ready.</item>
+        <item quantity="other">About %1$d minutes. Open your plan when you’re ready.</item>
+    </plurals>
+    <string name="reminder_window_default">your next block</string>
+    <string name="reminder_window_title">5-minute breathing before %1$s</string>
+    <string name="reminder_window_body">Take a moment to breathe at a pace that feels comfortable.</string>
+</resources>

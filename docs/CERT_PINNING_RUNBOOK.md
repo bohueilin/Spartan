@@ -2,16 +2,18 @@
 
 **Status: prepared, deliberately NOT enabled for 1.0.**
 
-The 1.0 build ships in mock/sample mode by default (`USE_MOCK_* = true`): there is no live traffic
-to pin, and a stale pin **bricks sync** for every installed user until an app update ships. Pinning
-lands together with the first release that enables real integrations — never before.
+Every release build is pinned to mock/sample mode (`USE_MOCK_* = true` in the `release` build type,
+whatever the local configuration): there is no live traffic to pin, and a stale pin **bricks sync**
+for every installed user until an app update ships. Pinning lands together with the first release
+that enables real integrations — never before.
 Transport today: TLS-only (`usesCleartextTraffic=false`, `network_security_config.xml`
 `cleartextTrafficPermitted=false`, system trust anchors).
 
 ## When to enable
 
-Enable in the same release that flips `USE_MOCK_WHOOP=false` / `USE_MOCK_CALENDAR=false` for
-production, after the OAuth apps are verified (see docs/RELEASE_CHECKLIST.md §5).
+Enable in the same release whose reviewed `release` build-type change first allows live WHOOP or
+Calendar (local `USE_MOCK_*` values only affect debug builds), after the OAuth apps are verified
+(see docs/RELEASE_CHECKLIST.md §5).
 
 ## How to enable (network_security_config.xml)
 

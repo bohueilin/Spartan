@@ -2,14 +2,16 @@ package com.spartan.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,14 +21,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import com.spartan.R
+import com.spartan.data.whoop.WhoopSource
+import com.spartan.BuildConfig
 import com.spartan.ui.components.DetailPage
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SecondaryButton
@@ -40,6 +47,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** The confirmed action must survive a change of token state while a dialog is open. */
+enum class WhoopDisconnect { SIGN_OUT, REMOVE_IMPORT, STOP_SAMPLE }
+
 /**
  * Consent + integration management. Explains exactly what Spartan reads and why, in plain language,
  * before any connection. Least privilege: WHOOP read-only health scopes; Google Calendar free/busy
@@ -49,7 +59,7 @@ import java.util.Locale
 fun ConnectionsScreen(
     state: MainUiState,
     onConnectWhoop: () -> Unit,
-    onDisconnectWhoop: () -> Unit,
+    onDisconnectWhoop: (WhoopDisconnect) -> Unit,
     onImportWhoopCsv: () -> Unit,
     onDismissImportResult: () -> Unit,
     onConnectCalendar: () -> Unit,
@@ -64,40 +74,68 @@ fun ConnectionsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        val personal = state.whoopSignInAvailable
+        val signedIn = personal && state.whoopSignedIn
+        val imported = state.whoopImportInfo
+        val busy = state.whoopConnecting || state.whoopImport?.inProgress == true
         IntegrationCard(
             title = stringResource(R.string.connections_whoop_title),
-            connected = state.whoopConnected,
-            isSample = state.whoopIsMock,
-            body = stringResource(R.string.connections_whoop_body),
-            scopes = listOf(
+            connected = signedIn || imported != null || (!personal && state.whoopConnected),
+            isSample = !personal && imported == null && state.whoopIsMock,
+            isImported = !signedIn && imported != null,
+            body = if (personal) {
+                stringResource(R.string.connections_whoop_body) + " " + stringResource(R.string.connections_auto_sync)
+            } else stringResource(R.string.connections_whoop_import_body),
+            scopes = if (!personal) listOf(
+                stringResource(R.string.connections_import_data_summary),
+            ) else listOf(
                 stringResource(R.string.connections_whoop_scope_recovery),
                 stringResource(R.string.connections_whoop_scope_cycles),
                 stringResource(R.string.connections_whoop_scope_profile),
             ),
-            connectLabel = if (state.whoopIsMock) stringResource(R.string.connections_use_sample_data) else stringResource(R.string.connections_connect_whoop),
+            connectLabel = stringResource(when {
+                state.whoopConnecting -> R.string.connections_connecting
+                personal -> R.string.connections_connect_whoop
+                else -> R.string.connections_use_sample_data
+            }),
+            offerSignIn = personal && !signedIn,
+            actionsEnabled = !busy,
+            status = when {
+                state.whoopNeedsReauth -> stringResource(R.string.connections_sign_in_again)
+                signedIn && state.whoopSource == WhoopSource.IMPORT -> stringResource(R.string.connections_fallback)
+                else -> null
+            },
             onConnect = onConnectWhoop,
-            onDisconnect = onDisconnectWhoop,
+            onDisconnect = {
+                onDisconnectWhoop(when {
+                    signedIn -> WhoopDisconnect.SIGN_OUT
+                    imported != null -> WhoopDisconnect.REMOVE_IMPORT
+                    else -> WhoopDisconnect.STOP_SAMPLE
+                })
+            },
             secondaryActionLabel = stringResource(R.string.connections_import_whoop_csv),
             onSecondaryAction = onImportWhoopCsv,
             // Disabled mid-import: a re-pick would be silently discarded by the one-at-a-time guard.
-            secondaryActionEnabled = state.whoopImport?.inProgress != true,
-            footer = { WhoopExportGuide(state) },
-            // Only warn when there is imported data to lose; a sample-only disconnect is harmless.
-            disconnectWarning = state.whoopImportInfo?.let {
-                stringResource(R.string.connections_disconnect_import_warning, it.days)
+            footer = {
+                state.whoopImport?.let { WhoopImportResultCard(it, onDismissImportResult) }
+                WhoopExportGuide(state)
+            },
+            disconnectWarning = when {
+                signedIn && imported != null -> stringResource(R.string.connections_sign_out_with_file)
+                signedIn -> stringResource(R.string.connections_sign_out)
+                imported != null -> pluralStringResource(R.plurals.connections_disconnect_import_warning, imported.days, imported.days)
+                else -> null
             },
         )
-
-        state.whoopImport?.let { import ->
-            WhoopImportResultCard(import = import, onDismiss = onDismissImportResult)
-        }
 
         IntegrationCard(
             title = stringResource(R.string.connections_calendar_title),
             connected = state.calendarConnected,
             isSample = state.calendarIsStub,
-            body = stringResource(R.string.connections_calendar_body),
-            scopes = listOf(
+            body = stringResource(if (BuildConfig.USE_MOCK_CALENDAR) R.string.connections_calendar_sample_body else R.string.connections_calendar_body),
+            scopes = if (BuildConfig.USE_MOCK_CALENDAR) listOf(
+                stringResource(R.string.connections_sample_availability),
+            ) else listOf(
                 stringResource(R.string.connections_calendar_scope_freebusy),
                 stringResource(R.string.connections_calendar_scope_events),
             ),
@@ -108,7 +146,8 @@ fun ConnectionsScreen(
         )
 
         Text(
-            stringResource(R.string.connections_phase_note),
+            stringResource(if (!personal && BuildConfig.USE_MOCK_CALENDAR)
+                R.string.connections_import_note else R.string.connections_phase_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -116,6 +155,7 @@ fun ConnectionsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IntegrationCard(
     title: String,
@@ -128,21 +168,26 @@ private fun IntegrationCard(
     onDisconnect: () -> Unit,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
-    secondaryActionEnabled: Boolean = true,
+    offerSignIn: Boolean = false,
+    isImported: Boolean = false,
+    status: String? = null,
+    actionsEnabled: Boolean = true,
     /** Shown under the actions — WHOOP's export contract sits right beside its import button. */
     footer: (@Composable () -> Unit)? = null,
     /** Copy for a confirm step when disconnecting also discards data the user imported. */
     disconnectWarning: String? = null,
 ) {
-    var confirmDisconnect by rememberSaveable(title) { mutableStateOf(false) }
+    var confirmDisconnect by rememberSaveable(title, disconnectWarning) { mutableStateOf(false) }
     SpartanCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                 if (connected) {
                     // Honest provenance: sample/stub integrations never wear the CONNECTED chip.
                     if (isSample) {
                         SampleDataChip()
+                    } else if (isImported) {
+                        StatusPill(stringResource(R.string.connections_imported_chip), Tone.POSITIVE)
                     } else {
                         StatusPill(stringResource(R.string.connections_connected_chip), Tone.POSITIVE)
                     }
@@ -152,6 +197,13 @@ private fun IntegrationCard(
             Text(stringResource(R.string.connections_requests_label), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = Spacing.xs))
             scopes.forEach { BulletLine(it) }
             Spacer(Modifier.height(Spacing.sm))
+            status?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (!connected || offerSignIn) {
+                PrimaryButton(connectLabel, onConnect, Modifier.fillMaxWidth(), enabled = actionsEnabled)
+            }
             if (connected) {
                 // Disconnecting also removes imported data, so it asks first when there is
                 // something to lose. Nothing is destroyed on the way to the dialog.
@@ -159,12 +211,11 @@ private fun IntegrationCard(
                     stringResource(R.string.connections_disconnect),
                     { if (disconnectWarning != null) confirmDisconnect = true else onDisconnect() },
                     Modifier.fillMaxWidth(),
+                    enabled = actionsEnabled,
                 )
-            } else {
-                PrimaryButton(connectLabel, onConnect, Modifier.fillMaxWidth())
             }
             if (secondaryActionLabel != null && onSecondaryAction != null) {
-                SecondaryButton(secondaryActionLabel, onSecondaryAction, Modifier.fillMaxWidth(), enabled = secondaryActionEnabled)
+                SecondaryButton(secondaryActionLabel, onSecondaryAction, Modifier.fillMaxWidth(), enabled = actionsEnabled)
             }
             footer?.invoke()
         }
@@ -172,13 +223,15 @@ private fun IntegrationCard(
     if (confirmDisconnect && disconnectWarning != null) {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            title = { Text(stringResource(R.string.connections_disconnect_dialog_title)) },
-            text = { Text(disconnectWarning) },
+            // Removing an import deletes the file's records, so it says so instead of "Disconnect".
+            title = { Text(stringResource(if (isImported) R.string.connections_remove_import_dialog_title else R.string.connections_disconnect_dialog_title)) },
+            // Scrolls at large text sizes rather than cutting off what stays and what goes.
+            text = { Text(disconnectWarning, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDisconnect = false
                     onDisconnect()
-                }) { Text(stringResource(R.string.connections_disconnect)) }
+                }) { Text(stringResource(if (isImported) R.string.connections_remove_import else R.string.connections_disconnect)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDisconnect = false }) { Text(stringResource(R.string.common_cancel)) }
@@ -189,7 +242,7 @@ private fun IntegrationCard(
 
 /** Outcome of a WHOOP CSV import: progress, a summary of what landed, or a gentle failure. */
 @Composable
-private fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> Unit) {
+internal fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> Unit) {
     SpartanCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             when {
@@ -197,9 +250,12 @@ private fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> U
                     Text(
                         stringResource(R.string.connections_import_in_progress),
                         style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                        },
                     )
-                    // Visible progress: a multi-second import must not be indistinguishable from a hang.
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(CircleShape))
+                    // The status is announced without a continuously looping animation.
                 }
                 import.failed -> {
                     Text(
@@ -207,7 +263,9 @@ private fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> U
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        if (import.failedButRecognized.isEmpty()) {
+                        if (import.failureMessage != null) {
+                            stringResource(import.failureMessage)
+                        } else if (import.failedButRecognized.isEmpty()) {
                             stringResource(R.string.connections_import_failed_body)
                         } else {
                             stringResource(
@@ -223,17 +281,23 @@ private fun WhoopImportResultCard(import: WhoopImportUiState, onDismiss: () -> U
                 import.summary != null -> {
                     val summary = import.summary
                     val formatter = remember { DateTimeFormatter.ofPattern("MMM d") }
-                    val range = "${formatter.format(LocalDate.ofEpochDay(summary.firstDayEpoch))} – " +
-                        formatter.format(LocalDate.ofEpochDay(summary.lastDayEpoch))
+                    val start = LocalDate.ofEpochDay(summary.firstDayEpoch)
+                    val end = LocalDate.ofEpochDay(summary.lastDayEpoch)
+                    val range = if (start == end) formatter.format(start)
+                        else if (start.year == end.year) "${formatter.format(start)} – ${formatter.format(end)}"
+                        else "$start – $end"
+                    val counts = listOfNotNull(
+                        if (summary.days > 0) pluralStringResource(R.plurals.connections_import_days, summary.days, summary.days) else null,
+                        if (summary.workouts > 0) pluralStringResource(R.plurals.connections_import_workouts, summary.workouts, summary.workouts) else null,
+                        if (summary.journalDays > 0) pluralStringResource(R.plurals.connections_import_journal, summary.journalDays, summary.journalDays) else null,
+                    )
                     Text(
                         stringResource(R.string.connections_import_success_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        stringResource(
-                            R.string.connections_import_success_body,
-                            summary.days, range, summary.workouts, summary.journalDays,
-                        ),
+                        stringResource(R.string.connections_import_success_body, counts.joinToString(), range) +
+                            if (summary.days == 0) " " + stringResource(R.string.connections_workouts_only) else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -305,7 +369,8 @@ internal fun ExportGaps() {
 @Composable
 internal fun whoopFreshnessStamp(state: MainUiState): String? {
     val clock = clockFormatter()
-    val millis = state.lastSyncedAtMillis ?: return null
+    val millis = state.whoopImportInfo?.importedAtMillis
+        ?: state.lastSyncedAtMillis?.takeUnless { state.whoopSource == WhoopSource.LIVE } ?: return null
     val imported = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
     val date = imported.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
     val time = imported.format(clock)

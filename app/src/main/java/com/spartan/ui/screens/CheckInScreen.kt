@@ -5,7 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,19 +37,24 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -62,7 +67,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -78,39 +83,54 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.BedtimePlan
 import com.spartan.domain.engine.MetricBenefits
+import com.spartan.domain.engine.fitsGentlePlan
+import com.spartan.domain.engine.forPlanPrompts
+import com.spartan.domain.engine.GoalPreset
+import com.spartan.domain.engine.GoalType
+import com.spartan.domain.engine.isGentlePlan
+import com.spartan.domain.engine.isGentleGuidance
 import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.PendingReason
 import com.spartan.domain.engine.PlanClock
+import com.spartan.domain.engine.PlanConstraints
 import com.spartan.domain.engine.PlanUrgency
+import com.spartan.domain.engine.RecoveryZone
 import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalPosition
@@ -124,28 +144,33 @@ import com.spartan.domain.engine.VideoGuide
 import com.spartan.domain.engine.VideoLibrary
 import com.spartan.domain.engine.WhyToday
 import com.spartan.domain.engine.formatHoursMinutes
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.MetricType
+import com.spartan.ui.components.DaybreakHero
 import com.spartan.ui.components.CompletionCheck
 import com.spartan.ui.components.IconTile
-import com.spartan.ui.components.MorningReveal
 import com.spartan.ui.components.PageGutter
 import com.spartan.ui.components.PrimaryButton
+import com.spartan.ui.components.RecoveryRing
+import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SpartanCard
 import com.spartan.ui.components.StatusPill
 import com.spartan.ui.components.Tone
-import com.spartan.ui.components.WellnessFooter
 import com.spartan.ui.components.categoryIcon
 import com.spartan.ui.components.rememberCompletionMorph
 import com.spartan.ui.components.toneColor
+import com.spartan.ui.theme.Daybreak
+import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Motion
 import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 import com.spartan.ui.theme.rememberReducedMotion
 import com.spartan.ui.theme.zoneColor
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -181,7 +206,7 @@ internal fun collapsedActionIds(ordered: List<DailyActivity>, nextId: String?, k
 private fun urgencyOf(activity: DailyActivity, nowMinuteOfDay: Int): PlanUrgency {
     val now = System.currentTimeMillis()
     val deferred = (activity.snoozedUntilMillis ?: 0L) > now || (activity.scheduledEpochMinute ?: 0L) * 60_000L > now
-    return if (activity.ruleId == RuleIds.SLEEP_ANCHOR || deferred) {
+    return if (activity.isGentleGuidance || activity.ruleId == RuleIds.SLEEP_ANCHOR || deferred) {
         PlanUrgency.NONE
     } else {
         PlanClock.urgencyFor(activity.priority, activity.status, nowMinuteOfDay)
@@ -197,15 +222,107 @@ private val LIST_MAX_WIDTH = 600.dp
 /** The two-pane layout's width cap on expanded windows: the plan list plus the "Why today?" pane. */
 private val TWO_PANE_MAX_WIDTH = 1080.dp
 
+/** The hero ring at the default font size; [heroRingSize] grows it with the font. */
+private val HERO_RING_SIZE = 96.dp
+
+/** The space between the ring and the verdict text beside it. */
+private val HERO_RING_GAP = Spacing.md
+
+/** The narrowest the verdict text may get beside the ring at the default font size. */
+private val HERO_TEXT_MIN_WIDTH = 160.dp
+
+/** Test hook for "one hero per screen": the verdict card, Ready or Pending. */
+internal const val TODAY_HERO_TAG = "today-hero"
+
 /**
- * Today — the hero screen, answering one question: what should I do today? The morning verdict
- * (colour + word + number, one strain target, tonight's bedtime) or a calm "plan pending", then
- * 3–5 checkable actions with the next one dominant, an expandable "Why today?", and tonight's sleep
- * target. Every interactive element carries TalkBack semantics and a 48dp target.
- *
- * On an expanded window (840dp+, M3's breakpoint) with a Ready verdict, "Why today?" becomes a
- * supporting pane beside the plan, always open with its driver tiles; everything else keeps its
- * order in the left column. Compact and medium widths keep the single column.
+ * The hero ring's diameter: it grows with the font (up to 1.8×) so the number inside never
+ * outgrows the ring at large text sizes, and never shrinks below its default.
+ */
+internal fun heroRingSize(fontScale: Float): Dp = HERO_RING_SIZE * fontScale.coerceIn(1f, 1.8f)
+
+/**
+ * True when the verdict text fits beside the ring in [availableWidth]: at least
+ * [HERO_TEXT_MIN_WIDTH] at the default font size, scaled with the font. Otherwise the text drops
+ * below the ring, so large text wraps instead of clipping.
+ */
+internal fun heroRingBeside(availableWidth: Dp, ringSize: Dp, fontScale: Float): Boolean =
+    availableWidth - ringSize - HERO_RING_GAP >= HERO_TEXT_MIN_WIDTH * fontScale.coerceAtLeast(1f)
+
+/** Tonight's wind-down: the one playbook action the Tonight card offers. */
+internal fun tonightWindDown(): SuggestedAction = ActionPlaybook.forMetric(MetricType.SLEEP_DEBT).first()
+
+/**
+ * Whether the Tonight card shows its wind-down line. Always without a bedtime target, and with one
+ * until lights-out passes; after that only when the wind-down is already [planned] ("In today's
+ * plan") — the card says "keep the wind-down short", and nothing offers a time already gone.
+ */
+internal fun tonightShowsWindDown(plan: BedtimePlan?, nowMinuteOfDay: Int, planned: Boolean): Boolean =
+    plan == null || planned || !SleepPlanner.isPastLightsOut(plan, nowMinuteOfDay)
+
+/** The highlighted row opens the next action. Checking off that action is a separate control. */
+internal data class TodayNextStep(
+    val activityId: String,
+    val title: String,
+    val first: Boolean,
+    val lightsOutPassed: Boolean = false,
+    val guidance: Boolean = false,
+)
+
+/** The first open item in display order. A past bedtime never becomes the next prompt. */
+internal fun todayNextStep(ordered: List<DailyActivity>, bedtime: BedtimePlan?, nowMinuteOfDay: Int): TodayNextStep? {
+    val resolved = { activity: DailyActivity -> activity.status == ActivityStatus.DONE || activity.status == ActivityStatus.SKIPPED }
+    val next = ordered.firstOrNull { !resolved(it) } ?: return null
+    val lightsOutPassed = next.ruleId == RuleIds.SLEEP_ANCHOR && bedtime != null && SleepPlanner.isPastLightsOut(bedtime, nowMinuteOfDay)
+    return TodayNextStep(
+        next.id, next.title, first = ordered.none(resolved),
+        lightsOutPassed = lightsOutPassed, guidance = next.isGentleGuidance,
+    )
+}
+
+/** The one short line beside the highlighted action: why it is on today's plan. */
+internal enum class FirstActionReason { CHECK_IN, PAIN, GOAL }
+
+/**
+ * Why [next] is on today's [plan] (the saved rows), first match wins: a check-in (its row still
+ * open, or today's plan carries one, as "Why this plan?" concludes — a completed row can outlive
+ * the plan that added it, and a re-plan can add one the rows saved earlier lack), then a pain
+ * report (any pain row, done included, as "Plan adjusted" reads it), then the active [goal] the
+ * action counts toward. Never a goal beside a row an adjusted day sets aside, and nothing beside
+ * the bedtime anchor.
+ */
+internal fun firstActionReason(next: TodayNextStep, plan: List<DailyActivity>, goal: GoalType?, planHasCheckIn: Boolean): FirstActionReason? {
+    val action = plan.firstOrNull { it.id == next.activityId } ?: return null
+    if (action.ruleId == RuleIds.SLEEP_ANCHOR) return null
+    val openCheckIn = plan.any {
+        it.ruleId == RuleIds.CLINICIAN_REFERRAL && it.status != ActivityStatus.DONE && it.status != ActivityStatus.SKIPPED
+    }
+    return when {
+        openCheckIn || planHasCheckIn -> FirstActionReason.CHECK_IN
+        plan.any { it.ruleId == RuleIds.PAIN_DELOAD } -> FirstActionReason.PAIN
+        goal != null && action.servesGoal(goal) && (action.fitsGentlePlan || !plan.isGentlePlan()) -> FirstActionReason.GOAL
+        else -> null
+    }
+}
+
+/**
+ * Whether checking off this action counts toward a [type] goal: the weekly counts' own sets, with
+ * breathwork for Feel steadier. Sleep better has no weekly count, so its sleep actions count here as
+ * a display rule. The bedtime anchor and the check-in are never sessions; a weight goal has no action.
+ */
+internal fun DailyActivity.servesGoal(type: GoalType): Boolean {
+    if (ruleId == RuleIds.SLEEP_ANCHOR || ruleId == RuleIds.CLINICIAN_REFERRAL) return false
+    return when (type) {
+        GoalType.STRESS_RESILIENCE -> category == ActivityCategory.BREATHWORK
+        GoalType.FITNESS -> category in TRAINING_CATEGORIES
+        GoalType.RECOVERY -> category in RECOVERY_CATEGORIES
+        GoalType.SLEEP_RECOVERY -> category == ActivityCategory.SLEEP
+        GoalType.WEIGHT_LOSS -> false
+    }
+}
+
+/**
+ * Today has one verdict and one checklist. The next open action is highlighted in place. The
+ * explanation expands directly below the verdict or stays open alongside it on expanded screens.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,6 +343,7 @@ fun CheckInScreen(
     bedtime: BedtimePlan? = null,
     onAddAction: (SuggestedAction, MetricType) -> Unit = { _, _ -> },
     onMorningRevealPlayed: (Long) -> Unit = {},
+    onSavePlanConstraints: (PlanConstraints) -> Unit = {},
 ) {
     // Device-local minute of day, re-read each minute so an untouched plan escalates live.
     val nowMinuteOfDay by produceState(initialValue = LocalTime.now().let { it.hour * 60 + it.minute }) {
@@ -241,6 +359,8 @@ fun CheckInScreen(
     var debriefForId by rememberSaveable { mutableStateOf<String?>(null) }
     var openActivityId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAllActions by rememberSaveable { mutableStateOf(false) }
+    // Plan settings, opened from the Tonight card's "Set your usual bedtime".
+    var showPlanSettings by rememberSaveable { mutableStateOf(false) }
     val completeWithDebrief: (String) -> Unit = { id ->
         onComplete(id)
         state.todayActivities.firstOrNull { it.id == id && it.category in DEBRIEF_CATEGORIES }?.let { debriefForId = it.id }
@@ -252,8 +372,11 @@ fun CheckInScreen(
     val ordered = remember(state.todayActivities) {
         state.todayActivities.sortedWith(compareBy({ it.priority.ordinal }, { it.bestTimeOfDay.ordinal }))
     }
+    // Nothing to act on until the first sync settles; after that, a primary step only while an action is open.
+    val promptable = remember(ordered) { ordered.forPlanPrompts() }
+    val nextStep = if (loading) null else todayNextStep(promptable, bedtime, nowMinuteOfDay)
     // The first action still open is the one to do next — always on screen, even past the fold.
-    val nextId = ordered.firstOrNull { it.status != ActivityStatus.DONE && it.status != ActivityStatus.SKIPPED }?.id
+    val nextId = nextStep?.activityId
     // Rows the collapsed list has shown stay shown for this visit, so checking the next action past
     // the fold never pulls its row away mid-morph. Only an explicit "Show less" resets them.
     var keptActionIds by remember { mutableStateOf(emptySet<String>()) }
@@ -261,23 +384,52 @@ fun CheckInScreen(
     SideEffect { if (!showAllActions && collapsedIds != keptActionIds) keptActionIds = collapsedIds }
     val reducedMotion = rememberReducedMotion()
     val verdict = state.verdict
-    val drivers = remember(state.signals) { DRIVERS.mapNotNull { metric -> state.signals.firstOrNull { it.metric == metric } } }
-    // A pending verdict already explains itself (and the holding plan) on its own card.
+    val today = rememberCurrentDay()
+    val displaySignals = remember(state.signals, today) { state.signals.mapNotNull { presentationSignal(it, today) } }
+    val drivers = remember(displaySignals) { DRIVERS.mapNotNull { metric -> displaySignals.firstOrNull { it.metric == metric } } }
+    val recovery = displaySignals.firstOrNull { it.metric == MetricType.RECOVERY_SCORE }
     val why = state.whyToday?.takeIf { verdict is MorningVerdict.Ready }
+    val facts = (verdict as? MorningVerdict.Ready)?.let { recoveryFacts(it, state, recovery, today) }
     val expandedWidth = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
     val whyPane = why?.takeIf { expandedWidth }
+    // One short reason beside the highlighted action: Ready days only, from the state built for
+    // today, and never once lights-out has passed.
+    val reason = nextStep?.takeIf {
+        verdict is MorningVerdict.Ready && state.isBuiltFor(today) &&
+            (bedtime == null || !SleepPlanner.isPastLightsOut(bedtime, nowMinuteOfDay))
+    }?.let { firstActionReason(it, state.todayActivities, state.activeGoal?.type, state.planHasCheckIn) }
+    val reasonLine = when (reason) {
+        FirstActionReason.CHECK_IN -> stringResource(R.string.daybreak_today_reason_check_in)
+        FirstActionReason.PAIN -> stringResource(R.string.daybreak_today_reason_pain)
+        FirstActionReason.GOAL -> state.activeGoal?.let { GoalPreset.forGoalType(it.type) }
+            ?.let { stringResource(R.string.daybreak_today_reason_goal, it.label) }
+        null -> null
+    }
+    // One primary state: a resolved plan becomes the hero's headline, never a second card.
+    val finished = planFinished(state)
     // One list state for both layouts, so a window resize across the breakpoint keeps the scroll.
     val listState = rememberLazyListState()
     val listContent: LazyListScope.() -> Unit = {
-        item(key = "header") { TodayHeader(state, nowMinuteOfDay) }
-        // The verdict is never fabricated: Ready, Pending, or (before the first sync settles) the
-        // shared loading skeleton below, which stands in for the whole tab.
+        item(key = "header") {
+            TodayTitle(today, state, recovery, onOpenRecoveryExplainer)
+        }
         when {
-            verdict is MorningVerdict.Ready -> item(key = "verdict") {
-                // Past lights-out the Tonight card says "Lights out soon"; the chip never shows a time already gone.
-                ReadyVerdictCard(verdict, state, bedtime?.takeUnless { SleepPlanner.isPastLightsOut(it, nowMinuteOfDay) }, onOpenRecoveryExplainer, onMorningRevealPlayed)
+            verdict is MorningVerdict.Ready && facts != null -> item(key = "verdict") {
+                ReadyHero(verdict, state, facts, finished, onOpenRecoveryExplainer, onMorningRevealPlayed)
+                if (why != null && whyPane == null) {
+                    WhyTodayCard(why, state, facts, drivers, onOpenMetric, onOpenRecoveryExplainer)
+                } else {
+                    Text(
+                        facts.comparisonLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Spacing.md),
+                    )
+                }
             }
-            verdict is MorningVerdict.Pending || state.syncFailed -> item(key = "verdict") { PendingVerdictCard(state) }
+            verdict is MorningVerdict.Pending || state.syncFailed -> item(key = "verdict") {
+                PendingHero(state, finished, onManageConnections, onOpenRecoveryExplainer, onOpenMetric)
+            }
         }
 
         if (loading) {
@@ -287,25 +439,23 @@ fun CheckInScreen(
             // already says the refresh failed, so the banner would only contradict it.
             val nothingCached = verdict is MorningVerdict.Pending && verdict.reason == PendingReason.SYNC_FAILED
             if (state.syncFailed && !nothingCached) {
-                item(key = "sync-banner") { SafetyBanner(stringResource(R.string.checkin_sync_failed), animatedItem(reducedMotion)) }
+                item(key = "sync-banner") { SafetyBanner(stringResource(R.string.checkin_sync_failed), Modifier.animatedItem(this, reducedMotion)) }
             }
-            if (planFinished(state)) {
-                item(key = "day-complete") { DayCompleteCard(animatedItem(reducedMotion)) }
-            }
-            item(key = "plan-header") { PlanHeader(state) }
+            item(key = "plan-header") { PlanHeader(promptable) }
             if (state.todayActivities.isEmpty()) {
-                item(key = "empty-plan") { EmptyPlan() }
+                item(key = "empty-plan") { EmptyPlan(state) }
             } else {
                 val visible = if (showAllActions) ordered else ordered.filter { it.id in collapsedIds }
                 items(visible, key = { it.id }) { activity ->
                     PlanRow(
                         activity = activity,
-                        isNext = activity.id == nextId,
-                        nowMinuteOfDay = nowMinuteOfDay,
+                        next = nextStep?.takeIf { it.activityId == activity.id },
+                        reason = reasonLine?.takeIf { activity.id == nextId },
+                        setAside = activity !in promptable,
                         calendarIsStub = state.calendarIsStub,
                         onToggle = { if (activity.status == ActivityStatus.DONE) onUncomplete(activity.id) else completeWithDebrief(activity.id) },
                         onOpen = { openActivityId = activity.id },
-                        modifier = animatedItem(reducedMotion),
+                        modifier = Modifier.animatedItem(this, reducedMotion),
                     )
                 }
                 val extra = ordered.size - collapsedIds.size
@@ -319,30 +469,20 @@ fun CheckInScreen(
                     }
                 }
             }
-            // In the two-pane layout the same content lives, expanded, in the pane beside the plan.
-            if (why != null && whyPane == null) {
-                item(key = "why-today") {
-                    WhyTodayCard(
-                        why = why,
-                        drivers = drivers,
-                        onOpenMetric = onOpenMetric,
-                        onOpenRecoveryExplainer = onOpenRecoveryExplainer,
-                    )
-                }
-            }
-            state.planSafetyBanner?.let { banner -> item(key = "safety-banner") { SafetyBanner(banner, animatedItem(reducedMotion)) } }
-            item(key = "tonight") { TonightCard(bedtime, nowMinuteOfDay, state, onAddAction) }
+            state.planSafetyBanner?.let { banner -> item(key = "safety-banner") { SafetyBanner(banner, Modifier.animatedItem(this, reducedMotion)) } }
+            item(key = "tonight") { TonightCard(bedtime, nowMinuteOfDay, state, today, onAddAction, onSetBedtime = { showPlanSettings = true }) }
             if (state.consistencyFlags.any { it }) {
+                // A fact only: the Tonight card already carries what is next.
                 item(key = "consistency") { ConsistencyCard(state.consistencyFlags) }
             }
-            if (!state.whoopConnected) {
-                item(key = "connect-prompt") { ConnectPrompt(state.whoopIsMock, onManageConnections, animatedItem(reducedMotion)) }
+            if (!state.whoopConnected || state.whoopNeedsReauth) {
+                item(key = "connect-prompt") { ConnectPrompt(state, onManageConnections, Modifier.animatedItem(this, reducedMotion)) }
             }
             if (state.showRemindersOffer) {
-                item(key = "reminders-offer") { RemindersOffer(onEnableReminders, onDismissRemindersOffer, animatedItem(reducedMotion)) }
+                item(key = "reminders-offer") { RemindersOffer(onEnableReminders, onDismissRemindersOffer, Modifier.animatedItem(this, reducedMotion)) }
             }
         }
-        item(key = "footer") { WellnessFooter() }
+        item(key = "in-context") { InContextLine() }
     }
     PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         if (whyPane != null) {
@@ -351,11 +491,13 @@ fun CheckInScreen(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     state = listState,
                     contentPadding = PaddingValues(start = PageGutter, end = Spacing.md, bottom = Spacing.section),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     content = listContent,
                 )
                 WhyTodayPane(
                     why = whyPane,
+                    state = state,
+                    facts = requireNotNull(facts),
                     drivers = drivers,
                     onOpenMetric = onOpenMetric,
                     onOpenRecoveryExplainer = onOpenRecoveryExplainer,
@@ -367,7 +509,7 @@ fun CheckInScreen(
                 modifier = Modifier.align(Alignment.TopCenter).widthIn(max = LIST_MAX_WIDTH).fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = Spacing.section),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 content = listContent,
             )
         }
@@ -376,6 +518,7 @@ fun CheckInScreen(
     state.todayActivities.firstOrNull { it.id == openActivityId }?.let { activity ->
         ActivitySheet(
             activity = activity,
+            setAside = !activity.fitsGentlePlan && ordered.isGentlePlan(),
             nowMinuteOfDay = nowMinuteOfDay,
             calendarIsStub = state.calendarIsStub,
             trainingProfile = trainingProfile,
@@ -403,192 +546,342 @@ fun CheckInScreen(
             onSkip = { debriefForId = null },
         )
     }
-}
 
-/**
- * Placement/appearance animation for list items that insert, leave, or shift. Reduced motion drops
- * the movement; the opacity fades stay.
- */
-private fun LazyItemScope.animatedItem(reducedMotion: Boolean): Modifier = Modifier.animateItem(
-    fadeInSpec = tween(Motion.medium),
-    placementSpec = if (reducedMotion) null else tween(Motion.medium),
-    fadeOutSpec = tween(Motion.medium),
-)
-
-/** Date, provenance chip, and a quiet greeting — the verdict below is the screen's one headline. */
-@Composable
-private fun TodayHeader(state: MainUiState, nowMinuteOfDay: Int) {
-    val hour = nowMinuteOfDay / 60
-    val base = stringResource(
-        when {
-            hour < 12 -> R.string.checkin_good_morning
-            hour < 17 -> R.string.checkin_good_afternoon
-            else -> R.string.checkin_good_evening
-        },
-    )
-    val name = state.profile?.displayName?.takeIf { it.isNotBlank() && it != "You" }
-    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
-    Column(Modifier.fillMaxWidth().padding(top = Spacing.xxl, bottom = Spacing.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(date, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            if (state.whoopIsMock) SampleDataChip()
-        }
-        Text(
-            if (name != null) "$base, $name" else base,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = Spacing.xs),
+    if (showPlanSettings) {
+        PlanConstraintsSheet(
+            state = state,
+            onSave = { constraints ->
+                onSavePlanConstraints(constraints)
+                showPlanSettings = false
+            },
+            onDismiss = { showPlanSettings = false },
         )
     }
 }
 
 /**
- * Today's verdict: the morning reveal (once per cycle), one headline, then colour + word +
- * number in text and the day's two targets. The whole card is one TalkBack stop and opens Recovery.
+ * Apply the same spring to placement and opacity. Reduce Motion skips the animation entirely.
  */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ReadyVerdictCard(
-    verdict: MorningVerdict.Ready,
-    state: MainUiState,
-    bedtime: BedtimePlan?,
-    onOpenRecoveryExplainer: () -> Unit,
-    onMorningRevealPlayed: (Long) -> Unit,
-) {
-    val color = zoneColor(verdict.zone)
-    // From the verdict AND the plan: a pain flag or a check-in prompt makes the day gentle, whatever the band.
-    val headline = stringResource(verdictHeadline(VerdictEngine.headline(verdict, state.todayActivities)))
-    val zoneText = stringResource(R.string.today_zone_value, verdict.zone.label, verdict.recoveryScore)
-    val comparison = verdict.previousRecoveryScore?.let { previous ->
-        when {
-            verdict.recoveryScore > previous -> stringResource(R.string.today_vs_up, previous)
-            verdict.recoveryScore < previous -> stringResource(R.string.today_vs_down, previous)
-            else -> stringResource(R.string.today_vs_same)
-        }
+private fun Modifier.animatedItem(scope: LazyItemScope, reducedMotion: Boolean): Modifier =
+    if (reducedMotion) this else with(scope) {
+        animateItem(fadeInSpec = Motion.settle(), placementSpec = Motion.settle(), fadeOutSpec = Motion.settle())
     }
-    val strainZone = verdict.strainTarget ?: state.strainTarget
-    val strainChip = strainZone?.let { strainTargetLabel(it, spoken = false) }
-    val clock = clockFormatter()
-    val bedChip = bedtime?.let { stringResource(R.string.today_bed_by, minuteLabel(it.lightsOutMinute, clock)) }
-    val freshness = freshnessParts(state)
-    // In sample mode the freshness parts open with "Sample data", so TalkBack hears the provenance too.
-    val description = joinParts(
-        listOfNotNull(
-            headline,
-            stringResource(R.string.today_zone_a11y, verdict.zone.label, verdict.recoveryScore),
-            comparison,
-            strainZone?.let { strainTargetLabel(it, spoken = true) },
-            bedChip,
-        ) + freshness,
-        stringResource(R.string.today_join_sentence),
-    )
-    SpartanCard(
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        onClick = onOpenRecoveryExplainer,
-        onClickLabel = stringResource(R.string.checkin_open_metric, MetricType.RECOVERY_SCORE.label),
+
+/** Only dated observations can open a history sheet. Plan controls always belong to today. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun TodayTitle(today: LocalDate, state: MainUiState, recovery: Signal?, onOpenRecoveryExplainer: () -> Unit) {
+    val history = remember(recovery, today) {
+        recovery?.dates.orEmpty().zip(recovery?.history.orEmpty())
+            .filter { (date, value) -> date < today && value in 0.0..100.0 }
+            .toMap()
+    }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    val date = today.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+    val colors = MaterialTheme.colorScheme
+    val historyTitle = stringResource(R.string.daybreak_today_history)
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = Spacing.md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        if (freshness.isNotEmpty()) FreshnessLine(joinParts(freshness, stringResource(R.string.today_join_dot)))
-        MorningReveal(
-            recoveryScore = verdict.recoveryScore,
-            ringColor = color,
-            playOnce = verdict.cycleEpochDay != state.morningRevealPlayedForDay,
-            onPlayed = { onMorningRevealPlayed(verdict.cycleEpochDay) },
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = Spacing.sm)
-                .widthIn(max = 240.dp)
-                .fillMaxWidth(0.66f),
-        )
-        Text(
-            headline,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = Spacing.md).semantics { heading() },
-        )
-        // Colour + word + number — the dot only reinforces what the text already says.
-        Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(Spacing.sm))
-            Text(zoneText, style = MaterialTheme.typography.titleMedium, color = color)
+        val action = if (history.isEmpty()) Modifier else Modifier.clickable(
+            role = Role.Button,
+            onClickLabel = historyTitle,
+        ) { showHistory = true }
+        Row(
+            Modifier.clip(CircleShape).background(colors.surfaceContainer).then(action)
+                .heightIn(min = MinTouchTarget).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.today_date_pill, date),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (history.isNotEmpty()) Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
         }
-        comparison?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.xs))
+        if (state.showsSampleData) {
+            Box(Modifier.heightIn(min = MinTouchTarget), contentAlignment = Alignment.Center) { SampleDataChip() }
         }
-        if (strainChip != null || bedChip != null) {
-            FlowRow(
-                Modifier.padding(top = Spacing.lg),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    }
+    if (showHistory && history.isNotEmpty()) {
+        ModalBottomSheet(
+            onDismissRequest = { showHistory = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = PageGutter, end = PageGutter, bottom = Spacing.xxl),
             ) {
-                strainChip?.let { TargetChip(it) }
-                bedChip?.let { TargetChip(it) }
+                Text(historyTitle, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                if (state.showsSampleData) SampleDataChip()
+                val latest = history.keys.max()
+                val end = if (latest < today.minusDays(6)) latest else today
+                repeat(7) { offset ->
+                    val day = end.minusDays(offset.toLong())
+                    val score = if (day == today) (state.verdict as? MorningVerdict.Ready)?.recoveryScore else history[day]?.toInt()
+                    FlowRow(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = Spacing.md),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(shortDayLabel(day.toEpochDay()), style = MaterialTheme.typography.bodyMedium)
+                        if (score == null) {
+                            Text(stringResource(R.string.daybreak_today_no_reading), color = colors.onSurfaceVariant)
+                        } else {
+                            val zone = RecoveryZone.of(score)
+                            Text(
+                                stringResource(R.string.today_join_dot, zone.label, stringResource(R.string.today_ring_value, score)),
+                                style = MaterialTheme.typography.titleSmall, color = zoneColor(zone),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                TextButton(
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                    onClick = { showHistory = false; onOpenRecoveryExplainer() },
+                ) {
+                    Text(stringResource(R.string.today_recovery_details))
+                }
             }
         }
     }
 }
 
-/**
- * No verdict yet: no ring, no colour, no number — what Spartan is waiting for, the cycle rule, and
- * a pointer to the holding plan below. Never a guess at the score.
- */
+/** The same facts back the compact comparison, the spoken verdict and the expanded explanation. */
+private data class RecoveryFacts(
+    val comparisonLine: String,
+    val spoken: String,
+    val details: List<String>,
+)
+
 @Composable
-private fun PendingVerdictCard(state: MainUiState) {
-    val why = state.whyToday
-    val freshness = freshnessParts(state)
-    SpartanCard(modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        if (freshness.isNotEmpty()) FreshnessLine(joinParts(freshness, stringResource(R.string.today_join_dot)))
-        Row(Modifier.padding(top = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
-            IconTile(Icons.Outlined.HourglassEmpty, MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(Spacing.lg))
+private fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, recovery: Signal?, today: LocalDate): RecoveryFacts {
+    val previous = verdict.previousRecoveryScore?.let {
+        when {
+            verdict.recoveryScore > it -> stringResource(R.string.today_vs_up, it)
+            verdict.recoveryScore < it -> stringResource(R.string.today_vs_down, it)
+            else -> stringResource(R.string.today_vs_same)
+        }
+    }
+    val signal = recovery?.takeIf {
+        it.latest.toInt() == verdict.recoveryScore &&
+            (it.dates.isEmpty() || it.dates.last().toEpochDay() == verdict.cycleEpochDay)
+    }
+    val usual = signal?.let { glossaryFacts(it, state, today = today).usualLine }
+    val status = signal?.let { stringResource(signalStatusRes(it)) }
+    val adjusted = state.todayActivities.isGentlePlan()
+    val low = signal?.normalLow
+    val high = signal?.normalHigh
+    val comparison = when {
+        adjusted -> stringResource(R.string.daybreak_today_adjusted)
+        signal == null -> previous ?: stringResource(R.string.today_recovery_details)
+        low == null || high == null -> stringResource(R.string.signal_learning)
+        else -> {
+            val highText = formatMetricValue(high, signal.metric)
+            val range = if (formatMetricValue(low, signal.metric) == highText) highText
+                else stringResource(R.string.glossary_range, formatNumber(low, signal.metric), highText)
+            val message = when (signal.position) {
+                SignalPosition.ABOVE -> R.string.daybreak_today_above
+                SignalPosition.BELOW -> R.string.daybreak_today_below
+                else -> R.string.daybreak_today_within
+            }
+            stringResource(message, range)
+        }
+    }
+    val strain = verdict.strainTarget ?: state.strainTarget
+    val source = freshnessSource(state)
+    val reach = freshnessReach(state)
+    val spoken = listOfNotNull(
+        stringResource(R.string.today_zone_a11y, verdict.zone.label, verdict.recoveryScore),
+        previous, status, usual, strain?.let { strainTargetLabel(it, spoken = true) }, source, reach,
+    )
+    val details = listOfNotNull(
+        previous?.takeUnless { it == comparison },
+        usual?.takeIf { adjusted || signal?.position == SignalPosition.LEARNING },
+        strain?.let { strainTargetLabel(it, spoken = false) },
+        source?.takeUnless { state.whoopIsMock }, reach,
+    )
+    return RecoveryFacts(comparison, joinParts(spoken, stringResource(R.string.today_join_sentence)), details)
+}
+
+/** A check-in adjustment takes precedence over the score and the activity category. */
+@Composable
+private fun ReadyHero(
+    verdict: MorningVerdict.Ready,
+    state: MainUiState,
+    facts: RecoveryFacts,
+    finished: Boolean,
+    onOpenRecoveryExplainer: () -> Unit,
+    onMorningRevealPlayed: (Long) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val zone = zoneColor(verdict.zone)
+    // Lottie replaces stroke opacity. Composite the track here so it matches the Canvas fallback.
+    val sky = if (isSystemInDarkTheme()) Daybreak.dawnDark else Daybreak.dawn
+    val track = colors.onPrimaryContainer.copy(alpha = 0.11f).compositeOver(sky)
+    val plan = VerdictEngine.headline(verdict, state.todayActivities)
+    val headline = stringResource(
+        when {
+            finished -> R.string.today_plan_complete
+            plan == VerdictHeadline.GENTLE || plan == VerdictHeadline.RECOVERY -> R.string.daybreak_today_rest
+            plan == VerdictHeadline.BIG_DAY -> {
+                val strength = state.todayActivities.any { it.category == ActivityCategory.STRENGTH && it.status == ActivityStatus.PLANNED }
+                if (strength) R.string.daybreak_today_strength else R.string.daybreak_today_move
+            }
+            plan == VerdictHeadline.STEADY -> R.string.today_verdict_balanced
+            else -> R.string.today_verdict_easy
+        },
+    )
+    val description = stringResource(R.string.today_join_sentence, headline.trimEnd('.'), facts.spoken)
+    DaybreakHero(
+        modifier = Modifier.testTag(TODAY_HERO_TAG).clip(RoundedCornerShape(Radius.hero))
+            .clickable(
+                role = Role.Button,
+                onClick = onOpenRecoveryExplainer,
+                onClickLabel = stringResource(R.string.checkin_open_metric, MetricType.RECOVERY_SCORE.label),
+            ).semantics { contentDescription = description; heading() },
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = LocalDensity.current.fontScale
+            val size = heroRingSize(scale).coerceAtMost(maxWidth)
+            val ring: @Composable () -> Unit = {
+                RecoveryRing(
+                    score = verdict.recoveryScore,
+                    arcColor = zone,
+                    trackColor = track,
+                    playOnce = verdict.cycleEpochDay != state.morningRevealPlayedForDay,
+                    onPlayed = { onMorningRevealPlayed(verdict.cycleEpochDay) },
+                    modifier = Modifier.size(size),
+                    strokeWidth = 7.dp,
+                ) { RingNumber(verdict.recoveryScore, colors.onPrimaryContainer) }
+            }
+            if (heroRingBeside(maxWidth, size, scale)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HERO_RING_GAP)) {
+                    HeroVerdictText(verdict.zone, headline, Modifier.weight(1f))
+                    ring()
+                }
+            } else {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ring()
+                    HeroVerdictText(verdict.zone, headline, Modifier.fillMaxWidth().padding(top = Spacing.md))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroVerdictText(zone: RecoveryZone, headline: String, modifier: Modifier) {
+    val color = zoneColor(zone)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            val shape = if (zone == RecoveryZone.GREEN) CircleShape else RoundedCornerShape(1.dp)
+            Box(Modifier.size(9.dp).rotate(if (zone == RecoveryZone.YELLOW) 45f else 0f).background(color, shape))
             Text(
-                stringResource(R.string.today_pending_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
+                stringResource(R.string.today_recovery_zone, zone.label),
+                style = MaterialTheme.typography.labelLarge,
+                color = color,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         Text(
-            why?.summary ?: stringResource(R.string.today_pending_fallback),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = Spacing.md),
+            headline, style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth(),
         )
-        // The engine's reasons carry the cycle rule (or, with no data at all, how to get some).
-        (why?.reasons ?: listOf(stringResource(R.string.today_pending_cycle_rule))).forEach { reason ->
-            Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.sm))
-        }
-        why?.conclusion?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = Spacing.sm))
-        }
     }
 }
 
+/**
+ * The real score inside the ring. The percent sign is set at half size, so even "100%" fits inside
+ * the ring. It merges into the card, whose description speaks the score together with the zone.
+ */
 @Composable
-private fun FreshnessLine(text: String) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun RingNumber(score: Int, color: Color) {
+    val text = stringResource(R.string.today_ring_value, score)
+    val styled = remember(text) {
+        buildAnnotatedString {
+            append(text)
+            text.forEachIndexed { index, char -> if (char == '%') addStyle(SpanStyle(fontSize = 0.5.em), index, index + 1) }
+        }
+    }
+    Text(styled, style = MaterialTheme.typography.headlineLarge, color = color)
 }
 
-/** A non-interactive target chip ("Strain target 14–17 · High", "Bed by 10:40 PM"). */
+/** A saved plan is still usable without a recovery reading. Never draw a zero or a zone. */
 @Composable
-private fun TargetChip(text: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+private fun PendingHero(
+    state: MainUiState,
+    finished: Boolean,
+    onManageConnections: () -> Unit,
+    onOpenRecoveryExplainer: () -> Unit,
+    onOpenMetric: (MetricType) -> Unit,
+) {
+    val why = state.whyToday
+    val reason = (state.verdict as? MorningVerdict.Pending)?.reason
+    val saved = state.todayActivities.isNotEmpty()
+    val text = MaterialTheme.colorScheme.onPrimaryContainer
+    DaybreakHero(modifier = Modifier.testTag(TODAY_HERO_TAG).semantics(mergeDescendants = true) {}) {
+        if (saved && !finished) {
+            Text(stringResource(R.string.daybreak_today_saved), style = MaterialTheme.typography.labelLarge, color = text)
+        }
         Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            stringResource(if (finished) R.string.today_holding_plan_complete else R.string.daybreak_today_no_score),
+            style = MaterialTheme.typography.headlineLarge,
+            color = text,
+            modifier = Modifier.padding(top = Spacing.xs).semantics { heading() },
         )
+        Text(holdingPlanNote(state), style = MaterialTheme.typography.bodyMedium, color = text, modifier = Modifier.padding(top = Spacing.sm))
+        if (!finished && why != null) {
+            if (reason == PendingReason.NO_DATA) {
+                why.reasons.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = text) }
+            }
+            if (reason == PendingReason.SYNC_FAILED || (saved && reason == PendingReason.NO_DATA)) {
+                Text(why.conclusion, style = MaterialTheme.typography.bodyMedium, color = text)
+            }
+        }
+    }
+    val holding = reason == PendingReason.STALE || reason == PendingReason.NO_COMPLETED_CYCLE
+    if (saved && !finished && why != null && holding) {
+        // A holding plan has a reason but no current reading or drivers to compare.
+        val source = freshnessSource(state)?.takeUnless { state.whoopIsMock }
+        val facts = RecoveryFacts(stringResource(R.string.daybreak_today_holding), "", listOfNotNull(source))
+        WhyTodayCard(why, state, facts, emptyList(), onOpenMetric, onOpenRecoveryExplainer)
+    }
+    if (reason == PendingReason.STALE && state.whoopSource == WhoopSource.IMPORT) {
+        TextButton(onClick = onManageConnections, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+            Text(stringResource(R.string.daybreak_today_import))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+        }
     }
 }
 
-/** The one emphasised headline for the verdict, as [VerdictEngine.headline] picked it. */
-private fun verdictHeadline(headline: VerdictHeadline): Int = when (headline) {
-    VerdictHeadline.BIG_DAY -> R.string.today_verdict_primed
-    VerdictHeadline.STEADY -> R.string.today_verdict_balanced
-    VerdictHeadline.EASIER -> R.string.today_verdict_easy
-    VerdictHeadline.RECOVERY -> R.string.today_verdict_rest
-    VerdictHeadline.GENTLE -> R.string.today_verdict_gentle
+/**
+ * A missing score never becomes zero. A stale import names the newest cycle only when known.
+ */
+@Composable
+private fun holdingPlanNote(state: MainUiState): String {
+    val verdict = state.verdict as? MorningVerdict.Pending
+    val newestDay = verdict?.lastCycleEpochDay ?: state.dataThroughEpochDay
+    return when (verdict?.reason) {
+        PendingReason.NO_COMPLETED_CYCLE -> stringResource(R.string.today_holding_note_cycle)
+        PendingReason.STALE -> when (newestDay) {
+            null -> stringResource(R.string.today_holding_note_stale)
+            LocalDate.now().toEpochDay() - 1 -> stringResource(R.string.today_holding_note_stale_yesterday)
+            else -> stringResource(R.string.today_holding_note_stale_date, shortDayLabel(newestDay))
+        }
+        PendingReason.NO_DATA -> stringResource(R.string.today_holding_note_no_data)
+        // No verdict at all here means the first sync failed with nothing cached.
+        PendingReason.SYNC_FAILED, null -> stringResource(R.string.today_holding_note_sync_failed)
+    }
 }
+
+/** The open-steps target inside the one highlighted action, distinct from its checkbox. */
+internal const val TODAY_PRIMARY_TAG = "today-primary"
 
 /** "Strain target 14–17 · High"; Light reads "under 10 · Light". [spoken] drops the symbols for TalkBack. */
 @Composable
@@ -608,31 +901,34 @@ private fun strainTargetLabel(zone: StrainZone, spoken: Boolean): String = when 
 
 /**
  * Where today's numbers come from (research §1.5.6): "Sample data" or "Imported 6:42 AM" (only a
- * WHOOP CSV import stamps a time; none is shown without one), then how far the data reaches, read
- * against the verdict so the line never contradicts the card under it: "Data through today's
- * cycle" for a Ready verdict, "Today's cycle is still in progress" while it is unscored, "Data
- * through <that day>" when stale, and a neutral "Couldn't refresh just now" when a sync failed
- * with nothing cached. Empty when nothing is known yet.
+ * WHOOP CSV import stamps a time; none is shown without one). Null when neither is known.
  */
 @Composable
-private fun freshnessParts(state: MainUiState): List<String> {
+private fun freshnessSource(state: MainUiState): String? {
+    if (state.whoopIsMock) return stringResource(R.string.today_fresh_sample)
     val clock = clockFormatter()
-    val today = LocalDate.now()
-    val source = if (state.whoopIsMock) {
-        stringResource(R.string.today_fresh_sample)
-    } else {
-        state.lastSyncedAtMillis?.let { millis ->
-            val imported = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-            val at = if (imported.toLocalDate() == today) {
-                imported.toLocalTime().format(clock)
-            } else {
-                imported.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
-            }
-            stringResource(R.string.today_fresh_imported, at)
+    return state.lastSyncedAtMillis?.let { millis ->
+        val imported = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+        val at = if (imported.toLocalDate() == LocalDate.now()) {
+            imported.toLocalTime().format(clock)
+        } else {
+            imported.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
         }
+        stringResource(if (state.whoopSource == WhoopSource.LIVE) R.string.today_fresh_synced else R.string.today_fresh_imported, at)
     }
+}
+
+/**
+ * How far the data reaches, read against the verdict so the line never contradicts the card under
+ * it: "Data through today's cycle" for a Ready verdict, "Today's cycle is still in progress" while
+ * it is unscored, "Data through <that day>" when stale, and a neutral "Couldn't refresh just now"
+ * when a sync failed with nothing cached. Null when nothing is known yet.
+ */
+@Composable
+private fun freshnessReach(state: MainUiState): String? {
+    val today = LocalDate.now()
     val verdict = state.verdict
-    val through = if (verdict is MorningVerdict.Pending) {
+    return if (verdict is MorningVerdict.Pending) {
         when (verdict.reason) {
             PendingReason.NO_COMPLETED_CYCLE -> stringResource(R.string.today_fresh_cycle_in_progress)
             PendingReason.STALE -> (verdict.lastCycleEpochDay ?: state.dataThroughEpochDay)?.let { day ->
@@ -644,7 +940,6 @@ private fun freshnessParts(state: MainUiState): List<String> {
     } else {
         state.dataThroughEpochDay?.let { day -> dataThroughLabel(day, today, staleOnly = false) }
     }
-    return listOfNotNull(source, through)
 }
 
 /**
@@ -657,12 +952,13 @@ private fun dataThroughLabel(day: Long, today: LocalDate, staleOnly: Boolean): S
     return when {
         age <= 0L && !staleOnly -> stringResource(R.string.today_fresh_through_today)
         age == 1L -> stringResource(R.string.today_fresh_through_yesterday)
-        else -> stringResource(
-            R.string.today_fresh_through_date,
-            LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())),
-        )
+        else -> stringResource(R.string.today_fresh_through_date, shortDayLabel(day))
     }
 }
+
+/** An epoch day as "Sat, Oct 22" in the device's locale. */
+private fun shortDayLabel(day: Long): String =
+    LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
 
 /** [parts] folded through a two-argument [format] ("%1$s · %2$s"), so separators stay in resources. */
 private fun joinParts(parts: List<String>, format: String): String =
@@ -672,159 +968,147 @@ private fun joinParts(parts: List<String>, format: String): String =
 private fun minuteLabel(minuteOfDay: Int, clock: DateTimeFormatter): String =
     LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60).format(clock)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlanHeader(state: MainUiState) {
-    val total = state.todayActivities.size
-    val done = state.todayActivities.count { it.status == ActivityStatus.DONE }
-    val minutes = state.todayActivities.filter { it.status != ActivityStatus.SKIPPED }.sumOf { it.estimatedMinutes }
-    val reducedMotion = rememberReducedMotion()
-    val progress by animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, if (reducedMotion) snap() else tween(Motion.medium), label = "progress")
-    val progressDescription = stringResource(R.string.checkin_progress_a11y, done, total)
-    Column(Modifier.padding(top = Spacing.section - Spacing.md, bottom = Spacing.xs)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                stringResource(R.string.checkin_todays_plan),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            if (total > 0) {
-                Text(
-                    stringResource(R.string.checkin_plan_summary, done, total, minutes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { stateDescription = progressDescription },
-                )
-            }
-        }
+private fun PlanHeader(activities: List<DailyActivity>) {
+    val total = activities.size
+    val done = activities.count { it.status == ActivityStatus.DONE }
+    val minutes = activities.filter { it.status != ActivityStatus.SKIPPED }.sumOf { it.estimatedMinutes }
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = Spacing.sm, bottom = Spacing.xs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Text(
+            stringResource(R.string.checkin_todays_plan),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
         if (total > 0) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().padding(top = Spacing.md).height(6.dp).clip(CircleShape).clearAndSetSemantics {},
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                drawStopIndicator = {},
+            val summary = stringResource(R.string.daybreak_today_count, done, total, minutes)
+            val completed = stringResource(R.string.checkin_progress_a11y, done, total)
+            Text(
+                summary,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    stateDescription = completed
+                },
             )
         }
     }
 }
 
+/** Only condense an exact duplicate of the duration printed on the second line. */
+internal fun planRowTitle(title: String, minutes: Int): String {
+    val short = when {
+        title.startsWith("$minutes-minute ") -> title.removePrefix("$minutes-minute ")
+        title.startsWith("$minutes minutes of ") -> title.removePrefix("$minutes minutes of ")
+        else -> return title
+    }
+    return short.replaceFirstChar { it.uppercase() }.ifBlank { title }
+}
+
 /**
- * One plan item: what it is, how long, when, and a check. Tapping opens everything else. The next
- * action to do is the visually dominant row; a checked row morphs its card (corner + container).
+ * The title and checkbox are siblings, so opening a session never toggles it. The highlighted row
+ * may carry one short [reason] under its detail, inside the open target and said in its description.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanRow(
     activity: DailyActivity,
-    isNext: Boolean,
-    nowMinuteOfDay: Int,
+    setAside: Boolean,
+    next: TodayNextStep?,
+    reason: String?,
     calendarIsStub: Boolean,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val done = activity.status == ActivityStatus.DONE
-    val dimmed = done || activity.status == ActivityStatus.SKIPPED
-    val urgency = urgencyOf(activity, nowMinuteOfDay)
+    val lead = next != null
     val morph = rememberCompletionMorph(done)
     val colors = MaterialTheme.colorScheme
-    // A done row sits on primaryContainer, so all of its content pairs with onPrimaryContainer.
     val titleColor = when {
-        done -> colors.onPrimaryContainer
-        dimmed -> colors.onSurfaceVariant
+        lead -> colors.onPrimary
+        activity.status == ActivityStatus.SKIPPED -> colors.onSurfaceVariant
         else -> colors.onSurface
     }
-    val metaColor = if (done) colors.onPrimaryContainer else colors.onSurfaceVariant
-    val iconTint = when {
-        done -> colors.onPrimaryContainer
-        dimmed -> colors.onSurfaceVariant
-        else -> colors.primary
+    val detailColor = if (lead) colors.onPrimary else colors.onSurfaceVariant
+    val status = statusLine(activity, calendarIsStub)
+    val title = when {
+        next?.lightsOutPassed == true -> stringResource(R.string.tonight_title_late)
+        next?.guidance == true -> stringResource(R.string.today_primary_guidance)
+        !setAside && status == null -> planRowTitle(activity.title, activity.estimatedMinutes)
+        else -> activity.title
     }
-    val verticalPadding = if (isNext) Spacing.lg else Spacing.md
-    ActionCardSurface(
-        cornerRadius = morph.cornerRadius,
-        containerColor = morph.containerColor,
-        contentColor = if (done) colors.onPrimaryContainer else colors.onSurface,
-        onClick = onOpen,
-        onClickLabel = stringResource(R.string.checkin_open_activity, activity.title),
-        modifier = modifier,
+    val detail = when {
+        setAside -> stringResource(R.string.checkin_set_aside)
+        done -> stringResource(R.string.daybreak_today_action, activity.estimatedMinutes, stringResource(R.string.checkin_completed))
+        next?.guidance == true -> activity.title
+        else -> status
+            ?: stringResource(R.string.daybreak_today_action, activity.estimatedMinutes, timeOfDayLabel(activity))
+    }
+    val shape = RoundedCornerShape(morph.cornerRadius)
+    val expandedText = LocalDensity.current.fontScale > 1.3f
+    val openLabel = if (lead) stringResource(R.string.daybreak_today_details) else stringResource(R.string.checkin_open_activity, title)
+    val primary = if (next != null) {
+        val description = when {
+            next.guidance -> stringResource(R.string.today_primary_guidance_a11y, next.title)
+            next.first -> stringResource(R.string.daybreak_today_first_a11y, title, detail)
+            else -> stringResource(R.string.daybreak_today_step_a11y, title, detail)
+        }
+        val spoken = reason?.let { stringResource(R.string.today_join_sentence, description, it) } ?: description
+        Modifier.testTag(TODAY_PRIMARY_TAG).semantics { contentDescription = spoken }
+    } else Modifier
+    Surface(
+        color = if (lead) colors.primary else morph.containerColor,
+        shape = shape,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(start = Spacing.lg, top = verticalPadding, bottom = verticalPadding, end = Spacing.xs),
+            Modifier.fillMaxWidth().padding(end = if (lead || done) Spacing.sm else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(categoryIcon(activity.category), iconTint)
-            Spacer(Modifier.width(Spacing.lg))
-            Column(Modifier.weight(1f)) {
-                if (isNext) {
-                    Text(stringResource(R.string.today_plan_next), style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                }
-                Text(
-                    activity.title,
-                    style = if (isNext) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                    textDecoration = if (dimmed) TextDecoration.LineThrough else null,
-                    color = titleColor,
-                )
-                Text(
-                    stringResource(R.string.checkin_minutes_time_of_day, activity.estimatedMinutes, timeOfDayLabel(activity)),
-                    style = if (isNext) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                    color = metaColor,
-                )
-                val statusText = statusLine(activity, calendarIsStub)
-                val showRequired = activity.priority == ActivityPriority.REQUIRED && !dimmed
-                if (showRequired || urgency != PlanUrgency.NONE || statusText != null) {
-                    FlowRow(
-                        Modifier.padding(top = Spacing.sm),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            Row(
+                Modifier.weight(1f).then(primary)
+                    .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen)
+                    .heightIn(min = if (lead) 86.dp else 72.dp)
+                    .padding(start = if (lead || done) Spacing.md else 0.dp, top = Spacing.sm, bottom = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                if (!expandedText) {
+                    val iconColor = if (lead) colors.onPrimary else colors.primary
+                    Box(
+                        Modifier.size(44.dp).background(iconColor.copy(alpha = 0.12f), CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (showRequired) StatusPill(stringResource(R.string.checkin_priority_required_label), Tone.INFO)
-                        when (urgency) {
-                            PlanUrgency.DUE -> StatusPill(stringResource(R.string.checkin_urgency_due), Tone.CAUTION)
-                            PlanUrgency.OVERDUE -> StatusPill(stringResource(R.string.checkin_urgency_overdue), Tone.ALERT)
-                            PlanUrgency.NONE -> Unit
-                        }
-                        statusText?.let { StatusPill(it, Tone.NEUTRAL) }
+                        Icon(categoryIcon(activity.category), contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
                     }
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor, modifier = Modifier.weight(1f, fill = false))
+                        if (lead && !expandedText) {
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = titleColor, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = detailColor)
+                    reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = detailColor) }
+                }
             }
-            PlanCheck(done = done, label = activity.title, onToggle = onToggle)
+            if (setAside) {
+                Icon(
+                    Icons.Outlined.Remove, contentDescription = null, tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(MinTouchTarget).padding(Spacing.md),
+                )
+            } else {
+                PlanCheck(done = done, label = title, uncheckedColor = detailColor, onToggle = onToggle)
+            }
         }
     }
-}
-
-/**
- * An action row's card: [SpartanCard]'s look (soft, wide shadow in light mode; hairline on a lifted
- * surface in dark mode) carrying the completion morph's corner radius and container colour.
- */
-@Composable
-private fun ActionCardSurface(
-    cornerRadius: Dp,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-    onClickLabel: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val dark = isSystemInDarkTheme()
-    val shadowTint = MaterialTheme.colorScheme.scrim
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (dark) Modifier
-                else Modifier.shadow(10.dp, shape, ambientColor = shadowTint.copy(alpha = 0.06f), spotColor = shadowTint.copy(alpha = 0.10f)),
-            )
-            .clip(shape)
-            .clickable(onClickLabel = onClickLabel, onClick = onClick),
-        shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        content = content,
-    )
 }
 
 /**
@@ -833,17 +1117,17 @@ private fun ActionCardSurface(
  * The animation plays only when checked while shown — never on a screen visit.
  */
 @Composable
-private fun PlanCheck(done: Boolean, label: String, onToggle: () -> Unit) {
+private fun PlanCheck(done: Boolean, label: String, uncheckedColor: Color, onToggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val completedDescription = stringResource(R.string.checkin_completed)
     val notCompletedDescription = stringResource(R.string.checkin_not_completed)
     Box(
         Modifier
-            .size(48.dp)
+            .size(MinTouchTarget)
             .toggleable(
                 value = done,
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = false, radius = 24.dp),
+                indication = ripple(bounded = false, radius = MinTouchTarget / 2),
                 role = Role.Checkbox,
                 onValueChange = {
                     if (!done) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -853,7 +1137,7 @@ private fun PlanCheck(done: Boolean, label: String, onToggle: () -> Unit) {
             .semantics { stateDescription = if (done) completedDescription else notCompletedDescription; contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        CompletionCheck(done)
+        CompletionCheck(done, uncheckedColor = uncheckedColor)
     }
 }
 
@@ -868,133 +1152,114 @@ private fun ShowMoreToggle(expanded: Boolean, hiddenCount: Int, onToggle: () -> 
     }
 }
 
-/**
- * "Why today?", collapsed by default: the one-line summary, then on demand the observations behind
- * the plan, what the plan does about them, the four signals, and a way down to the data. The copy
- * comes from the engine — correlational and uncertain, never a cause or a diagnosis.
- */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhyTodayCard(
     why: WhyToday,
+    state: MainUiState,
+    facts: RecoveryFacts,
     drivers: List<Signal>,
     onOpenMetric: (MetricType) -> Unit,
     onOpenRecoveryExplainer: () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotion()
-    val chevron by animateFloatAsState(if (expanded) 180f else 0f, if (reducedMotion) snap() else tween(Motion.medium), label = "whyChevron")
+    val chevron by animateFloatAsState(if (expanded) 90f else 0f, if (reducedMotion) snap() else Motion.settle(), label = "whyChevron")
     val stateText = stringResource(if (expanded) R.string.today_why_expanded else R.string.today_why_collapsed)
-    SpartanCard(contentPadding = PaddingValues(0.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(
-                    onClickLabel = stringResource(if (expanded) R.string.today_why_collapse else R.string.today_why_expand),
-                    role = Role.Button,
-                    onClick = { expanded = !expanded },
-                )
-                .semantics {
-                    heading()
-                    stateDescription = stateText
-                }
-                .heightIn(min = 48.dp)
-                .padding(Spacing.xl),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.today_why_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    why.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = Spacing.xs),
-                )
-            }
-            Spacer(Modifier.width(Spacing.md))
-            Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rotate(chevron))
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = if (reducedMotion) EnterTransition.None else expandVertically(tween(Motion.medium)) + fadeIn(tween(Motion.medium)),
-            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(Motion.medium)) + fadeOut(tween(Motion.medium)),
-        ) {
-            WhyTodayDetails(
-                why = why,
-                drivers = drivers,
-                onOpenMetric = onOpenMetric,
-                onOpenRecoveryExplainer = onOpenRecoveryExplainer,
-                modifier = Modifier.padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.lg),
+    FlowRow(
+        Modifier.fillMaxWidth()
+            .clickable(
+                onClickLabel = stringResource(if (expanded) R.string.today_why_collapse else R.string.today_why_expand),
+                role = Role.Button,
+                onClick = { expanded = !expanded },
+            )
+            .semantics { stateDescription = stateText }
+            .heightIn(min = MinTouchTarget)
+            .padding(horizontal = Spacing.xs, vertical = Spacing.md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Text(
+            facts.comparisonLine, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Spacing.sm),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.daybreak_today_why),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp).rotate(chevron),
             )
         }
     }
+    AnimatedVisibility(
+        visible = expanded,
+        enter = if (reducedMotion) EnterTransition.None else expandVertically(Motion.settle()) + fadeIn(Motion.settle()),
+        exit = if (reducedMotion) ExitTransition.None else shrinkVertically(Motion.settle()) + fadeOut(Motion.settle()),
+    ) {
+        SpartanCard { WhyTodayDetails(why, state, facts, drivers, onOpenMetric, onOpenRecoveryExplainer) }
+    }
 }
 
-/**
- * "Why today?" as a supporting pane beside the plan on expanded windows: always open, so the
- * observations, what the plan does about them and the driver tiles sit next to the actions they
- * explain. It scrolls on its own; the copy is the same engine output as the collapsible card.
- */
 @Composable
 private fun WhyTodayPane(
     why: WhyToday,
+    state: MainUiState,
+    facts: RecoveryFacts,
     drivers: List<Signal>,
     onOpenMetric: (MetricType) -> Unit,
     onOpenRecoveryExplainer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier
-            .verticalScroll(rememberScrollState())
+        modifier.verticalScroll(rememberScrollState())
             .padding(start = Spacing.md, end = PageGutter, top = Spacing.xxl, bottom = Spacing.section),
     ) {
         SpartanCard {
             Text(
-                stringResource(R.string.today_why_title),
-                style = MaterialTheme.typography.titleMedium,
+                stringResource(R.string.daybreak_today_why),
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.semantics { heading() }.padding(bottom = Spacing.md),
             )
-            Text(
-                why.summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.lg),
-            )
-            WhyTodayDetails(why, drivers, onOpenMetric, onOpenRecoveryExplainer)
+            WhyTodayDetails(why, state, facts, drivers, onOpenMetric, onOpenRecoveryExplainer)
         }
     }
 }
 
-/**
- * The body of "Why today?" — the observations behind the plan, what the plan does about them, the
- * four driver tiles, and a way down to the data — shared by the collapsible card and the pane.
- */
+/** The conclusion describes actual plan adjustments, including any pain override. */
 @Composable
 private fun WhyTodayDetails(
     why: WhyToday,
+    state: MainUiState,
+    facts: RecoveryFacts,
     drivers: List<Signal>,
     onOpenMetric: (MetricType) -> Unit,
     onOpenRecoveryExplainer: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column {
+        Text(why.conclusion, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        state.activeGoal?.let { goal ->
+            Text(
+                stringResource(R.string.daybreak_today_goal, goalTitle(goal)),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = Spacing.sm),
+            )
+        }
         why.reasons.forEach { reason ->
-            Row(Modifier.padding(top = Spacing.md), verticalAlignment = Alignment.Top) {
-                Box(
-                    Modifier.padding(top = Spacing.sm).size(6.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant),
-                )
-                Spacer(Modifier.width(Spacing.md))
-                Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = Spacing.md))
+        }
+        if (facts.details.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = Spacing.md), color = MaterialTheme.colorScheme.outlineVariant)
+            facts.details.forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(
-            why.conclusion,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = Spacing.md),
-        )
         if (drivers.isNotEmpty()) {
             Text(
                 stringResource(R.string.checkin_drivers),
@@ -1003,10 +1268,11 @@ private fun WhyTodayDetails(
                 modifier = Modifier.padding(top = Spacing.lg),
             )
             Column(Modifier.padding(top = Spacing.xs)) {
-                drivers.chunked(2).forEach { pair ->
+                val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+                drivers.chunked(columns).forEach { pair ->
                     Row {
                         pair.forEach { DriverTile(it, Modifier.weight(1f)) { onOpenMetric(it.metric) } }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        if (pair.size < columns) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -1061,6 +1327,7 @@ private fun DriverTile(signal: Signal, modifier: Modifier, onClick: () -> Unit) 
 @Composable
 private fun ActivitySheet(
     activity: DailyActivity,
+    setAside: Boolean,
     nowMinuteOfDay: Int,
     calendarIsStub: Boolean,
     trainingProfile: TrainingProfile,
@@ -1073,7 +1340,7 @@ private fun ActivitySheet(
     onOpenMetric: (MetricType) -> Unit,
 ) {
     val done = activity.status == ActivityStatus.DONE
-    val urgency = urgencyOf(activity, nowMinuteOfDay)
+    val urgency = if (setAside) PlanUrgency.NONE else urgencyOf(activity, nowMinuteOfDay)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1084,7 +1351,8 @@ private fun ActivitySheet(
                 IconTile(categoryIcon(activity.category), MaterialTheme.colorScheme.primary, size = 52.dp)
                 Spacer(Modifier.width(Spacing.lg))
                 Column(Modifier.weight(1f)) {
-                    Text(activity.title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
+                    // titleLarge: the screen title stays the one headline, even under the sheet.
+                    Text(activity.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
                     Text(
                         stringResource(R.string.checkin_minutes_time_of_day, activity.estimatedMinutes, timeOfDayLabel(activity)),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1092,13 +1360,34 @@ private fun ActivitySheet(
                     )
                 }
             }
+            if (setAside) {
+                val skipped = activity.status == ActivityStatus.SKIPPED
+                if (done || skipped) {
+                    Spacer(Modifier.height(Spacing.md))
+                    StatusPill(stringResource(if (done) R.string.checkin_completed else R.string.checkin_skipped_today), Tone.NEUTRAL)
+                }
+                val note = if (done || skipped) R.string.checkin_recorded_gentle_note else R.string.checkin_set_aside_note
+                Text(
+                    stringResource(note),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(vertical = Spacing.lg),
+                )
+                if (done) {
+                    PrimaryButton(stringResource(R.string.checkin_mark_not_done), onToggleDone, Modifier.fillMaxWidth())
+                } else if (!skipped) {
+                    SheetAction(Icons.Outlined.SkipNext, stringResource(R.string.checkin_skip_today), onSkip)
+                }
+                return@Column
+            }
             // Wraps like the plan row's pills: a long status line or a large font never squeezes the last pill.
             FlowRow(
                 Modifier.padding(top = Spacing.md),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                if (activity.priority == ActivityPriority.REQUIRED) StatusPill(stringResource(R.string.checkin_priority_required_label), Tone.INFO)
+                if (activity.priority == ActivityPriority.REQUIRED && !activity.isGentleGuidance) {
+                    StatusPill(stringResource(R.string.checkin_priority_required_label), Tone.INFO)
+                }
                 when (urgency) {
                     PlanUrgency.DUE -> StatusPill(stringResource(R.string.checkin_urgency_due), Tone.CAUTION)
                     PlanUrgency.OVERDUE -> StatusPill(stringResource(R.string.checkin_urgency_overdue), Tone.ALERT)
@@ -1124,15 +1413,7 @@ private fun ActivitySheet(
             }
             if (activity.instructions.isNotEmpty()) {
                 SheetSection(stringResource(R.string.checkin_how_to)) {
-                    activity.instructions.forEachIndexed { i, step ->
-                        Row(Modifier.padding(vertical = Spacing.xs), verticalAlignment = Alignment.Top) {
-                            Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                            Spacer(Modifier.width(Spacing.md))
-                            Text(step, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
+                    ActivitySteps(activity.instructions)
                 }
             }
             activity.safetyNote?.let {
@@ -1158,6 +1439,51 @@ private fun ActivitySheet(
             SheetAction(Icons.Outlined.Snooze, stringResource(R.string.checkin_snooze_hour), onSnooze)
             SheetAction(Icons.Outlined.SkipNext, stringResource(R.string.checkin_skip_today), onSkip)
         }
+    }
+}
+
+/** One full-width instruction per page. The buttons also make every step reachable without a swipe. */
+@Composable
+private fun ActivitySteps(steps: List<String>) {
+    if (steps.size == 1) {
+        SpartanCard { Text(steps.single(), style = MaterialTheme.typography.bodyLarge) }
+        return
+    }
+    val pager = rememberPagerState(pageCount = { steps.size })
+    val scope = rememberCoroutineScope()
+    val reducedMotion = rememberReducedMotion()
+    val current = pager.settledPage.coerceIn(0, steps.lastIndex)
+    fun moveTo(page: Int) {
+        scope.launch {
+            if (reducedMotion) pager.scrollToPage(page) else pager.animateScrollToPage(page, animationSpec = Motion.settle())
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        IconButton(onClick = { moveTo(current - 1) }, enabled = current > 0, modifier = Modifier.size(MinTouchTarget)) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.today_step_previous))
+        }
+        Text(
+            stringResource(R.string.today_step_count, current + 1, steps.size),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        IconButton(onClick = { moveTo(current + 1) }, enabled = current < steps.lastIndex, modifier = Modifier.size(MinTouchTarget)) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.today_step_next))
+        }
+    }
+    HorizontalPager(
+        state = pager,
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        pageSpacing = Spacing.md,
+        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = if (reducedMotion) snap() else Motion.settle()),
+    ) { page ->
+        SpartanCard { Text(steps[page], style = MaterialTheme.typography.bodyLarge) }
     }
 }
 
@@ -1240,17 +1566,32 @@ internal fun clockFormatter(): DateTimeFormatter {
 /**
  * Tonight's lights-out and wind-down from the user's own sleep need (or the bedtime they gave) —
  * never a fixed eight hours. Last night reads as hours got of hours needed; debt is shown alongside,
- * to pay back over a few nights. Without a target, says what Spartan needs to set one.
+ * to pay back over a few nights, and the wind-down routine is one tap from the plan. Without a target
+ * the card is never a dead end: "Plan tonight's sleep", one line, "Set your usual bedtime" (which
+ * opens plan settings) and the wind-down below it; with no WHOOP sleep from last night either, the
+ * line says what to do — import the latest export, or set a bedtime. The card owns the night: no
+ * primary button repeats its actions. Past lights-out the wind-down line shows only once it is in
+ * the plan ([tonightShowsWindDown]). [today] is the screen's day: a state built for an earlier day
+ * has no "last night" here.
  */
 @Composable
-private fun TonightCard(plan: BedtimePlan?, nowMinuteOfDay: Int, state: MainUiState, onAddAction: (SuggestedAction, MetricType) -> Unit) {
+private fun TonightCard(
+    plan: BedtimePlan?,
+    nowMinuteOfDay: Int,
+    state: MainUiState,
+    today: LocalDate,
+    onAddAction: (SuggestedAction, MetricType) -> Unit,
+    onSetBedtime: () -> Unit,
+) {
     val clock = clockFormatter()
-    val windDown = ActionPlaybook.forMetric(MetricType.SLEEP_DEBT).first()
+    // Only the state's own night, and only while it is still today ([lastNightHours]).
+    val (slept, need) = lastNightHours(state, today)
+    val windDown = tonightWindDown()
     val title: String
     val body: String
     if (plan == null) {
         title = stringResource(R.string.today_tonight_no_target_title)
-        body = stringResource(R.string.today_tonight_no_target_body)
+        body = stringResource(tonightNoTargetBody(hasLastNight = slept != null))
     } else {
         val lightsOut = minuteLabel(plan.lightsOutMinute, clock)
         val windDownAt = minuteLabel(plan.windDownMinute, clock)
@@ -1266,8 +1607,6 @@ private fun TonightCard(plan: BedtimePlan?, nowMinuteOfDay: Int, state: MainUiSt
             else -> stringResource(R.string.today_tonight_wind_down, windDownAt)
         }
     }
-    val slept = state.sleptHours
-    val need = state.sleepNeedHours
     val lastNight = if (slept != null && need != null) {
         stringResource(R.string.today_tonight_last_night, formatHoursMinutes(slept), formatHoursMinutes(need))
     } else {
@@ -1280,11 +1619,11 @@ private fun TonightCard(plan: BedtimePlan?, nowMinuteOfDay: Int, state: MainUiSt
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(Icons.Outlined.Bedtime, MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(Spacing.lg))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.tonight_eyebrow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -1304,21 +1643,43 @@ private fun TonightCard(plan: BedtimePlan?, nowMinuteOfDay: Int, state: MainUiSt
                 modifier = Modifier.padding(top = Spacing.sm),
             )
         }
-        HorizontalDivider(Modifier.padding(vertical = Spacing.lg), color = MaterialTheme.colorScheme.outlineVariant)
-        ActionLine(windDown, ActionPlaybook.isPlanned(windDown, state.todayActivities)) { onAddAction(windDown, MetricType.SLEEP_DEBT) }
+        if (plan == null) {
+            val settingsDescription = stringResource(R.string.today_set_bedtime_a11y)
+            SecondaryButton(
+                text = stringResource(R.string.today_set_bedtime),
+                onClick = onSetBedtime,
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg).semantics { contentDescription = settingsDescription },
+            )
+        }
+        val windDownPlanned = ActionPlaybook.isPlanned(windDown, state.todayActivities)
+        if (tonightShowsWindDown(plan, nowMinuteOfDay, windDownPlanned)) {
+            HorizontalDivider(Modifier.padding(vertical = Spacing.lg), color = MaterialTheme.colorScheme.outlineVariant)
+            ActionLine(windDown, windDownPlanned) { onAddAction(windDown, MetricType.SLEEP_DEBT) }
+        }
     }
 }
 
-/** Seven calm dots, oldest → today. Consistency shown, never a streak to lose. */
+/**
+ * The Tonight card's line without a target: with last night's WHOOP sleep, what a bedtime does;
+ * without it, what to do (import the latest export, or set a bedtime) — never only what is missing.
+ */
+internal fun tonightNoTargetBody(hasLastNight: Boolean): Int =
+    if (hasLastNight) R.string.today_tonight_set_bedtime_body else R.string.today_tonight_no_sleep_body
+
+/**
+ * Seven calm dots, oldest → today. Consistency shown, never a streak to lose. A fact only: what is
+ * next tonight lives in the Tonight card, so it is never repeated here. One TalkBack stop that reads
+ * the title and the facts line once each; the dots are decorative and silent.
+ */
 @Composable
 private fun ConsistencyCard(flags: List<Boolean>) {
     val activeDays = flags.count { it }
-    val description = stringResource(R.string.checkin_consistency_a11y, activeDays)
-    SpartanCard(modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description }) {
+    val facts = stringResource(R.string.checkin_consistency_a11y, activeDays)
+    SpartanCard(modifier = Modifier.semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.checkin_consistency_label), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(stringResource(R.string.checkin_consistency_a11y, activeDays), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.checkin_consistency_label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 flags.forEachIndexed { index, active ->
@@ -1334,13 +1695,31 @@ private fun ConsistencyCard(flags: List<Boolean>) {
     }
 }
 
-/**
- * A follow-along session, presented as media rather than a link. The tile is drawn — Spartan makes
- * no network calls, so there is no remote artwork, and a generated tile is honest about that.
- */
+/** The catalog is local. Only an explicit tap opens a public watch URL in another app. */
+internal fun openVideo(guide: VideoGuide, launch: (String) -> Unit): Boolean = try {
+    launch(guide.url)
+    true
+} catch (_: IllegalArgumentException) {
+    false // Compose maps an unresolved ACTION_VIEW to IllegalArgumentException.
+} catch (_: android.content.ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+@Composable
+internal fun videoClick(guide: VideoGuide): () -> Unit {
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    return {
+        if (!openVideo(guide, uriHandler::openUri)) {
+            android.widget.Toast.makeText(context, R.string.video_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 @Composable
 private fun VideoGuideCard(guide: VideoGuide) {
-    val uriHandler = LocalUriHandler.current
     val accent = MaterialTheme.colorScheme.primary
     val a11y = stringResource(R.string.checkin_video_a11y, guide.title, guide.channel, guide.minutes)
     Surface(
@@ -1350,8 +1729,8 @@ private fun VideoGuideCard(guide: VideoGuide) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.card))
-            .clickable(onClickLabel = stringResource(R.string.checkin_video_opens_youtube)) { uriHandler.openUri(guide.url) }
-            .semantics(mergeDescendants = true) { contentDescription = a11y },
+            .clickable(onClickLabel = stringResource(R.string.checkin_video_opens_youtube), onClick = videoClick(guide))
+            .clearAndSetSemantics { contentDescription = a11y },
     ) {
         Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1377,15 +1756,20 @@ private fun VideoGuideCard(guide: VideoGuide) {
 }
 
 @Composable
-private fun ConnectPrompt(isMock: Boolean, onManageConnections: () -> Unit, modifier: Modifier = Modifier) {
+private fun ConnectPrompt(state: MainUiState, onManageConnections: () -> Unit, modifier: Modifier = Modifier) {
     SpartanCard(modifier = modifier, onClick = onManageConnections) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(Icons.Outlined.Link, MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(Spacing.lg))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.checkin_connect_whoop), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(if (state.whoopSignInAvailable) R.string.today_personal_prompt else R.string.checkin_connect_whoop), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    stringResource(if (isMock) R.string.checkin_connect_prompt_body_sample else R.string.checkin_connect_prompt_body_real),
+                    stringResource(when {
+                        state.whoopNeedsReauth -> R.string.connections_sign_in_again
+                        state.whoopSignInAvailable -> R.string.today_personal_prompt_body
+                        state.showsSampleData -> R.string.checkin_connect_prompt_body_sample
+                        else -> R.string.checkin_connect_prompt_body_import
+                    }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1421,27 +1805,29 @@ private fun RemindersOffer(onEnable: () -> Unit, onDismiss: () -> Unit, modifier
 }
 
 @Composable
-private fun EmptyPlan() {
+private fun EmptyPlan(state: MainUiState) {
+    val text = when {
+        state.whoopSignedIn -> R.string.checkin_empty_wait
+        state.whoopSignInAvailable -> R.string.today_personal_prompt_body
+        else -> R.string.checkin_empty_plan
+    }
     SpartanCard {
-        Text(stringResource(R.string.checkin_empty_plan), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
-/** The calm completion moment — an ending, not a firework. */
+/**
+ * Today's one in-context safety line, quietly at the end of the list. The full general-wellness
+ * disclaimer lives once, in You → About.
+ */
 @Composable
-private fun DayCompleteCard(modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.card), color = MaterialTheme.colorScheme.primaryContainer) {
-        Row(Modifier.padding(Spacing.xl), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-            }
-            Spacer(Modifier.width(Spacing.lg))
-            Column {
-                Text(stringResource(R.string.checkin_day_complete), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(stringResource(R.string.checkin_day_complete_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-        }
-    }
+private fun InContextLine() {
+    Text(
+        stringResource(R.string.today_in_context),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.lg),
+    )
 }
 
 private fun timeOfDayLabel(activity: DailyActivity): String =
@@ -1449,7 +1835,8 @@ private fun timeOfDayLabel(activity: DailyActivity): String =
     activity.bestTimeOfDay.name.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
 /** The whole plan is resolved and at least one thing was actually done. */
-private fun planFinished(state: MainUiState): Boolean =
-    state.todayActivities.isNotEmpty() &&
-        state.todayActivities.any { it.status == ActivityStatus.DONE } &&
-        state.todayActivities.all { it.status == ActivityStatus.DONE || it.status == ActivityStatus.SKIPPED }
+internal fun planFinished(state: MainUiState): Boolean {
+    val plan = state.todayActivities.forPlanPrompts()
+    return plan.any { it.status == ActivityStatus.DONE } &&
+        plan.all { it.status == ActivityStatus.DONE || it.status == ActivityStatus.SKIPPED }
+}

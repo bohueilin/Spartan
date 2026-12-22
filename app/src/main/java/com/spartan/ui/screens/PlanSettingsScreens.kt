@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,7 +73,9 @@ import com.spartan.domain.engine.GoalPreset
 import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.PlanConstraints
 import com.spartan.domain.engine.PressureWindow
-import com.spartan.domain.engine.ReferenceRanges
+import com.spartan.domain.engine.MetricGlossary
+import com.spartan.domain.engine.SignalEngine
+import com.spartan.domain.engine.Trend
 import com.spartan.domain.engine.SexAtBirth
 import com.spartan.domain.engine.StressPatterns
 import com.spartan.domain.model.MetricType
@@ -80,7 +85,6 @@ import com.spartan.ui.components.PageGutter
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SpartanCard
-import com.spartan.ui.components.WellnessFooter
 import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 import java.time.DayOfWeek
@@ -90,7 +94,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
- * The configure-once parts of the plan — high-pressure windows, the healthy-ranges profile, the
+ * The configure-once parts of the plan — high-pressure windows, recorded history, the
  * weekly training template — each as its own focused page reached from You, plus the goal wizard
  * sheet. Buckets are age and sex only, never race (docs/COACH_DESIGN.md §2).
  */
@@ -103,7 +107,10 @@ fun PressureWindowsScreen(
     onBack: () -> Unit,
 ) {
     DetailScaffold(stringResource(R.string.you_windows), onBack) {
-        item { PageIntro(stringResource(R.string.coach_windows_intro)) }
+        item {
+            val lead = StressPatterns.PRE_WINDOW_LEAD_MINUTES
+            PageIntro(stringResource(R.string.coach_windows_intro, pluralStringResource(R.plurals.you_windows_lead, lead, lead)))
+        }
         item { PressureWindowsCard(state.pressureWindows, onAddWindow, onRemoveWindow) }
     }
 }
@@ -115,15 +122,13 @@ fun HealthyRangesScreen(
     onMetricClick: (MetricType) -> Unit,
     onBack: () -> Unit,
 ) {
-    var showProfileSheet by remember { mutableStateOf(false) }
+    // Keep the legacy route callable for restored back stacks, but never render population ranges.
     DetailScaffold(stringResource(R.string.you_ranges), onBack) {
         item {
-            PageIntro(stringResource(R.string.coach_ranges_intro, ReferenceRanges.cohortPhrase(state.userAgeYears, state.userSexAtBirth)))
+            PageIntro(stringResource(R.string.coach_ranges_intro))
         }
-        item { HealthyRangesCard(state, onEditProfile = { showProfileSheet = true }, onMetricClick = onMetricClick) }
-    }
-    if (showProfileSheet) {
-        ProfileSheet(state, onSave = { age, sex -> onSaveDemographics(age, sex); showProfileSheet = false }, onDismiss = { showProfileSheet = false })
+        item { RecordedHistoryCard(state, onMetricClick) }
+        item { Text(stringResource(R.string.wellness_professional_prompt), style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
@@ -137,7 +142,6 @@ fun TrainingWeekScreen(
     DetailScaffold(stringResource(R.string.plan_title), onBack) {
         item { PageIntro(state.weeklyPlan?.focus.orEmpty()) }
         item { Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) { WeeklyPlanSection(state, onEditMinutes, onComplete) } }
-        item { WellnessFooter() }
     }
 }
 
@@ -220,44 +224,42 @@ private fun PressureWindowsCard(
 }
 
 @Composable
-private fun HealthyRangesCard(
+private fun RecordedHistoryCard(
     state: MainUiState,
-    onEditProfile: () -> Unit,
     onMetricClick: (MetricType) -> Unit,
 ) {
-    val age = state.userAgeYears
-    val sex = state.userSexAtBirth
+    val metrics = listOf(MetricType.RESTING_HEART_RATE, MetricType.HRV_RMSSD,
+        MetricType.SLEEP_DURATION, MetricType.SLEEP_PERFORMANCE, MetricType.RECOVERY_SCORE)
     SpartanCard {
-        ReferenceRanges.topFive.forEachIndexed { i, metric ->
-            val band = ReferenceRanges.bandFor(metric, age, sex) ?: return@forEachIndexed
-            val latest = state.readings.filter { it.type == metric && it.value != null }.maxByOrNull { it.recordedAt }?.value
+        metrics.forEachIndexed { i, metric ->
+            val signal = SignalEngine.signal(metric, state.readings)
+            val latest = signal?.latest
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = Spacing.md), color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(metric.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                TextButton(onClick = { onMetricClick(metric) }) {
+                TextButton(onClick = { onMetricClick(metric) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(
                         latest?.let { stringResource(R.string.coach_range_yours, formatMetricValue(it, metric)) } ?: stringResource(R.string.common_pending),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
             }
-            bandText(band.typicalLow, band.typicalHigh, metric)?.let {
-                Text(stringResource(R.string.coach_range_typical, it), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            if (signal != null) {
+                Text(normalRangeLabel(signal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val trend = MetricGlossary.trend(signal, 7)
+                val days = MetricGlossary.trendSpanDays(signal, 7)
+                val trendResource = when (trend) {
+                    Trend.RISING -> R.plurals.glossary_trend_rising
+                    Trend.FALLING -> R.plurals.glossary_trend_falling
+                    Trend.STEADY -> R.plurals.glossary_trend_steady
+                    Trend.LEARNING -> null
+                }
+                trendResource?.let {
+                    Text(pluralStringResource(it, days, days), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Text(band.education, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.xs))
         }
-        SecondaryButton(
-            stringResource(if (age == null || sex == SexAtBirth.UNSPECIFIED) R.string.coach_ranges_profile_cta else R.string.coach_ranges_edit),
-            onEditProfile,
-            Modifier.fillMaxWidth().padding(top = Spacing.lg),
-        )
     }
-}
-
-private fun bandText(low: Double?, high: Double?, metric: MetricType): String? = when {
-    low != null && high != null -> "${low.toInt()}–${high.toInt()} ${metric.unit}".trim()
-    low != null -> "${low.toInt()}${metric.unit.ifBlank { "" }}+".trim()
-    else -> null
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -315,21 +317,51 @@ internal fun GoalSetupSheet(onSave: (GoalType, Double, Int) -> Unit, onDismiss: 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun ProfileSheet(state: MainUiState, onSave: (Int?, SexAtBirth) -> Unit, onDismiss: () -> Unit) {
-    var age by remember { mutableStateOf(state.userAgeYears?.toString() ?: "") }
-    var sex by remember { mutableStateOf(state.userSexAtBirth) }
+internal fun ProfileSheet(
+    state: MainUiState,
+    onSave: (String, Double?, Int?, SexAtBirth) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(state.profile?.displayName?.takeUnless { it == "You" }.orEmpty()) }
+    var height by rememberSaveable { mutableStateOf(state.profile?.heightCm?.toString().orEmpty()) }
+    var age by rememberSaveable { mutableStateOf(state.userAgeYears?.toString().orEmpty()) }
+    var sex by rememberSaveable { mutableStateOf(state.userSexAtBirth) }
+    val heightCm = height.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+    val ageYears = age.toIntOrNull()?.takeIf { it in 13..100 }
+    val heightError = height.isNotBlank() && heightCm == null
+    val ageError = age.isNotBlank() && ageYears == null
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.padding(horizontal = PageGutter).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(
+            Modifier.imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = PageGutter).padding(bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
             Text(stringResource(R.string.coach_profile_sheet_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.coach_profile_sheet_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
+                value = name, onValueChange = { name = it },
+                label = { Text(stringResource(R.string.onboarding_name_label)) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            OutlinedTextField(
+                value = height, onValueChange = { height = it },
+                label = { Text(stringResource(R.string.onboarding_height_label)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = heightError,
+                supportingText = if (heightError) { { Text(stringResource(R.string.profile_height_error)) } } else null,
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            OutlinedTextField(
                 value = age,
-                onValueChange = { age = it.filter(Char::isDigit).take(3) },
+                onValueChange = { age = it },
                 label = { Text(stringResource(R.string.coach_profile_age)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = ageError,
+                supportingText = if (ageError) { { Text(stringResource(R.string.profile_age_error)) } } else null,
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -338,7 +370,12 @@ internal fun ProfileSheet(state: MainUiState, onSave: (Int?, SexAtBirth) -> Unit
                 CheckFilterChip(stringResource(R.string.coach_sex_unspecified), sex == SexAtBirth.UNSPECIFIED, onClick = { sex = SexAtBirth.UNSPECIFIED })
             }
             Spacer(Modifier.width(Spacing.xs))
-            PrimaryButton(stringResource(R.string.coach_profile_save), { onSave(age.toIntOrNull(), sex) }, Modifier.fillMaxWidth())
+            PrimaryButton(
+                stringResource(R.string.coach_profile_save),
+                { onSave(name.trim(), heightCm, ageYears, sex) },
+                Modifier.fillMaxWidth(),
+                enabled = !ageError && !heightError,
+            )
         }
     }
 }
@@ -453,16 +490,12 @@ internal fun GoalWizardSheet(
                 Modifier.weight(1f, fill = false).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.wizard_step_of, shownStep, WIZARD_STEPS),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // The sheet covers the screen's own chip: its averages are sample data until WHOOP connects.
-                    if (state.whoopIsMock) SampleDataChip()
-                }
+                // Goal baselines use personal readings and logs, even while Today shows sample data.
+                Text(
+                    stringResource(R.string.wizard_step_of, shownStep, WIZARD_STEPS),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 if (draft == null) {
                     WizardPickStep(selected = null, onSelect = { preset = it }, onCustomGoal = onCustomGoal)
                 } else {
@@ -481,7 +514,6 @@ internal fun GoalWizardSheet(
                         2 -> WizardSmartStep(
                             draft = draft,
                             baselines = state.goalBaselines,
-                            isSample = state.whoopIsMock,
                             targetOverride = targetOverride,
                             weeksOverride = weeksOverride,
                             onTarget = { targetOverride = it },
@@ -619,8 +651,7 @@ private fun presetDescription(preset: GoalPreset): String = stringResource(
 )
 
 /**
- * Step 2: the SMART sentence, anchored to the user's own recent average (said to be the sample
- * data's when [isSample]), with steppers for the target and the review date. The steppers ask
+ * Step 2: show the saved gain until a personal sleep average is available. The steppers ask
  * [GoalPlanning.draft] what a tap would give rather than copying its safe limits, so a button is
  * live only when tapping it changes the goal.
  */
@@ -628,13 +659,13 @@ private fun presetDescription(preset: GoalPreset): String = stringResource(
 private fun WizardSmartStep(
     draft: GoalDraft,
     baselines: GoalBaselines,
-    isSample: Boolean,
     targetOverride: Double?,
     weeksOverride: Int?,
     onTarget: (Double) -> Unit,
     onWeeks: (Int) -> Unit,
 ) {
     val sleep = draft.preset == GoalPreset.SLEEP_BETTER
+    val relativeSleep = sleep && draft.baselineDisplayValue == null
     val targetStep = if (sleep) WIZARD_SLEEP_TARGET_STEP else WIZARD_SESSION_TARGET_STEP
     fun targetAt(value: Double) = GoalPlanning.draft(draft.preset, baselines, value, weeksOverride).targetDisplayValue
     fun weeksAt(value: Int) = GoalPlanning.draft(draft.preset, baselines, targetOverride, value).weeks
@@ -660,9 +691,8 @@ private fun WizardSmartStep(
     WizardBody(
         stringResource(
             when {
+                relativeSleep -> R.string.wizard_smart_sleep_learning
                 draft.baselineDisplayValue == null -> R.string.wizard_smart_learning
-                // Sample data is never presented as the user's own average.
-                isSample -> R.string.wizard_smart_anchored_sample
                 else -> R.string.wizard_smart_anchored
             },
         ),
@@ -670,10 +700,10 @@ private fun WizardSmartStep(
     if (sleep) WizardBody(stringResource(R.string.wizard_smart_sleep_note))
     WizardStepper(
         label = stringResource(R.string.wizard_target_label),
-        value = if (sleep) {
-            stringResource(R.string.wizard_target_sleep_value, target)
-        } else {
-            pluralStringResource(R.plurals.wizard_sessions_week, target, target)
+        value = when {
+            relativeSleep -> stringResource(R.string.wizard_target_sleep_gain, draft.targetValue.roundToInt())
+            sleep -> stringResource(R.string.wizard_target_sleep_value, target)
+            else -> pluralStringResource(R.plurals.wizard_sessions_week, target, target)
         },
         decreaseLabel = stringResource(R.string.wizard_target_lower),
         increaseLabel = stringResource(R.string.wizard_target_higher),

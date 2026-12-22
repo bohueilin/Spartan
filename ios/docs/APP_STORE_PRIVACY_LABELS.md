@@ -20,10 +20,11 @@ collected. Data the developer never receives is not collected by the developer.
 
 This is close to, but not identical to, Google Play's Data safety definition (Play asks about
 data transmitted off-device generally; Apple asks specifically about access by the developer and
-the developer's partners). Spartan's honest answer is the same under both: **the developer
-collects nothing.** There is no Spartan server, no account system, no analytics, no telemetry,
-no crash-reporting SDK, no advertising SDK. Nothing the app handles is ever transmitted to the
-developer.
+the developer's partners). For the iOS build, **the developer collects nothing**: there is no
+Spartan server, no account system, no analytics, no telemetry, no crash-reporting SDK, no
+advertising SDK, and nothing the app handles is transmitted to the developer. Do not carry this
+answer over to the Android app: its Data safety answers are still open, as "no Spartan server"
+does not settle them ([V2_STORE_READINESS.md](../../docs/V2_STORE_READINESS.md)).
 
 ---
 
@@ -118,13 +119,22 @@ Apple requires a privacy manifest bundled in the app. It must agree with the lab
 App Store Connect requires a privacy policy URL for every app; for a Health & Fitness app it is
 also what App Review checks the label against. Before submission:
 
-- [ ] Adapt [docs/PRIVACY_POLICY.md](../../docs/PRIVACY_POLICY.md) for iOS wording: "Android app"
-      → "iOS app"; Android Keystore/Room/DataStore sentences → iOS Keychain and local app-container
-      storage; "excluded from Android cloud backup" → the iOS equivalent actually implemented
-      (Keychain items stored this-device-only; app data excluded from iCloud backup if that is
-      what ships). **Do not host claims the iOS build does not literally satisfy.**
-- [ ] Keep section 10's spirit but retitle for Apple (the Play data-safety mapping table becomes
-      the App Privacy mapping — sections 1–3 of this file).
+- [ ] Adapt [docs/PRIVACY_POLICY.md](../../docs/PRIVACY_POLICY.md) for iOS. Give each
+      Android-only passage the iOS build's equivalent, or drop it: Android Photo Picker (§2, §3,
+      §5); Android-Keystore-backed credentials and Android's sandbox (§2) → iOS Keychain and the
+      app container; the backup and device-transfer exclusion (§2) → what the iOS build actually
+      implements (Keychain items stored this-device-only; app data excluded from iCloud backup if
+      that is what ships); Google Play reviews (§3, §4); Health Connect (§1, §3, §5); Android
+      notification permission and settings (§1, §5); the home-screen widget (§5), which the iOS
+      build does not have; the Console (§7) → App Store Connect. The policy also describes
+      features the iOS build does not have yet, such as the first-launch sample choice (§1, §4;
+      iOS shows labelled sample data whenever nothing is imported), the profile photo (§2–§5),
+      export (§3, §4) and the local deletion record (§4): read every section against the iOS
+      build, and drop or rewrite what it does not do. **Do not host claims the iOS build does not
+      literally satisfy.**
+- [ ] Adapt the policy's "Release-only note: Data safety mapping" for Apple: its App Privacy
+      counterpart is sections 1–3 of this file, reviewed SDK by SDK as
+      [V2_STORE_READINESS.md](../../docs/V2_STORE_READINESS.md) does for Play.
 - [ ] Host at a stable public URL; paste into App Store Connect → App Privacy → Privacy Policy.
 - [ ] Replace the `support@spartan.app` placeholder with a monitored address in the hosted copy.
 

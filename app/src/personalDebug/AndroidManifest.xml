@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- The target must precede its alias in the merged manifest. It remains private. -->
+        <activity android:name=".data.security.OAuthRedirectActivity" android:exported="false" />
+        <activity-alias
+            android:name=".WhoopRedirect"
+            android:exported="true"
+            android:targetActivity=".data.security.OAuthRedirectActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.spartan.oauth" />
+                <data android:host="whoop" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

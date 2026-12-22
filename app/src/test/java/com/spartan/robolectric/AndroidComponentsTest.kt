@@ -2,6 +2,7 @@ package com.spartan.robolectric
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -14,6 +15,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.Converters
 import com.spartan.data.local.IntegrationProvider
+import com.spartan.data.local.PreferencesStore
 import com.spartan.data.local.ReminderEntity
 import com.spartan.data.local.ReminderFrequency
 import com.spartan.data.reminder.ReminderScheduler
@@ -35,6 +37,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * JVM-run Android component tests via Robolectric — no emulator needed, so they run in the fast CI
@@ -93,31 +99,53 @@ class AndroidComponentsTest {
 
     @Test
     fun reminderWorker_succeeds_andRespectsDayOfWeekMask() = runBlocking {
-        // Mask 0 = no days enabled: the worker must exit successfully without posting.
-        val silent = TestListenableWorkerBuilder<ReminderWorker>(context)
-            .setInputData(
-                Data.Builder()
-                    .putString(ReminderWorker.KEY_REMINDER_ID, "quiet")
-                    .putString(ReminderWorker.KEY_TITLE, "Quiet")
-                    .putString(ReminderWorker.KEY_BODY, "b")
-                    .putInt(ReminderWorker.KEY_DAYS_OF_WEEK_MASK, 0)
-                    .build(),
-            )
-            .build()
-        assertEquals(ListenableWorker.Result.success(), silent.doWork())
+        val preferences = PreferencesStore(context)
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val scheduler = ReminderScheduler(context, workManager, ReminderEngine())
+        fun job(id: String) = workManager.getWorkInfosForUniqueWork(id).get().single()
+        fun nextLocalTime(id: String) =
+            Instant.ofEpochMilli(job(id).nextScheduleTimeMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+        // A late run for yesterday's 08:00: only the mask and onboarding can hold it back.
+        fun lateRun(id: String, mask: Int): ReminderWorker {
+            scheduler.schedule(ReminderEntity(id, id, "b", 8, 0, true, daysOfWeekMask = mask))
+            return TestListenableWorkerBuilder<ReminderWorker>(context)
+                .setId(job(id).id)
+                .setInputData(
+                    Data.Builder()
+                        .putString(ReminderWorker.KEY_REMINDER_ID, id)
+                        .putString(ReminderWorker.KEY_TITLE, id)
+                        .putString(ReminderWorker.KEY_BODY, "b")
+                        .putInt(ReminderWorker.KEY_DAYS_OF_WEEK_MASK, mask)
+                        .putInt(ReminderWorker.KEY_HOUR, 8)
+                        .putInt(ReminderWorker.KEY_MINUTE, 0)
+                        .putLong(ReminderWorker.KEY_DUE_DAY, LocalDate.now().minusDays(1).toEpochDay())
+                        .build(),
+                )
+                .build()
+        }
+        try {
+            preferences.clear()
+            preferences.setOnboardingComplete(true)
+            // Mask 0 = no days enabled: the worker must exit successfully without posting. It still
+            // returns its job to 08:00 by updating it in place.
+            assertEquals(ListenableWorker.Result.success(), lateRun("quiet", 0).doWork())
+            assertTrue(notifications.activeNotifications.isEmpty())
+            assertEquals(1, job("quiet").generation)
+            assertEquals(LocalTime.of(8, 0), nextLocalTime("quiet"))
 
-        // All-days mask also succeeds (posts a notification where permitted).
-        val active = TestListenableWorkerBuilder<ReminderWorker>(context)
-            .setInputData(
-                Data.Builder()
-                    .putString(ReminderWorker.KEY_REMINDER_ID, "active")
-                    .putString(ReminderWorker.KEY_TITLE, "Active")
-                    .putString(ReminderWorker.KEY_BODY, "b")
-                    .putInt(ReminderWorker.KEY_DAYS_OF_WEEK_MASK, 127)
-                    .build(),
-            )
-            .build()
-        assertEquals(ListenableWorker.Result.success(), active.doWork())
+            // All-days mask also succeeds and posts the reminder.
+            assertEquals(ListenableWorker.Result.success(), lateRun("active", 127).doWork())
+            assertEquals(listOf("active".hashCode()), notifications.activeNotifications.map { it.id })
+            assertEquals(LocalTime.of(8, 0), nextLocalTime("active"))
+
+            // Before onboarding, the worker neither posts nor changes its job.
+            preferences.setOnboardingComplete(false)
+            assertEquals(ListenableWorker.Result.success(), lateRun("waiting", 127).doWork())
+            assertEquals(listOf("active".hashCode()), notifications.activeNotifications.map { it.id })
+            assertEquals(0, job("waiting").generation)
+        } finally {
+            preferences.clear()
+        }
     }
 
     // --- Room converters (exhaustive enum round-trips) ---

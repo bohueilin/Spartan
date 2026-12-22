@@ -135,7 +135,7 @@ object VerdictEngine {
      * carries the pain deload or the clinician check-in, otherwise the band's own line.
      */
     fun headline(verdict: MorningVerdict.Ready, activities: List<DailyActivity>): VerdictHeadline {
-        if (activities.any { it.ruleId == RuleIds.PAIN_DELOAD || it.ruleId == RuleIds.CLINICIAN_REFERRAL }) {
+        if (activities.isGentlePlan()) {
             return VerdictHeadline.GENTLE
         }
         return when (verdict.band) {
@@ -172,10 +172,12 @@ object WhyTodayEngine {
         signals: List<Signal>,
         sleptHours: Double?,
         sleepNeedHours: Double?,
+        signInAvailable: Boolean = false,
+        signedIn: Boolean = false,
     ): WhyToday {
         val why = when (verdict) {
             is MorningVerdict.Ready -> ready(verdict, readiness, plan, signals, sleptHours, sleepNeedHours)
-            is MorningVerdict.Pending -> pending(verdict, readiness)
+            is MorningVerdict.Pending -> pending(verdict, readiness, signInAvailable, signedIn)
         }
         return WhyToday(
             summary = safety.sanitize(why.summary),
@@ -283,7 +285,12 @@ object WhyTodayEngine {
     }
 
     /** No recovery number here: a pending verdict explains the wait, it never guesses the score. */
-    private fun pending(verdict: MorningVerdict.Pending, readiness: ReadinessSnapshot?): WhyToday = when (verdict.reason) {
+    private fun pending(
+        verdict: MorningVerdict.Pending,
+        readiness: ReadinessSnapshot?,
+        signInAvailable: Boolean,
+        signedIn: Boolean,
+    ): WhyToday = when (verdict.reason) {
         PendingReason.NO_COMPLETED_CYCLE -> WhyToday(
             summary = "Plan pending — no completed WHOOP cycle yet today.",
             reasons = listOf(CYCLE_RULE),
@@ -296,8 +303,12 @@ object WhyTodayEngine {
         )
         PendingReason.NO_DATA -> WhyToday(
             summary = "No WHOOP data yet.",
-            reasons = listOf("Connect WHOOP or import your WHOOP export to get a morning verdict."),
-            conclusion = "Until then, here's a gentle holding plan.",
+            reasons = listOf(when {
+                signedIn -> "WHOOP hasn’t returned a cycle yet."
+                signInAvailable -> "Sign in to WHOOP or import your WHOOP export to get a morning verdict."
+                else -> "Import your WHOOP export to get a morning verdict."
+            }),
+            conclusion = if (signedIn) "Pull down to check again." else "Your saved actions are still available.",
         )
         // A connected user whose refresh failed: no "connect WHOOP", and no promise of a plan.
         PendingReason.SYNC_FAILED -> WhyToday(

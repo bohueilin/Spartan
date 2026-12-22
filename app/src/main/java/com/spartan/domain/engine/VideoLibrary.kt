@@ -160,109 +160,91 @@ object VideoLibrary {
 
     private val trainings: Map<MetricType, MetricTraining> = mapOf(
         MetricType.RESTING_HEART_RATE to MetricTraining(
-            "Consistent easy aerobic work is the most reliable lever for a lower resting heart rate " +
-                "over 6–12 weeks. Two weekly strength sessions add to the effect.",
+            "For an easy movement break, try a walk at a pace that lets you chat.",
             listOf(WALK_LOWIMPACT_30, CARDIO_STANDING_20, WALK_HAPPY_15, STRENGTH_FB_28),
         ),
         MetricType.HRV_RMSSD to MetricTraining(
-            "Slow breathing acutely supports HRV; a steady aerobic base and good sleep raise its " +
-                "floor over time.",
+            "Choose a quiet breathing practice or a short walk, depending on how you feel.",
             listOf(BREATH_5, MEDITATION_STRESS_15, YOGA_WINDDOWN_12, WALK_LOWIMPACT_30),
         ),
         MetricType.RECOVERY_SCORE to MetricTraining(
-            "On low-recovery days, gentle movement supports blood flow without adding strain — that " +
-                "is what tends to bring tomorrow's score back.",
+            "If you feel like moving, try a gentle stretch or an easy walk. Rest is an option too.",
             listOf(STRETCH_FB_10, MOBILITY_YOGA_11, WALK_HAPPY_15, BREATH_5),
         ),
         MetricType.SLEEP_PERFORMANCE to MetricTraining(
-            "A consistent wind-down helps you fall asleep faster and sleep deeper; daytime movement " +
-                "supports it from the other side.",
+            "Pick a short routine that fits the time you have before bed.",
             listOf(YOGA_BEDTIME_20, YOGA_WINDDOWN_12, BREATH_5),
         ),
         MetricType.SLEEP_DURATION to MetricTraining(
-            "Protect the runway into bed: a short wind-down at a consistent time is the " +
-                "highest-leverage habit for longer sleep.",
+            "Try a wind-down you can repeat at about the same time each night.",
             listOf(YOGA_BEDTIME_20, YOGA_WINDDOWN_12, BREATH_5),
         ),
         MetricType.SLEEP_DEBT to MetricTraining(
-            "Paying down sleep debt is mostly about earlier, calmer nights — a wind-down routine " +
-                "makes the earlier bedtime actually stick.",
+            "For a quieter evening, set aside a few minutes for a breathing or stretching break.",
             listOf(YOGA_WINDDOWN_12, YOGA_BEDTIME_20, BREATH_5),
         ),
         MetricType.RESPIRATORY_RATE to MetricTraining(
-            "Slow-paced breathing practice supports a calm nighttime respiratory pattern.",
+            "Choose a quiet pause. Keep your breathing comfortable throughout.",
             listOf(BREATH_5, MEDITATION_STRESS_15, YOGA_WINDDOWN_12),
         ),
         MetricType.DAY_STRAIN to MetricTraining(
-            "If strain runs low, add structured low-impact cardio; if it spikes, swap one for an " +
-                "easy walk or mobility. Consistency beats intensity.",
+            "Choose the effort that fits your day. A short stretch is an option after a busy one.",
             listOf(WALK_LOWIMPACT_30, CARDIO_STANDING_20, STRETCH_FB_10),
         ),
         MetricType.ENERGY_KCAL to MetricTraining(
-            "Daily energy burned follows activity volume — steady aerobic work and strength sessions " +
-                "raise it sustainably.",
+            "Pick a session by how you feel and how much time you have.",
             listOf(STRENGTH_JUICETOYA_30, WALK_LOWIMPACT_30, STRENGTH_FB_28),
         ),
         MetricType.EXERCISE_MINUTES to MetricTraining(
-            "A common baseline is ~150 minutes of moderate activity per week plus two strength days. " +
-                "These sessions are an easy way to bank them.",
+            "Choose a session that fits an opening in your day. You can stop early.",
             listOf(WALK_LOWIMPACT_30, CARDIO_STANDING_20, STRENGTH_FB_28),
         ),
         MetricType.FASTING_GLUCOSE to MetricTraining(
-            "Easy walks after meals and regular strength work support healthy glucose patterns. " +
-                "Trends matter more than any single reading.",
+            "If a short walk fits your routine, try one of these guided sessions.",
             listOf(WALK_FAST_15, STRENGTH_FB_28, WALK_LOWIMPACT_30),
         ),
         MetricType.TRIGLYCERIDES to MetricTraining(
-            "Regular aerobic exercise supports healthy triglyceride patterns, alongside nutrition " +
-                "and sleep.",
+            "For an indoor movement break, choose a guided walk or light cardio.",
             listOf(WALK_LOWIMPACT_30, CARDIO_STANDING_20),
         ),
         MetricType.HDL_C to MetricTraining(
-            "Aerobic exercise is one of the few levers that supports HDL over time — volume and " +
-                "consistency count most.",
+            "These standing sessions offer a simple way to move at home.",
             listOf(CARDIO_STANDING_20, WALK_LOWIMPACT_30),
         ),
         MetricType.TG_HDL_RATIO to MetricTraining(
-            "The ratio tends to follow the same habits: steady aerobic work, strength, and " +
-                "consistent sleep.",
+            "Choose a walk or a strength session that feels comfortable today.",
             listOf(WALK_LOWIMPACT_30, STRENGTH_FB_28),
         ),
         MetricType.SYSTOLIC_BP to MetricTraining(
-            "Moderate aerobic activity and slow-breathing practice both support healthy " +
-                "blood-pressure patterns. Ease in and stay conversational.",
+            "For a gentle break, try a short walk or a quiet breathing practice.",
             listOf(WALK_HAPPY_15, WALK_LOWIMPACT_30, BREATH_5),
         ),
         MetricType.DIASTOLIC_BP to MetricTraining(
-            "Moderate aerobic activity and slow-breathing practice both support healthy " +
-                "blood-pressure patterns. Ease in and stay conversational.",
+            "For a gentle break, try a short walk or a quiet breathing practice.",
             listOf(WALK_HAPPY_15, WALK_LOWIMPACT_30, BREATH_5),
         ),
         MetricType.WEIGHT to MetricTraining(
-            "Strength work preserves muscle while aerobic volume adds energy burn — the sustainable " +
-                "combination.",
+            "Pick a walk or a strength routine you would enjoy repeating.",
             listOf(STRENGTH_JUICETOYA_30, CARDIO_STANDING_20, WALK_LOWIMPACT_30),
         ),
         MetricType.BMI to MetricTraining(
-            "Strength work preserves muscle while aerobic volume adds energy burn — trends and " +
-                "habits matter more than one number.",
+            "Choose a session that fits your time, energy and experience.",
             listOf(STRENGTH_JUICETOYA_30, CARDIO_STANDING_20, WALK_LOWIMPACT_30),
         ),
         MetricType.WAIST_CIRCUMFERENCE to MetricTraining(
-            "Aerobic volume plus core-focused strength is the classic combination for waist trends.",
+            "Try a short Pilates session, a walk or a strength routine.",
             listOf(PILATES_FB_16, WALK_LOWIMPACT_30, STRENGTH_FB_28),
         ),
         MetricType.WAIST_TO_HEIGHT_RATIO to MetricTraining(
-            "Aerobic volume plus core-focused strength is the classic combination for waist trends.",
+            "Try a short Pilates session, a walk or a strength routine.",
             listOf(PILATES_FB_16, WALK_LOWIMPACT_30, STRENGTH_FB_28),
         ),
         MetricType.VITAMIN_D_25OH to MetricTraining(
-            "Take your easy walks outside in daylight — the movement helps, and the daylight is the " +
-                "point for vitamin D.",
+            "Here’s a guided walk you can do indoors at your own pace.",
             listOf(WALK_HAPPY_15),
         ),
         MetricType.STRENGTH_SESSIONS to MetricTraining(
-            "Two quality strength sessions a week is the baseline worth protecting.",
+            "Choose a beginner or full-body strength session that feels manageable.",
             listOf(STRENGTH_HASFIT_20, STRENGTH_JUICETOYA_30, STRENGTH_GIRVAN_EPIC_30),
         ),
         // ApoB, Lp(a), CAC, custom: clinician-first territory — no training block on purpose.

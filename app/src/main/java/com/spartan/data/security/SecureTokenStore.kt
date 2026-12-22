@@ -17,6 +17,12 @@ interface SecureTokenStore {
     fun clear(key: String)
     fun clearAll()
 
+    /** Install or remove a WHOOP access/refresh pair together, without touching Calendar. */
+    fun replaceWhoopSession(access: String?, refresh: String?) {
+        if (access == null) clear(WHOOP_ACCESS) else save(WHOOP_ACCESS, access)
+        if (refresh == null) clear(WHOOP_REFRESH) else save(WHOOP_REFRESH, refresh)
+    }
+
     companion object {
         // Namespaced keys keep providers isolated.
         const val WHOOP_ACCESS = "whoop.access_token"

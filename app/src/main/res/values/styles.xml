@@ -6,7 +6,7 @@
         <item name="android:windowBackground">@color/spartan_window_background</item>
     </style>
 
-    <!-- Launch theme: Android 12+ splash with the Spartan ring mark on the brand canvas. -->
+    <!-- Daybreak mark on the same teal as the adaptive launcher icon. -->
     <style name="Theme.Spartan.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/spartan_splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>

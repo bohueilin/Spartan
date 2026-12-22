@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="daybreak_usual_question">What’s my usual range?</string>
+    <plurals name="daybreak_baseline">
+        <item quantity="one">We use at least %1$d earlier reading. The latest reading and missing days are left out.</item>
+        <item quantity="other">We use at least %1$d earlier readings. The latest reading and missing days are left out.</item>
+    </plurals>
+    <!-- The trend compares two equal groups of readings, counted rather than dated, so a missing
+         day never makes "the last 3 days" wrong. -->
+    <string name="daybreak_trend_question">How is the trend worked out?</string>
+    <string name="daybreak_trend_more">Later readings averaged more than earlier ones.</string>
+    <string name="daybreak_trend_less">Later readings averaged less than earlier ones.</string>
+    <string name="daybreak_trend_same">Later readings averaged about the same as earlier ones.</string>
+    <!-- Quantity: %1$d, the readings in each group (two or more) -->
+    <plurals name="daybreak_trend_averages">
+        <item quantity="one">Your %1$d earlier reading averaged %2$s. Your %1$d later reading averaged %3$s.</item>
+        <item quantity="other">Your %1$d earlier readings averaged %2$s. Your %1$d later readings averaged %3$s.</item>
+    </plurals>
+    <string name="daybreak_trend_split">Readings are split by count, not by date, into earlier and later groups. Missing days are left out.</string>
+    <string name="daybreak_trend_middle">With an odd number of readings, the middle one is left out so both groups are the same size.</string>
+    <string name="daybreak_readings">See the readings</string>
+    <string name="daybreak_no_reading">No reading</string>
+    <string name="daybreak_date">Date</string>
+    <string name="daybreak_import_details">WHOOP import</string>
+    <string name="daybreak_import_through">Through %1$s</string>
+    <string name="daybreak_latest_date">Latest reading %1$s</string>
+    <string name="daybreak_expanded">Expanded</string>
+    <string name="daybreak_collapsed">Collapsed</string>
+    <plurals name="daybreak_prior_readings">
+        <item quantity="one">%1$d prior reading</item>
+        <item quantity="other">%1$d prior readings</item>
+    </plurals>
+    <plurals name="daybreak_missing_readings">
+        <item quantity="one">No reading for %1$d day in this period.</item>
+        <item quantity="other">No readings for %1$d days in this period.</item>
+    </plurals>
+</resources>

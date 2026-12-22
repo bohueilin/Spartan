@@ -1,6 +1,7 @@
 package com.spartan.ui.screens
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
@@ -11,6 +12,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.spartan.data.calendar.AvailabilityService
 import com.spartan.data.calendar.CalendarAuthManager
 import com.spartan.data.calendar.CalendarClient
+import com.spartan.data.profile.ProfileCrop
+import com.spartan.data.profile.ProfilePhotoStore
+import com.spartan.data.profile.ProfilePhotoUiState
 import com.spartan.data.export.LocalExportFormatter
 import com.spartan.data.local.ConnectionStatus
 import com.spartan.data.local.GoalEntity
@@ -21,7 +25,6 @@ import com.spartan.data.local.PreferencesStore
 import com.spartan.data.local.PressureWindowEntity
 import com.spartan.data.local.WhoopCycleDao
 import com.spartan.data.local.ReminderEntity
-import com.spartan.data.local.ReminderFrequency
 import com.spartan.data.local.TargetEntity
 import com.spartan.data.local.UserProfileEntity
 import com.spartan.data.local.WorkoutSessionEntity
@@ -29,7 +32,8 @@ import com.spartan.data.local.toDomain
 import com.spartan.data.reminder.ReminderScheduler
 import com.spartan.data.repository.HealthRepository
 import com.spartan.data.whoop.WhoopAuthManager
-import com.spartan.data.whoop.WhoopClient
+import com.spartan.data.whoop.WhoopConfig
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.data.local.toEntity
 import com.spartan.data.whoop.csv.WhoopCsvImporter
 import com.spartan.data.whoop.csv.toWhoopSnapshot
@@ -65,8 +69,8 @@ import com.spartan.domain.engine.WeekdayEffect
 import com.spartan.domain.engine.MetricEngine
 import com.spartan.domain.engine.PlanEngine
 import com.spartan.domain.engine.ReviewEngine
+import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.model.ActivityStatus
-import com.spartan.domain.model.ClinicalStatus
 import com.spartan.domain.model.TargetStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.DailyReflection
@@ -90,41 +94,53 @@ import com.spartan.domain.model.WorkoutLog
 import com.spartan.domain.model.WorkoutType
 import com.spartan.domain.usecase.DailyPlanSync
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
 
+internal enum class LocalAccess { CHECKING, READY, DELETING, RETRY_DELETE, RETRY_OPEN }
+
 data class MainUiState(
+    val initializing: Boolean = false,
     val onboardingComplete: Boolean = false,
     val notificationDenied: Boolean = false,
     val notificationsAvailable: Boolean = false,
+    val planRemindersEnabled: Boolean = false,
     /**
      * True when Today should offer to turn on reminders: the plan is on screen (value delivered
      * first), permission is not granted, and the user has not already answered the offer.
      */
     val showRemindersOffer: Boolean = false,
     val profile: UserProfileEntity? = null,
+    /** Only private decoded pixels; no picker URI is retained in screen or saved state. */
+    val profilePhoto: ProfilePhotoUiState = ProfilePhotoUiState(),
     /** From the profile's birth year; tailors follow-along video picks to the user's age. */
     val userAgeYears: Int? = null,
-    /** Metrics whose latest reading is outside its clinical range or personal target. */
+    /** Metrics outside a personal target the user chose. */
     val offTargetMetrics: Set<MetricType> = emptySet(),
     val readings: List<MetricReading> = emptyList(),
     val assessments: List<MetricAssessment> = emptyList(),
@@ -147,6 +163,11 @@ data class MainUiState(
     val planSafetyBanner: String? = null,
     val whoopIsMock: Boolean = true,
     val whoopConnected: Boolean = false,
+    val whoopSignInAvailable: Boolean = false,
+    val whoopSignedIn: Boolean = false,
+    val whoopConnecting: Boolean = false,
+    val whoopNeedsReauth: Boolean = false,
+    val whoopSource: WhoopSource = WhoopSource.NONE,
     val calendarConnected: Boolean = false,
     /** True when the calendar integration is the offline stub — its data is sample, not the user's. */
     val calendarIsStub: Boolean = true,
@@ -193,6 +214,19 @@ data class MainUiState(
      */
     val sleptHours: Double? = null,
     val sleepNeedHours: Double? = null,
+    /**
+     * The local planning day [sleptHours], [sleepNeedHours], [strainTarget] and [planHasCheckIn] were built for (the
+     * same day as [DailyPlanSync.lastNight] and today's plan). A screen still open past midnight
+     * compares it with its own date and drops that context. Transient; not the data's coverage date
+     * ([dataThroughEpochDay]). Null when unknown.
+     */
+    val contextEpochDay: Long? = null,
+    /**
+     * Whether today's plan carries the check-in ([RuleIds.CLINICIAN_REFERRAL]), as its "Why this
+     * plan?" conclusion reads it. The saved rows can differ: a completed check-in row stays on the
+     * list across a re-plan, and a re-plan can add a check-in the rows saved earlier lack.
+     */
+    val planHasCheckIn: Boolean = false,
     /** Wake day of the newest cycle the plan is built on. */
     val dataThroughEpochDay: Long? = null,
     /**
@@ -224,10 +258,98 @@ data class MainUiState(
      * recent ([REFLECTION_PREFILL_DAYS]); null before the first one or after a longer gap.
      */
     val lastReflectionMood: ReflectionMood? = null,
-)
+) {
+    /** Sample numbers are on screen (a sample verdict or sample signals): never label an empty state. */
+    val showsSampleData: Boolean get() = whoopIsMock && (verdict is MorningVerdict.Ready || signals.isNotEmpty())
+}
 
 /** Days of check-off history behind [MainUiState.streakFlags]: two weeks of runs; the strip shows the last 7. */
 internal const val STREAK_WINDOW_DAYS = 14
+
+internal val MetricReading.isSampleReading: Boolean
+    get() = note == HealthRepository.SAMPLE_WHOOP_NOTE || note == "Seed demo data"
+
+/** Keep the stored record intact. Never splice the example feed into a personal time series. */
+internal fun List<MetricReading>.forDisplay(sample: Boolean): List<MetricReading> =
+    filter { row ->
+        when {
+            row.isSampleReading -> sample
+            row.note == "WHOOP" -> !sample
+            else -> true
+        }
+    }
+
+internal fun List<MetricReading>.forAssessments(throughDay: Long): List<MetricReading> =
+    filter { it.value?.isFinite() != false && it.recordedAt.toEpochDay() <= throughDay }
+
+/** Drop invalid points before taking any chart or baseline window. */
+internal fun List<MetricReading>.forTrends(throughDay: Long): List<MetricReading> =
+    filter { it.value?.isFinite() == true && it.recordedAt.toEpochDay() <= throughDay }
+
+/** Old debug versions seeded these three exact targets without user input. Keep the raw
+ * records for export, clearly named, but never use them to choose a personal recommendation. */
+internal fun TargetEntity.isDemoTarget(): Boolean = when (metricType) {
+    MetricType.VITAMIN_D_25OH -> minValue == 30.0 && maxValue == null && note == "Personal target"
+    MetricType.RESTING_HEART_RATE -> minValue == null && maxValue == 60.0 && note == "Personal fitness target"
+    MetricType.TG_HDL_RATIO -> minValue == null && maxValue == 2.5 && note == "Personal optimization target"
+    else -> false
+}
+
+/**
+ * A 7-day average can differ from the 14-day starting average on day one. That isn't a
+ * change since the goal began. Wait for a newer day of the same metric. If the goal
+ * predated its first observation, that first day is itself the baseline. The engine still
+ * gets the full history once comparable, and habit counts are always supplied separately.
+ */
+internal fun Goal.progressReadings(history: List<MetricReading>, today: Long): List<MetricReading> {
+    if (baselineValue == null || today <= startEpochDay) return emptyList()
+    val metric = GoalEngine.metricFor(type)
+    val hasStartingHistory = GoalEngine.baselineFor(type, history, startEpochDay) != null
+    var earliest = if (hasStartingHistory) startEpochDay else Long.MAX_VALUE
+    var latest = Long.MIN_VALUE
+    for (reading in history) {
+        if (reading.type != metric || reading.value?.isFinite() != true) continue
+        val day = reading.recordedAt.toEpochDay()
+        if (day <= startEpochDay || day > today) continue
+        earliest = minOf(day, earliest)
+        latest = maxOf(day, latest)
+        if (latest > earliest) return history
+    }
+    return emptyList()
+}
+
+internal data class PersonalGoalHistory(val goals: List<GoalEntity>, val readings: List<MetricReading>)
+
+/**
+ * An outcome goal can predate the first import or manual entry. Prefer its original baseline
+ * window, falling back to the earliest later observation. Never move the anchor with each sync.
+ */
+internal suspend fun HealthRepository.personalGoalHistory(
+    goals: List<GoalEntity>,
+    metrics: List<MetricReading>,
+    today: Long,
+): PersonalGoalHistory {
+    val readings = metrics.forDisplay(sample = false).forTrends(today)
+    var reload = false
+    for (goal in goals) {
+        if (goal.baselineValue != null || goal.startEpochDay > today) continue
+        if (goal.status != GoalStatus.ACTIVE && goal.status != GoalStatus.PAUSED) continue
+        if (goal.type != GoalType.SLEEP_RECOVERY && goal.type != GoalType.WEIGHT_LOSS) continue
+
+        val baseline = GoalEngine.baselineFor(goal.type, readings, goal.startEpochDay) ?: run {
+            val metric = GoalEngine.metricFor(goal.type)
+            val firstDay = readings.asSequence().filter { it.type == metric }
+                .map { it.recordedAt.toEpochDay() }.filter { it > goal.startEpochDay }.minOrNull()
+            firstDay?.let { GoalEngine.baselineFor(goal.type, readings, it) }
+        }
+        if (baseline != null && baseline.isFinite()) {
+            setGoalBaselineIfMissing(goal.id, baseline)
+            reload = true
+        }
+    }
+    // Read back the actual row in case a pause, another import or an erasure won the race.
+    return PersonalGoalHistory(if (reload) this.goals.first() else goals, readings)
+}
 
 /** Days of check-off history behind [MainUiState.consistencyFlags] and the weekly count. */
 internal const val CONSISTENCY_WINDOW_DAYS = 7
@@ -245,6 +367,65 @@ internal fun shouldOfferReminders(
     offerSettled: Boolean,
     permissionGranted: Boolean,
 ): Boolean = hasActivities && !offerSettled && !permissionGranted
+
+/**
+ * A permission prompt completes asynchronously. Keep only the requested change in memory in the
+ * activity-scoped ViewModel, never the Activity or a persisted action that could replay later.
+ * All requests and permission callbacks start on the main thread.
+ */
+internal class ReminderChoices(
+    private val repository: HealthRepository,
+    private val preferences: PreferencesStore,
+    private val scheduler: ReminderScheduler,
+) {
+    private data class Pending(val generation: Long, val apply: suspend () -> Unit)
+    private var pending: Pending? = null
+
+    suspend fun setPlanEnabled(enabled: Boolean, requestPermission: () -> Unit) =
+        change(enabled, requestPermission, settleOffer = true) {
+            preferences.setPlanRemindersEnabled(enabled)
+            if (!enabled) scheduler.dismissPlanReminders()
+        }
+
+    suspend fun save(reminder: ReminderEntity, requestPermission: () -> Unit) =
+        change(reminder.enabled, requestPermission) {
+            repository.upsertReminder(reminder)
+            scheduler.schedule(reminder)
+        }
+
+    private suspend fun change(
+        enabled: Boolean,
+        requestPermission: () -> Unit,
+        settleOffer: Boolean = false,
+        apply: suspend () -> Unit,
+    ) {
+        val generation = repository.erasureGeneration
+        repository.writeUnlessErasedSince(generation) {
+            if (!preferences.onboardingComplete.first()) return@writeUnlessErasedSince
+            pending = null
+            if (settleOffer) preferences.setRemindersOfferSettled(true)
+            if (enabled && !scheduler.hasNotificationPermission()) {
+                if (repository.erasureGeneration != generation) return@writeUnlessErasedSince
+                pending = Pending(generation, apply)
+                requestPermission()
+            } else {
+                if (enabled) preferences.setNotificationPermissionDenied(false)
+                apply()
+            }
+        }
+    }
+
+    suspend fun onPermissionResult(granted: Boolean) {
+        val request = pending ?: return
+        pending = null
+        repository.writeUnlessErasedSince(request.generation) {
+            if (!preferences.onboardingComplete.first()) return@writeUnlessErasedSince
+            val allowed = granted && scheduler.hasNotificationPermission()
+            preferences.setNotificationPermissionDenied(!allowed)
+            if (allowed) request.apply()
+        }
+    }
+}
 
 /**
  * The newest saved reflection's mood — one tap to answer "same as last time". Null when there is
@@ -384,32 +565,43 @@ internal val TRAINING_WORKOUTS: Set<WorkoutType> = setOf(WorkoutType.ZONE_2, Wor
 /** Logged workout types that count toward a recovery goal's sessions. */
 internal val RECOVERY_WORKOUTS: Set<WorkoutType> = setOf(WorkoutType.MOBILITY)
 
-/**
- * Sessions of [types] logged in the trailing week — today and the six days before, the same window
- * the calm-session count uses — for a habit goal's "2 of 3 this week".
- */
-internal fun sessionsThisWeek(logs: List<WorkoutLog>, todayEpochDay: Long, types: Set<WorkoutType>): Int =
-    logs.count { it.type in types && it.completedAt.toEpochDay() in (todayEpochDay - 6)..todayEpochDay }
-
 /** Today check-offs in these categories count toward a fitness goal's sessions. */
 internal val TRAINING_CATEGORIES: Set<ActivityCategory> = setOf(ActivityCategory.ZONE2, ActivityCategory.STRENGTH)
 
 /**
  * Today check-offs in these categories count toward a recovery goal's sessions: mobility, the
  * gentle recovery cards and the sleep wind-down. The "In bed by" anchor is not a session; the
- * count itself leaves it out ([HealthRepository.completedActivityCount]).
+ * count itself leaves it out ([HealthRepository.completedActivitiesByDay]).
  */
 internal val RECOVERY_CATEGORIES: Set<ActivityCategory> =
     setOf(ActivityCategory.MOBILITY, ActivityCategory.RECOVERY, ActivityCategory.SLEEP)
 
 /**
- * A habit goal's sessions this week from the two places a session is recorded: Today check-offs
- * ([checkOffs]) and logged workouts ([logged]). A debriefed check-off is in both, so the two are
- * never added — the larger wins. That credits check-offs left un-debriefed (and wind-downs, which
- * have no debrief) and sessions logged outside Today without counting one session twice; it can
- * only undercount a week that mixes the two on different sessions.
+ * A habit goal's sessions over today and the six days before, from the two places a session is
+ * recorded, each counted per local day: Today check-offs ([checkOffsByDay]) and logged workouts
+ * ([loggedByDay]). A debriefed check-off is in both on its day, so each day counts the larger of the
+ * two and the seven days are added: a Monday check-off and a Wednesday log are two sessions. Nothing
+ * links a log to its check-off, so unrelated same-day sessions from the two sources can be
+ * undercounted, and one session recorded on two local days (a debrief saved after midnight, or a
+ * Training-week log entered the next day) counts twice.
  */
-internal fun habitSessionsThisWeek(checkOffs: Int, logged: Int): Int = maxOf(checkOffs, logged)
+internal fun habitSessionsThisWeek(checkOffsByDay: Map<Long, Int>, loggedByDay: Map<Long, Int>, todayEpochDay: Long): Int =
+    ((todayEpochDay - 6)..todayEpochDay).sumOf { day -> maxOf(checkOffsByDay[day] ?: 0, loggedByDay[day] ?: 0) }
+
+/**
+ * A habit goal's sessions in the last seven days, from saved rows: check-offs in [categories] and
+ * logged workouts of [types] per local day, combined by [habitSessionsThisWeek]. Nothing is cached,
+ * so a restart derives the same count.
+ */
+internal suspend fun HealthRepository.habitSessionsInWindow(
+    categories: Set<ActivityCategory>,
+    types: Set<WorkoutType>,
+    todayEpochDay: Long,
+): Int = habitSessionsThisWeek(
+    checkOffsByDay = completedActivitiesByDay(categories, todayEpochDay - 6, todayEpochDay),
+    loggedByDay = workoutsByDay(types, todayEpochDay - 6, todayEpochDay),
+    todayEpochDay = todayEpochDay,
+)
 
 /**
  * Everything needed to put an activity back exactly as it was before a snooze/skip/reschedule.
@@ -440,6 +632,7 @@ data class WhoopImportInfo(
     val days: Int,
     val firstDayEpoch: Long,
     val lastDayEpoch: Long,
+    val importedAtMillis: Long? = null,
 )
 
 /** Progress + outcome of a WHOOP CSV import, rendered on the Connections screen. */
@@ -449,6 +642,7 @@ data class WhoopImportUiState(
     val failed: Boolean = false,
     /** Files that WERE recognized when the import still failed (e.g. journal-only pick). */
     val failedButRecognized: List<String> = emptyList(),
+    val failureMessage: Int? = null,
 )
 
 private data class HealthBundle(
@@ -491,9 +685,12 @@ private data class CheckInBundle(
     val latestSnapshot: WhoopSnapshot?,
     /** True once this session's first sync has finished (either way); see [todayVerdict]. */
     val syncSettled: Boolean,
-    val whoopConnected: Boolean,
-    /** When WHOOP data last arrived; null when it never has. */
-    val whoopLastSyncMillis: Long?,
+    val source: WhoopSource,
+    val signedIn: Boolean,
+    val signingIn: Boolean,
+    val needsReauth: Boolean,
+    val sampleConnected: Boolean,
+    val liveSyncMillis: Long?,
     val calendarConnected: Boolean,
     val consistencyDays7: Int,
     val consistencyFlags: List<Boolean>,
@@ -510,7 +707,6 @@ class MainViewModel @Inject constructor(
     private val planEngine: PlanEngine,
     private val reviewEngine: ReviewEngine,
     private val reminderScheduler: ReminderScheduler,
-    private val whoopClient: WhoopClient,
     private val dailyPlanSync: DailyPlanSync,
     private val calendarClient: CalendarClient,
     private val availabilityService: AvailabilityService,
@@ -520,15 +716,25 @@ class MainViewModel @Inject constructor(
     private val whoopCycleDao: WhoopCycleDao,
     @param:ApplicationContext private val appContext: Context,
 ) : ViewModel() {
+    private val profilePhotoStore = ProfilePhotoStore(appContext.filesDir)
+    private val profilePhotoState = MutableStateFlow(ProfilePhotoUiState())
+    private var profilePhotoJob: Job? = null
+
+    /**
+     * The local date and time the app is working from, re-read by [readClock]. The day and the hour
+     * both come from this one reading, so an evening hour never meets the next day's date.
+     */
+    private val clockReading = MutableStateFlow(LocalDateTime.now())
+
     /**
      * The day the app is currently planning. The process routinely outlives local midnight, so
      * this is a flow that is re-read on a ticker rather than a value captured at construction —
      * otherwise Today keeps showing yesterday's plan and check-offs are written to yesterday's row.
      */
-    private val todayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
+    private val todayFlow = clockReading.map { it.toLocalDate().toEpochDay() }.distinctUntilChanged()
 
     /** The current day for imperative reads/writes; always the live value, never a stale capture. */
-    private val today: Long get() = todayFlow.value
+    private val today: Long get() = clockReading.value.toLocalDate().toEpochDay()
 
     /** Day-scoped activity flow that re-subscribes when the date rolls over. */
     private val dailyActivitiesFlow = todayFlow.flatMapLatest { repository.dailyActivities(it) }
@@ -545,6 +751,8 @@ class MainViewModel @Inject constructor(
         val latestSnapshot: WhoopSnapshot? = null,
         val bedtime: BedtimePlan? = null,
         val settled: Boolean = false,
+        val source: WhoopSource = WhoopSource.NONE,
+        val liveSyncMillis: Long? = null,
     )
 
     private val synced = MutableStateFlow(SyncedDay())
@@ -568,6 +776,10 @@ class MainViewModel @Inject constructor(
 
     /** The latest app-open / pull-to-refresh sync, and the latest CSV import, for erasure to stop. */
     private var refreshJob: Job? = null
+    private var authJob: Job? = null
+    private val access = MutableStateFlow(LocalAccess.CHECKING)
+    internal val localAccess: StateFlow<LocalAccess> = access
+    private val erasing get() = access.value != LocalAccess.READY
     private var importJob: Job? = null
 
     private val syncFailed = MutableStateFlow(false)
@@ -578,7 +790,7 @@ class MainViewModel @Inject constructor(
     /** Persistent imported-data summary for the Metrics banner; null when nothing is imported. */
     private val whoopImportInfoFlow = whoopCycleDao.observeImportInfo().map { row ->
         if (row.dayCount == 0 || row.firstDay == null || row.lastDay == null) null
-        else WhoopImportInfo(days = row.dayCount, firstDayEpoch = row.firstDay, lastDayEpoch = row.lastDay)
+        else WhoopImportInfo(row.dayCount, row.firstDay, row.lastDay, row.importedAtMillis?.takeIf { it > 0 })
     }
 
     /** The goal-side inputs, folded so the coach combine stays within its five. */
@@ -601,35 +813,29 @@ class MainViewModel @Inject constructor(
         goalInputs,
         repository.pressureWindows,
         whoopCycleDao.observeRecentCycles(),
-        repository.metrics,
+        repository.metricReadings(),
         // Completing a calm session must move a stress goal's progress immediately: a one-shot
         // read here would only refresh when some other Coach input happened to change.
         dailyActivitiesFlow,
     ) { inputs, windows, cycles, metrics, _ ->
         val day = today
-        val goals = inputs.goals.map { it.toDomain() }
+        val (goalRows, readings) = repository.personalGoalHistory(inputs.goals, metrics, day)
+        val goals = goalRows.map { it.toDomain() }
         val activeGoal = goals.firstOrNull { it.status == GoalStatus.ACTIVE }
-        val readings = metrics.map {
-            MetricReading(it.type, it.value, LocalDate.ofEpochDay(it.recordedAtEpochDay), it.note, it.id)
-        }
         val breathworkThisWeek = repository.completedBreathworkCount(day - 6, day)
         CoachBundle(
             activeGoal = activeGoal,
             goalProgress = activeGoal?.let {
                 GoalEngine.progress(
                     goal = it,
-                    readings = readings,
+                    readings = it.progressReadings(readings, day),
                     todayEpochDay = day,
                     breathworkThisWeek = breathworkThisWeek,
-                    // Check-offs and logged workouts, never both for one session (see habitSessionsThisWeek).
-                    trainingSessionsThisWeek = habitSessionsThisWeek(
-                        checkOffs = repository.completedActivityCount(TRAINING_CATEGORIES, day - 6, day),
-                        logged = sessionsThisWeek(inputs.logs, day, TRAINING_WORKOUTS),
-                    ),
-                    recoverySessionsThisWeek = habitSessionsThisWeek(
-                        checkOffs = repository.completedActivityCount(RECOVERY_CATEGORIES, day - 6, day),
-                        logged = sessionsThisWeek(inputs.logs, day, RECOVERY_WORKOUTS),
-                    ),
+                    // Check-offs and logged workouts per day (see habitSessionsThisWeek). These reads are
+                    // one-shot: they re-run because goalInputs carries workoutLogs() and the combine carries
+                    // dailyActivitiesFlow, so a debrief, a Training-week log, a check-off or an undo shows.
+                    trainingSessionsThisWeek = repository.habitSessionsInWindow(TRAINING_CATEGORIES, TRAINING_WORKOUTS, day),
+                    recoverySessionsThisWeek = repository.habitSessionsInWindow(RECOVERY_CATEGORIES, RECOVERY_WORKOUTS, day),
                 )
             },
             windows = windows.map { it.toDomain() },
@@ -646,7 +852,7 @@ class MainViewModel @Inject constructor(
             ),
             weeklyReviewDue = GoalPlanning.isWeeklyReviewDue(activeGoal, inputs.lastReviewDay, day),
             planConstraints = inputs.constraints,
-            goalRows = inputs.goals,
+            goalRows = goalRows,
             windowRows = windows,
             lastGoalReviewDay = inputs.lastReviewDay,
         )
@@ -662,33 +868,28 @@ class MainViewModel @Inject constructor(
     private val _messages = Channel<UserMessage>(Channel.BUFFERED)
     val messages: Flow<UserMessage> = _messages.receiveAsFlow()
 
-    /** Ticks the local hour so the evening offer can appear while the app is already open. */
-    private val hourTicker = flow {
-        while (true) {
-            emit(LocalTime.now().hour)
-            delay(60_000)
-        }
-    }
-
     /**
-     * Whether Today should present the reflection sheet. Kept out of [MainUiState] so the offer
+     * The day Today should present the reflection sheet for, or null for no sheet. An answer is
+     * saved under this day, even when midnight passes first. Kept out of [MainUiState] so the offer
      * rules stay readable and the uiState combine stays within its five inputs.
      */
-    val showReflectionSheet: StateFlow<Boolean> = combine(
+    val reflectionDay: StateFlow<Long?> = combine(
         dailyActivitiesFlow,
         repository.reflections,
         preferencesStore.reflectionDismissedDay,
-        hourTicker,
+        clockReading.onStart { readClock() }, // back on screen: the last reading may be from last evening
         preferencesStore.firstOpenMillis,
-    ) { activities, reflections, dismissedDay, hour, firstOpen ->
-        shouldOfferReflection(
-            hourOfDay = hour,
+    ) { activities, reflections, dismissedDay, time, firstOpen ->
+        val day = time.toLocalDate().toEpochDay()
+        val offer = shouldOfferReflection(
+            hourOfDay = time.hour,
             hasActivities = activities.isNotEmpty(),
-            alreadyAnsweredToday = reflections.any { it.dateEpochDay == today } || dismissedDay == today,
+            alreadyAnsweredToday = reflections.any { it.dateEpochDay == day } || dismissedDay == day,
             // Asking "how did today feel?" on the day of onboarding asks about a day spent without us.
-            firstDay = firstOpen == null || epochDayOf(firstOpen) == today,
+            firstDay = firstOpen == null || epochDayOf(firstOpen) == day,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        day.takeIf { offer }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private data class Transients(
         val syncFailed: Boolean,
@@ -719,7 +920,7 @@ class MainViewModel @Inject constructor(
                 id = it.id,
             )
         }
-        val targetValues = targets.map {
+        val targetValues = targets.filterNot { it.isDemoTarget() }.map {
             TargetValue(
                 metricType = it.metricType,
                 minValue = it.minValue,
@@ -740,7 +941,7 @@ class MainViewModel @Inject constructor(
         HealthBundle(
             profile = profile,
             rawMetrics = metrics,
-            rawTargets = targets,
+            rawTargets = targets.map { if (it.isDemoTarget()) it.copy(note = "Seed demo target") else it },
             rawWorkouts = workouts,
             readings = readings,
             targets = targetValues,
@@ -800,17 +1001,22 @@ class MainViewModel @Inject constructor(
         repository.connections,
         synced,
         consistencyFlow,
-    ) { entities, connections, syncedDay, (consistencyCount, streakBits) ->
+        combine(whoopAuthManager.connected, whoopAuthManager.connecting) { connected, busy -> connected to busy },
+    ) { entities, connections, syncedDay, (consistencyCount, streakBits), (signedIn, busy) ->
+        val whoop = connections.firstOrNull { it.provider == IntegrationProvider.WHOOP }
         CheckInBundle(
             activities = entities.map { it.toDomain() },
             plan = syncedDay.plan,
             readiness = syncedDay.readiness,
             latestSnapshot = syncedDay.latestSnapshot,
             syncSettled = syncedDay.settled,
-            whoopConnected = connections.any {
-                it.provider == IntegrationProvider.WHOOP && it.status == ConnectionStatus.CONNECTED
-            },
-            whoopLastSyncMillis = connections.firstOrNull { it.provider == IntegrationProvider.WHOOP }?.lastSyncMillis,
+            source = syncedDay.source,
+            signedIn = signedIn,
+            signingIn = busy,
+            needsReauth = whoopAuthManager.isAvailable && !signedIn && !busy &&
+                whoop?.status == ConnectionStatus.CONNECTED && whoop.scopes.contains("read:recovery"),
+            sampleConnected = whoop?.status == ConnectionStatus.CONNECTED && whoop.scopes == "sample",
+            liveSyncMillis = syncedDay.liveSyncMillis,
             calendarConnected = connections.any {
                 it.provider == IntegrationProvider.GOOGLE_CALENDAR && it.status == ConnectionStatus.CONNECTED
             },
@@ -826,6 +1032,7 @@ class MainViewModel @Inject constructor(
         val onboardingComplete: Boolean,
         val notificationDenied: Boolean,
         val offerSettled: Boolean,
+        val planRemindersEnabled: Boolean,
         val morningRevealPlayedDay: Long?,
         /** Calmer theme to wallpaper colours, folded so this combine stays within its five. */
         val display: Pair<Boolean, Boolean>,
@@ -834,13 +1041,15 @@ class MainViewModel @Inject constructor(
     private val prefsBundle = combine(
         preferencesStore.onboardingComplete,
         preferencesStore.notificationPermissionDenied,
-        preferencesStore.remindersOfferSettled,
+        combine(preferencesStore.remindersOfferSettled, preferencesStore.planRemindersEnabled) { settled, enabled ->
+            settled to enabled
+        },
         preferencesStore.morningRevealPlayedDay,
         combine(preferencesStore.calmerTheme, preferencesStore.wallpaperColours) { calmer, wallpaper ->
             calmer to wallpaper
         },
-    ) { onboarding, denied, offerSettled, revealDay, display ->
-        PrefsBundle(onboarding, denied, offerSettled, revealDay, display)
+    ) { onboarding, denied, reminders, revealDay, display ->
+        PrefsBundle(onboarding, denied, reminders.first, reminders.second, revealDay, display)
     }
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -848,11 +1057,19 @@ class MainViewModel @Inject constructor(
         healthBundle,
         checkInBundle,
         transientFlags,
-    ) { prefs, health, checkIn, transients ->
+        profilePhotoState,
+    ) { prefs, health, checkIn, transients, photo ->
         val onboardingComplete = prefs.onboardingComplete
-        val notificationDenied = prefs.notificationDenied
+        val notificationsAvailable = reminderScheduler.hasNotificationPermission()
+        val notificationDenied = !notificationsAvailable &&
+            (prefs.notificationDenied || prefs.planRemindersEnabled || health.reminders.any { it.enabled })
         val (syncDidFail, reviewWanted, whoopImport, goalNoticeText, refreshBusy) = transients
-        val latest = latestReadings(health.readings)
+        val day = today
+        val isMockData = checkIn.source == WhoopSource.SAMPLE && health.whoopImportInfo == null
+        val visibleReadings = health.readings.forDisplay(sample = isMockData)
+        val trendReadings = visibleReadings.forTrends(day)
+        // A pending lab can be opened and edited even without a numeric reading.
+        val latest = latestReadings(visibleReadings.forAssessments(day))
         val targetMap = health.targets.associateBy(TargetValue::metricType)
         // Assess only values the engine considers valid: one out-of-range persisted row
         // (e.g. from an imported export) must never be able to crash the whole UI state.
@@ -874,21 +1091,24 @@ class MainViewModel @Inject constructor(
         )
         // No sessions logged yet means there is no week to review — hand the UI null so it shows
         // the designed empty state instead of a fabricated "Adherence 0%" the user never earned.
-        val review = reviewEngine.summarize(health.readings, health.logs, reflections = health.reflections)
-            .takeIf { health.logs.isNotEmpty() }
+        val review = health.logs.takeIf { logs ->
+            logs.any { it.completedAt.toEpochDay() in (day - 6)..day }
+        }?.let { logs ->
+            reviewEngine.summarize(
+                health.readings.forDisplay(sample = false).forTrends(day), logs,
+                referenceDate = LocalDate.ofEpochDay(day), reflections = health.reflections,
+            )
+        }
         val offTarget = assessments.filter { a ->
-            a.clinicalStatus == ClinicalStatus.ABOVE_RANGE || a.clinicalStatus == ClinicalStatus.BELOW_RANGE ||
-                a.targetStatus == TargetStatus.ABOVE_PERSONAL_TARGET || a.targetStatus == TargetStatus.BELOW_PERSONAL_TARGET
+            a.targetStatus == TargetStatus.ABOVE_PERSONAL_TARGET || a.targetStatus == TargetStatus.BELOW_PERSONAL_TARGET
         }.map { it.reading.type }.toSet()
-        val isMockData = checkIn.plan?.isMock ?: whoopClient.isMock
         // Today's verdict and its "why": built only from a sync that has settled, against today.
         // After a failed sync past midnight the cached snapshot is yesterday's — carried forward it
         // reads as stale (Pending), and yesterday's plan lends it no strain target.
-        val day = today
         val readinessToday = checkIn.readiness?.let { DailyPlanSync.carryForward(it, day) }
         // The sync always plans under the day it ran for, so a plan from any other day is not today's.
         val planToday = checkIn.plan?.takeIf { it.dateEpochDay == day }
-        val signals = SignalEngine.signals(health.readings)
+        val signals = SignalEngine.signals(trendReadings)
         // Only today's night is "last night": an older snapshot (lagging sync, old import) is not.
         val lastNight = DailyPlanSync.lastNight(checkIn.latestSnapshot, day)
         val sleptHours = lastNight?.sleepDurationHours
@@ -898,25 +1118,26 @@ class MainViewModel @Inject constructor(
         MainUiState(
             onboardingComplete = onboardingComplete,
             notificationDenied = notificationDenied,
-            notificationsAvailable = reminderScheduler.hasNotificationPermission(),
+            notificationsAvailable = notificationsAvailable,
+            planRemindersEnabled = prefs.planRemindersEnabled,
             // Ask for reminders only once the plan has proved its worth on screen — never at
             // launch, and never again once the user has answered either way.
             showRemindersOffer = shouldOfferReminders(
                 hasActivities = checkIn.activities.isNotEmpty(),
                 offerSettled = prefs.offerSettled,
-                permissionGranted = reminderScheduler.hasNotificationPermission(),
+                permissionGranted = notificationsAvailable,
             ),
             profile = health.profile,
             userAgeYears = health.profile?.birthYear?.let { java.time.Year.now().value - it }?.takeIf { it in 13..100 },
             offTargetMetrics = offTarget,
-            readings = health.readings,
+            readings = visibleReadings,
             assessments = assessments,
             insights = insightEngine.generate(assessments),
             weeklyPlan = plan,
             review = review,
             reminders = health.reminders,
             // Exported text must carry the same provenance as the screens that show it.
-            exportText = if (isMockData) {
+            exportText = if (health.readings.any { it.isSampleReading }) {
                 appContext.getString(R.string.privacy_export_sample_line) + "\n" + health.exportText
             } else {
                 health.exportText
@@ -930,7 +1151,12 @@ class MainViewModel @Inject constructor(
             signals = signals,
             planSafetyBanner = checkIn.plan?.safetyBanner,
             whoopIsMock = isMockData,
-            whoopConnected = checkIn.whoopConnected,
+            whoopConnected = checkIn.signedIn || health.whoopImportInfo != null || (isMockData && checkIn.sampleConnected),
+            whoopSource = checkIn.source,
+            whoopSignInAvailable = whoopAuthManager.isAvailable,
+            whoopSignedIn = checkIn.signedIn,
+            whoopConnecting = checkIn.signingIn,
+            whoopNeedsReauth = checkIn.needsReauth,
             calendarConnected = checkIn.calendarConnected,
             calendarIsStub = calendarClient.isStub,
             syncFailed = syncDidFail,
@@ -955,54 +1181,73 @@ class MainViewModel @Inject constructor(
             },
             projections = projectionEngine.project(
                 restingHeartRate = checkIn.readiness?.restingHeartRate
-                    ?: latestValue(health.readings, MetricType.RESTING_HEART_RATE),
-                hrvMs = checkIn.readiness?.hrvMs ?: latestValue(health.readings, MetricType.HRV_RMSSD),
+                    ?: latestValue(trendReadings, MetricType.RESTING_HEART_RATE),
+                hrvMs = checkIn.readiness?.hrvMs ?: latestValue(trendReadings, MetricType.HRV_RMSSD),
                 recoveryScore = checkIn.readiness?.recoveryScore
-                    ?: latestValue(health.readings, MetricType.RECOVERY_SCORE)?.toInt(),
+                    ?: latestValue(trendReadings, MetricType.RECOVERY_SCORE)?.toInt(),
                 consistencyDays7 = checkIn.consistencyDays7,
             ),
             verdict = verdict,
             whyToday = verdict?.let {
-                WhyTodayEngine.explain(readinessToday, it, planToday, signals, sleptHours, sleepNeedHours)
+                WhyTodayEngine.explain(
+                    readinessToday, it, planToday, signals, sleptHours, sleepNeedHours,
+                    signInAvailable = whoopAuthManager.isAvailable, signedIn = checkIn.signedIn,
+                )
             },
             strainTarget = planToday?.strainTarget,
+            planHasCheckIn = planToday?.activities.orEmpty().any { it.ruleId == RuleIds.CLINICIAN_REFERRAL },
             sleptHours = sleptHours,
             sleepNeedHours = sleepNeedHours,
+            contextEpochDay = day,
             dataThroughEpochDay = checkIn.readiness?.cycleEpochDay,
-            lastSyncedAtMillis = importedAtMillis(checkIn.whoopLastSyncMillis, checkIn.whoopConnected, isMockData),
+            lastSyncedAtMillis = when (checkIn.source) {
+                WhoopSource.LIVE -> checkIn.liveSyncMillis
+                WhoopSource.IMPORT -> health.whoopImportInfo?.importedAtMillis
+                else -> null
+            },
             morningRevealPlayedForDay = prefs.morningRevealPlayedDay,
             observedBedMinute = checkIn.latestSnapshot?.bedMinuteOfDay,
             observedWakeMinute = checkIn.latestSnapshot?.wakeMinuteOfDay,
             planConstraints = health.coach.planConstraints,
             // Goals anchor to the user's own average; sample data is nobody's average, so the
             // wizard falls back to its labelled "still learning" defaults instead.
-            goalBaselines = if (isMockData) GoalBaselines() else health.coach.goalBaselines,
+            goalBaselines = health.coach.goalBaselines,
             pausedGoal = health.coach.pausedGoal,
             weeklyReviewDue = health.coach.weeklyReviewDue,
             calmerTheme = prefs.display.first,
             wallpaperColours = prefs.display.second,
             lastReflectionMood = lastReflectionMood(health.reflections, day),
+            profilePhoto = photo,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState(initializing = true))
 
     private fun latestValue(readings: List<MetricReading>, type: MetricType): Double? =
         readings.filter { it.type == type && it.value != null }.maxByOrNull { it.recordedAt }?.value
 
     init {
-        loadToday()
-        // Watch for local midnight while the app is alive: advance the day pointer so every
-        // day-scoped flow re-subscribes, then build the new day's plan. Without this the Today tab
-        // serves yesterday until the process is killed.
+        openLocalData()
         viewModelScope.launch {
-            while (true) {
-                delay(60_000)
-                val currentDay = LocalDate.now().toEpochDay()
-                if (currentDay != todayFlow.value) {
-                    todayFlow.value = currentDay
-                    loadToday()
+            dailyPlanSync.backgroundUpdates.collect { update ->
+                if (update.day == today && update.outcome.isCurrent(repository, update.erasureGeneration)) {
+                    publishDay(update.outcome)
                 }
             }
         }
+        // Watch the clock while the app is alive, so the evening offer can appear and local midnight
+        // is noticed. Without this the Today tab serves yesterday until the process is killed.
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000)
+                readClock()
+            }
+        }
+    }
+
+    /** Re-reads the clock. On a new day the day-scoped flows re-subscribe and its plan is built. */
+    private fun readClock() {
+        val previousDay = today
+        clockReading.value = LocalDateTime.now()
+        if (today != previousDay) loadToday()
     }
 
     /**
@@ -1011,13 +1256,25 @@ class MainViewModel @Inject constructor(
      * [syncFailed] so the UI can say so quietly.
      */
     fun loadToday() {
+        if (erasing || refreshJob?.isActive == true) return
+        val generation = repository.erasureGeneration
         refreshJob = viewModelScope.launch {
             // All of it inside the try: erasure cancels this job, and a cancel that lands in the
             // first-open write must still take the pull-to-refresh spinner down.
             try {
+                if (!preferencesStore.onboardingComplete.first()) return@launch
                 refreshing.value = true
-                preferencesStore.recordFirstOpenIfNeeded(System.currentTimeMillis())
-                refreshPlan(forceReseed = false)
+                repository.writeUnlessErasedSince(generation) {
+                    preferencesStore.recordFirstOpenIfNeeded(System.currentTimeMillis())
+                    if (!preferencesStore.demoSeedCompleted.first()) {
+                        if (!whoopAuthManager.isAvailable && preferencesStore.sampleDataEnabled.first()) {
+                            repository.seedIfEmpty()
+                        }
+                        preferencesStore.setDemoSeedCompleted(true)
+                    }
+                    if (generation == repository.erasureGeneration) reminderScheduler.ensureDailyWork()
+                } ?: return@launch
+                refreshPlan(forceReseed = false, erasureGeneration = generation)
             } finally {
                 refreshing.value = false
             }
@@ -1029,38 +1286,47 @@ class MainViewModel @Inject constructor(
      * passes the one it started under). If all data is erased meanwhile, nothing is written or shown.
      */
     private suspend fun refreshPlan(forceReseed: Boolean, erasureGeneration: Long = repository.erasureGeneration) {
-        val outcome = dailyPlanSync.sync(today, forceReseed = forceReseed, erasureGeneration = erasureGeneration)
+        val day = today
+        val outcome = dailyPlanSync.sync(day, forceReseed = forceReseed, erasureGeneration = erasureGeneration)
         // Erased while this ran: what it fetched is the data the user just deleted, and erasure has
         // already reset what Today shows — publishing now would draw it back on screen.
         if (erasedSince(erasureGeneration, outcome)) return
+        reminderScheduler.updateMorningWork(outcome, day, erasureGeneration, repository, preferencesStore, whoopAuthManager)
         // Pressure-window nudges come from windows the user declared locally — they owe nothing to
         // WHOOP, so an offline sync must not silently disarm them.
         schedulePressureNudges(erasureGeneration)
         // Again after that suspension; nothing below suspends before the state is published.
         if (erasedSince(erasureGeneration, outcome)) return
+        publishDay(outcome)
+        runCatching { NextActivityWidget().updateAll(appContext) }
+    }
+
+    private fun publishDay(outcome: DailyPlanSync.Outcome) {
+        outcome.replacedReminderIds.forEach(reminderScheduler::cancelActivityReminder)
+        if (outcome.clearedPreviousPlan) synced.value = SyncedDay(settled = true)
         if (outcome.failed) {
             syncFailed.value = true
             // Settled all the same, keeping the last-known day: a failed first sync with nothing
             // cached reads as "couldn't reach WHOOP" (Pending SYNC_FAILED) — never as "no data
             // yet", never as a verdict and never as endless loading.
-            synced.update { it.copy(settled = true) }
+            synced.update { it.copy(settled = true, plan = outcome.plan ?: it.plan) }
             return
         }
-        syncFailed.value = false
-        // Today's cycle replaced a holding plan: reminders armed for its snoozed or rescheduled
-        // items go with them, as after an import, or they would fire for items no longer planned.
-        outcome.replacedReminderIds.forEach(reminderScheduler::cancelActivityReminder)
+        syncFailed.value = outcome.liveFailed
         synced.value = SyncedDay(
             plan = outcome.plan,
             readiness = outcome.readiness,
             latestSnapshot = outcome.latestSnapshot,
             bedtime = outcome.bedtime,
+            source = outcome.source,
+            liveSyncMillis = if (outcome.source == WhoopSource.LIVE && outcome.latestSnapshot != null)
+                System.currentTimeMillis() else null,
             settled = true,
         )
     }
 
     private fun erasedSince(generation: Long, outcome: DailyPlanSync.Outcome): Boolean =
-        outcome.superseded || repository.erasureGeneration != generation
+        !outcome.isCurrent(repository, generation)
 
     /**
      * Arms today's pre-window breathwork nudges (5 minutes before each declared high-pressure
@@ -1080,13 +1346,10 @@ class MainViewModel @Inject constructor(
             // Right before each enqueue, after the suspension above. Erasure marks itself on this
             // same main thread, so it cannot begin between this check and the enqueue.
             if (repository.erasureGeneration != erasureGeneration) return
-            val trigger = date.atStartOfDay(zone)
-                .plusMinutes(StressPatterns.nudgeMinuteFor(window).toLong())
-                .toInstant().toEpochMilli()
+            val trigger = date.atTime(LocalTime.ofSecondOfDay(StressPatterns.nudgeMinuteFor(window) * 60L))
+                .atZone(zone).toInstant().toEpochMilli()
             reminderScheduler.scheduleActivityReminder(
                 activityId = "pressure-${window.id}",
-                title = "5-minute breathing before ${window.label.ifBlank { "your next block" }}",
-                body = "Inhale 4 seconds, exhale 6. A calm start beats a rushed one.",
                 triggerAtMillis = trigger,
             )
         }
@@ -1097,7 +1360,7 @@ class MainViewModel @Inject constructor(
      * data (completed check-ins are kept; pending sample-driven items are replaced).
      */
     fun importWhoopCsv(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+        if (erasing || uris.isEmpty() || authJob?.isActive == true || whoopAuthManager.connecting.value) return
         if (whoopImportState.value?.inProgress == true) return // one import at a time
         importJob = viewModelScope.launch {
             val generation = repository.erasureGeneration
@@ -1117,8 +1380,16 @@ class MainViewModel @Inject constructor(
             }
             result
                 .onSuccess { summary ->
-                    cancelPendingActivityReminders()
-                    refreshPlan(forceReseed = true, erasureGeneration = generation)
+                    // A first import starts the same daily flow as other welcome choices.
+                    // Until the selected files are saved, cancellation and errors stay on welcome.
+                    if (!preferencesStore.onboardingComplete.first()) {
+                        repository.writeUnlessErasedSince(generation) {
+                            finishWelcome(sample = false)
+                        } ?: return@launch
+                        loadToday()
+                    } else if (summary.days > 0) {
+                        refreshAfterSourceChange(generation)
+                    }
                     // Erased meanwhile: the summary would describe data that no longer exists.
                     whoopImportState.value =
                         if (repository.erasureGeneration == generation) WhoopImportUiState(summary = summary) else null
@@ -1126,6 +1397,12 @@ class MainViewModel @Inject constructor(
                 .onFailure { failure ->
                     whoopImportState.value = WhoopImportUiState(
                         failed = true,
+                        failureMessage = when (failure) {
+                            is WhoopCsvImporter.ImportError.TooLarge -> R.string.connections_import_too_large
+                            is WhoopCsvImporter.ImportError.Unreadable -> R.string.connections_import_unreadable
+                            is WhoopCsvImporter.ImportError -> null
+                            else -> R.string.connections_import_not_saved
+                        },
                         failedButRecognized = (failure as? WhoopCsvImporter.ImportError.NoUsableData)
                             ?.recognized ?: emptyList(),
                     )
@@ -1233,7 +1510,7 @@ class MainViewModel @Inject constructor(
             id = java.util.UUID.randomUUID().toString(),
             type = type,
             targetValue = targetValue,
-            baselineValue = GoalEngine.baselineFor(type, repository.metricReadings().first(), day),
+            baselineValue = GoalEngine.baselineFor(type, repository.metricReadings().first().forDisplay(sample = false).forTrends(day), day),
             startEpochDay = day,
             targetEpochDay = day + weeks * 7L,
         )
@@ -1280,57 +1557,61 @@ class MainViewModel @Inject constructor(
 
     fun removePressureWindow(id: String) {
         viewModelScope.launch {
-            repository.deletePressureWindow(id)
-            reminderScheduler.cancelActivityReminder("pressure-$id")
-        }
-    }
-
-    /** Optional demographics for reference-range education; stored on-device only. */
-    fun updateDemographics(ageYears: Int?, sexAtBirth: SexAtBirth) {
-        viewModelScope.launch {
-            val current = repository.profile.first() ?: UserProfileEntity()
-            repository.upsertProfile(
-                current.copy(
-                    birthYear = ageYears?.takeIf { it in 13..100 }
-                        ?.let { java.time.Year.now().value - it } ?: current.birthYear,
-                    sexAtBirth = when (sexAtBirth) {
-                        SexAtBirth.UNSPECIFIED -> null
-                        else -> sexAtBirth.name
-                    },
-                ),
-            )
-        }
-    }
-
-    /**
-     * A force-reseed replaces today's pending activities; any one-shot reminders armed for their
-     * snoozed/rescheduled times must die with them or they'd fire for items that no longer exist.
-     */
-    private suspend fun cancelPendingActivityReminders() {
-        repository.dailyActivities(today).first()
-            .filter { it.status == ActivityStatus.SNOOZED || it.status == ActivityStatus.RESCHEDULED }
-            .forEach { reminderScheduler.cancelActivityReminder(it.id) }
-    }
-
-    fun seed() {
-        viewModelScope.launch {
-            if (!preferencesStore.demoSeedCompleted.first()) {
-                repository.seedIfEmpty()
-                preferencesStore.setDemoSeedCompleted(true)
+            repository.writeUnlessErasedSince(repository.erasureGeneration) {
+                repository.deletePressureWindow(id)
+                reminderScheduler.cancelActivityReminder("pressure-$id")
             }
         }
     }
 
-    fun completeOnboarding(name: String, heightCm: Double?, ageYears: Int?) {
-        viewModelScope.launch {
-            // Store age as a birth year so it stays correct as time passes; used only to bias
-            // follow-along video picks toward age-appropriate, joint-friendly sessions.
-            val birthYear = ageYears?.let { java.time.Year.now().value - it }
-            repository.upsertProfile(
-                UserProfileEntity(displayName = name.ifBlank { "You" }, heightCm = heightCm, birthYear = birthYear),
+    fun updateDemographics(ageYears: Int?, sexAtBirth: SexAtBirth) {
+        editProfile { current ->
+            current.copy(
+                birthYear = ageYears?.takeIf { it in 13..100 }?.let { java.time.Year.now().value - it }
+                    ?: current.birthYear,
+                sexAtBirth = sexAtBirth.takeUnless { it == SexAtBirth.UNSPECIFIED }?.name,
             )
-            preferencesStore.setFirstOpenMillis(System.currentTimeMillis())
-            preferencesStore.setOnboardingComplete(true)
+        }
+    }
+
+    fun updateProfile(name: String, heightCm: Double?, ageYears: Int?, sexAtBirth: SexAtBirth) {
+        editProfile { current ->
+            current.copy(
+                displayName = name.trim().ifEmpty { "You" },
+                heightCm = heightCm?.takeIf { it.isFinite() && it > 0.0 },
+                birthYear = ageYears?.takeIf { it in 13..100 }?.let { java.time.Year.now().value - it },
+                sexAtBirth = sexAtBirth.takeUnless { it == SexAtBirth.UNSPECIFIED }?.name,
+                updatedAtMillis = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    private fun editProfile(change: (UserProfileEntity) -> UserProfileEntity) {
+        if (erasing) return
+        val generation = repository.erasureGeneration
+        viewModelScope.launch {
+            repository.writeUnlessErasedSince(generation) {
+                val current = repository.profile.first() ?: UserProfileEntity()
+                repository.upsertProfile(change(current))
+            }
+        }
+    }
+
+    /** Called under the repository's erasure guard. Leave previously saved details intact. */
+    private suspend fun finishWelcome(sample: Boolean) {
+        if (repository.profile.first() == null) repository.upsertProfile(UserProfileEntity())
+        preferencesStore.finishWelcome(sample, System.currentTimeMillis())
+    }
+
+    fun completeOnboarding(sample: Boolean) {
+        if (erasing || importJob?.isActive == true || (sample && whoopAuthManager.isAvailable)) return
+        val generation = repository.erasureGeneration
+        viewModelScope.launch {
+            repository.writeUnlessErasedSince(generation) {
+                finishWelcome(sample)
+            } ?: return@launch
+            whoopImportState.value = null
+            loadToday()
         }
     }
 
@@ -1344,32 +1625,34 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferencesStore.setWallpaperColours(enabled) }
     }
 
-    fun setNotificationDenied(denied: Boolean) {
-        viewModelScope.launch { preferencesStore.setNotificationPermissionDenied(denied) }
+    private val reminderChoices = ReminderChoices(repository, preferencesStore, reminderScheduler)
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        viewModelScope.launch { reminderChoices.onPermissionResult(granted) }
     }
 
-    /**
-     * The user answered Today's reminders offer. Settled either way — accepting hands off to the
-     * system dialog, declining must never re-ask; Reminder settings remains the way back in.
-     */
-    fun settleRemindersOffer() {
-        viewModelScope.launch { preferencesStore.setRemindersOfferSettled(true) }
+    fun setPlanRemindersEnabled(enabled: Boolean, requestPermission: () -> Unit) {
+        viewModelScope.launch { reminderChoices.setPlanEnabled(enabled, requestPermission) }
     }
 
-    /** Saves today's reflection. Overwrites any earlier answer for the same day. */
-    fun saveReflection(mood: ReflectionMood, note: String) {
-        viewModelScope.launch { repository.saveReflection(today, mood, note) }
+    fun saveReminder(reminder: ReminderEntity, requestPermission: () -> Unit) {
+        viewModelScope.launch { reminderChoices.save(reminder, requestPermission) }
     }
 
-    /** "Not tonight" — no reflection is stored, and the offer stays away until tomorrow. */
-    fun dismissReflection() {
-        viewModelScope.launch { preferencesStore.setReflectionDismissedDay(today) }
+    /** Saves the reflection for [day], the [reflectionDay] offered. Overwrites that day's earlier answer. */
+    fun saveReflection(day: Long, mood: ReflectionMood, note: String) {
+        viewModelScope.launch { repository.saveReflection(day, mood, note) }
+    }
+
+    /** "Not tonight" — no reflection is stored, and [day] is not offered again. */
+    fun dismissReflection(day: Long) {
+        viewModelScope.launch { preferencesStore.setReflectionDismissedDay(day) }
     }
 
     fun addMetric(type: MetricType, rawValue: String, note: String): Boolean {
         val value = rawValue.toDoubleOrNull()
         if (!metricEngine.validate(type, value)) return false
-        viewModelScope.launch { repository.addMetric(type, value, note) }
+        viewModelScope.launch { repository.addMetric(type, value, HealthRepository.manualNote(note)) }
         return true
     }
 
@@ -1381,7 +1664,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun completeWorkout(type: WorkoutType, planned: Int, completed: Int, rpe: Int, pain: Boolean) {
-        viewModelScope.launch { repository.addWorkout(type, planned, completed, rpe, pain) }
+        recordWorkout(WorkoutLog(type, planned, completed, rpe, pain))
     }
 
     /**
@@ -1390,14 +1673,33 @@ class MainViewModel @Inject constructor(
      * deloads next week's plan, closing the coach→do→adapt loop.
      */
     fun logExerciseDebrief(activity: DailyActivity, actualMinutes: Int, rpe: Int, pain: Boolean) {
-        viewModelScope.launch {
-            repository.addWorkout(
+        recordWorkout(
+            WorkoutLog(
                 type = workoutTypeFor(activity.category),
-                planned = activity.estimatedMinutes,
-                completed = actualMinutes.coerceIn(1, 300),
+                plannedMinutes = activity.estimatedMinutes,
+                completedMinutes = actualMinutes.coerceIn(1, 300),
                 rpe = rpe.coerceIn(1, 10),
-                pain = pain,
+                painFlag = pain,
             )
+        )
+    }
+
+    /** Both log paths must reflect a gentler plan even when the device cannot reach WHOOP. */
+    private fun recordWorkout(log: WorkoutLog) {
+        if (erasing) return
+        val generation = repository.erasureGeneration
+        viewModelScope.launch {
+            val current = synced.value
+            val revised = dailyPlanSync.logWorkout(log, generation, current.readiness, current.latestSnapshot) ?: return@launch
+            val day = log.completedAt.toEpochDay()
+            if (!revised.isCurrent(repository, generation) || day != today) return@launch
+            // This is a local change. Keep the original data source, sync timestamp and verdict.
+            synced.update { it.copy(plan = revised.plan, bedtime = revised.bedtime) }
+            revised.replacedReminderIds.forEach(reminderScheduler::cancelActivityReminder)
+            reminderScheduler.updateMorningWork(
+                revised, day, generation, repository, preferencesStore, whoopAuthManager, preserveRetry = true,
+            )
+            runCatching { NextActivityWidget().updateAll(appContext) }
         }
     }
 
@@ -1408,8 +1710,17 @@ class MainViewModel @Inject constructor(
     // --- Daily check-in actions ---
     fun completeActivity(id: String) {
         viewModelScope.launch {
-            repository.updateActivityStatus(id, ActivityStatus.DONE, completedAtMillis = System.currentTimeMillis())
+            resolveActivity(id, ActivityStatus.DONE)
             maybeRequestReview()
+        }
+    }
+
+    /** Serialize with delivery: a worker either posts first and is dismissed, or sees a resolved row. */
+    private suspend fun resolveActivity(id: String, status: ActivityStatus) {
+        repository.writeUnlessErasedSince(repository.erasureGeneration) {
+            val completedAt = if (status == ActivityStatus.DONE) System.currentTimeMillis() else null
+            repository.updateActivityStatus(id, status, completedAtMillis = completedAt)
+            reminderScheduler.cancelActivityReminder(id)
         }
     }
 
@@ -1451,10 +1762,7 @@ class MainViewModel @Inject constructor(
             // Snooze means "remind me later", so schedule the later.
             if (activity != null) {
                 reminderScheduler.scheduleActivityReminder(
-                    activityId = id,
-                    title = "Back on: ${activity.title}",
-                    body = "~${activity.estimatedMinutes} min. ${activity.whyItMatters}",
-                    triggerAtMillis = wakeAtMillis,
+                    activity.copy(status = ActivityStatus.SNOOZED, snoozedUntilMillis = wakeAtMillis),
                 )
                 _messages.send(
                     UserMessage(
@@ -1470,7 +1778,7 @@ class MainViewModel @Inject constructor(
     fun skipActivity(id: String) {
         val activity = uiState.value.todayActivities.firstOrNull { it.id == id }
         viewModelScope.launch {
-            repository.updateActivityStatus(id, ActivityStatus.SKIPPED)
+            resolveActivity(id, ActivityStatus.SKIPPED)
             if (activity != null) {
                 _messages.send(
                     UserMessage(
@@ -1516,18 +1824,26 @@ class MainViewModel @Inject constructor(
      */
     fun undoActivityAction(token: UndoToken) {
         viewModelScope.launch {
-            reminderScheduler.cancelActivityReminder(token.activityId)
-            if (token.removeOnUndo) {
-                repository.removeActivity(token.activityId)
-                return@launch
+            val generation = repository.erasureGeneration
+            repository.writeUnlessErasedSince(generation) {
+                reminderScheduler.cancelActivityReminder(token.activityId)
+                if (token.removeOnUndo) {
+                    repository.removeActivity(token.activityId)
+                    return@writeUnlessErasedSince
+                }
+                repository.updateActivityStatus(
+                    id = token.activityId,
+                    status = token.previousStatus,
+                    completedAtMillis = token.previousCompletedAtMillis,
+                    snoozedUntilMillis = token.previousSnoozedUntilMillis,
+                    scheduledEpochMinute = token.previousScheduledEpochMinute,
+                )
+                // Restoring a future snooze or time slot restores its reminder, too.
+                val restored = repository.activitiesForDay(today).firstOrNull { it.id == token.activityId }
+                if (restored != null && generation == repository.erasureGeneration) {
+                    reminderScheduler.scheduleActivityReminder(restored)
+                }
             }
-            repository.updateActivityStatus(
-                id = token.activityId,
-                status = token.previousStatus,
-                completedAtMillis = token.previousCompletedAtMillis,
-                snoozedUntilMillis = token.previousSnoozedUntilMillis,
-                scheduledEpochMinute = token.previousScheduledEpochMinute,
-            )
         }
     }
 
@@ -1582,10 +1898,7 @@ class MainViewModel @Inject constructor(
                 scheduledEpochMinute = slot.startEpochMinute,
             )
             reminderScheduler.scheduleActivityReminder(
-                activityId = id,
-                title = "Time for: ${activity.title}",
-                body = "~${activity.estimatedMinutes} min. ${activity.whyItMatters}",
-                triggerAtMillis = slot.startEpochMinute * 60_000L,
+                activity.copy(status = ActivityStatus.RESCHEDULED, scheduledEpochMinute = slot.startEpochMinute),
             )
             _messages.send(
                 UserMessage(
@@ -1606,33 +1919,104 @@ class MainViewModel @Inject constructor(
     }
 
     // --- Integration consent ---
-    fun connectWhoop() {
-        viewModelScope.launch {
-            repository.setConnection(
-                provider = IntegrationProvider.WHOOP,
-                status = ConnectionStatus.CONNECTED,
-                scopes = "read:recovery read:sleep read:workout read:cycles read:profile offline",
-                accountLabel = if (whoopClient.isMock) appContext.getString(R.string.sample_data_a11y) else null,
-            )
+    /** The only entry to browser consent. An offline build can only enable the local example. */
+    fun beginWhoopConnection(): Intent? {
+        if (erasing || whoopAuthManager.connecting.value || whoopAuthManager.connected.value ||
+            importJob?.isActive == true || authJob?.isActive == true
+        ) return null
+        if (whoopAuthManager.isAvailable) {
+            return whoopAuthManager.authorizationIntent().also { intent ->
+                if (intent == null) _messages.trySend(UserMessage(R.string.connections_sign_in_unavailable))
+            }
+        }
+        val generation = repository.erasureGeneration
+        authJob = viewModelScope.launch {
+            repository.writeUnlessErasedSince(generation) {
+                if (!preferencesStore.onboardingComplete.first() || whoopCycleDao.cycleCount() != 0) return@writeUnlessErasedSince false
+                preferencesStore.setSampleDataEnabled(true)
+                repository.setConnection(
+                    IntegrationProvider.WHOOP, ConnectionStatus.CONNECTED,
+                    scopes = "sample", accountLabel = appContext.getString(R.string.sample_data_a11y),
+                )
+                repository.invalidateWhoopSource()
+                true
+            }?.takeIf { it } ?: return@launch
+            refreshAfterSourceChange(generation)
+        }
+        return null
+    }
+
+    fun cancelWhoopSignIn(browserUnavailable: Boolean = false) {
+        if (!whoopAuthManager.connecting.value) return
+        whoopAuthManager.cancelAuthorization()
+        _messages.trySend(UserMessage(if (browserUnavailable) R.string.connections_sign_in_unavailable
+            else R.string.connections_sign_in_cancelled))
+    }
+
+    fun finishWhoopSignIn(data: Intent?) {
+        if (erasing || !whoopAuthManager.connecting.value || authJob?.isActive == true) return
+        val generation = repository.erasureGeneration
+        authJob = viewModelScope.launch {
+            val result = whoopAuthManager.handleAuthResponse(data)
+            if (generation != repository.erasureGeneration) return@launch
+            if (result.isFailure) {
+                _messages.send(UserMessage(R.string.connections_sign_in_failed))
+                return@launch
+            }
+            val saved = repository.writeUnlessErasedSince(generation) {
+                if (!preferencesStore.onboardingComplete.first() || !whoopAuthManager.isConnected()) {
+                    return@writeUnlessErasedSince false
+                }
+                repository.setConnection(
+                    IntegrationProvider.WHOOP, ConnectionStatus.CONNECTED,
+                    scopes = WhoopConfig.DEFAULT_SCOPES.joinToString(" "), accountLabel = "WHOOP",
+                )
+                repository.invalidateWhoopSource()
+                true
+            }
+            if (saved == true && whoopAuthManager.isConnected()) refreshAfterSourceChange(generation)
         }
     }
 
-    fun disconnectWhoop() {
-        viewModelScope.launch {
-            val generation = repository.erasureGeneration
-            whoopAuthManager.disconnect() // clears stored tokens, matching the privacy policy
-            // Disconnect stops the source: imported cycles/workouts are removed so syncs fall
-            // back to labeled sample data. Normalized readings stay as the user's history —
-            // disconnect never silently destroys data; deletion lives in Privacy.
+    private suspend fun refreshAfterSourceChange(generation: Long) {
+        if (generation != repository.erasureGeneration) return
+        reminderScheduler.cancelMorningRefresh()
+        refreshJob?.cancel()
+        refreshPlan(forceReseed = true, erasureGeneration = generation)
+    }
+
+    fun disconnectWhoop(action: WhoopDisconnect) {
+        val generation = repository.erasureGeneration
+        if (erasing || (action != WhoopDisconnect.SIGN_OUT && whoopAuthManager.connected.value)) return
+        if (whoopImportState.value?.inProgress == true) return
+        authJob?.cancel()
+        refreshJob?.cancel()
+        // A disabled build may still have an encrypted session from a personal install.
+        // An explicit disconnect must not let that session revive on a later update.
+        if (action == WhoopDisconnect.SIGN_OUT) whoopAuthManager.disconnect()
+        else whoopAuthManager.clearLocalSession()
+        reminderScheduler.cancelMorningRefresh()
+        authJob = viewModelScope.launch {
             val cleared = repository.writeUnlessErasedSince(generation) {
-                repository.clearImportedWhoopSource()
-                repository.setConnection(IntegrationProvider.WHOOP, ConnectionStatus.NOT_CONNECTED)
+                // Disconnecting live access never removes a separately imported file. Removing
+                // an import is a second, explicitly confirmed action with a different warning.
+                if (action == WhoopDisconnect.REMOVE_IMPORT) repository.clearImportedWhoopSource()
+                else repository.invalidateWhoopSource()
+                preferencesStore.recordVerdictSource(today, WhoopSource.NONE)
+                val imported = whoopCycleDao.cycleCount() > 0
+                if (imported) {
+                    repository.setConnection(IntegrationProvider.WHOOP, ConnectionStatus.CONNECTED, "csv:cycles", "CSV import")
+                } else {
+                    preferencesStore.setSampleDataEnabled(false)
+                    repository.setConnection(IntegrationProvider.WHOOP, ConnectionStatus.NOT_CONNECTED)
+                    repository.clearOpenPlan(today).forEach(reminderScheduler::cancelActivityReminder)
+                }
+                true
             }
-            // Erased meanwhile: erasure already removed the source and the connection, and wrote
-            // its own audit marker — writing a fresh connection row now would undo part of it.
-            if (cleared == null) return@launch
-            cancelPendingActivityReminders()
-            refreshPlan(forceReseed = true, erasureGeneration = generation)
+            if (cleared != true || generation != repository.erasureGeneration) return@launch
+            whoopImportState.value = null
+            synced.value = SyncedDay()
+            refreshAfterSourceChange(generation)
         }
     }
 
@@ -1654,67 +2038,126 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun saveReminder(
-        id: String,
-        title: String,
-        body: String,
-        hour: Int,
-        minute: Int,
-        enabled: Boolean,
-        frequency: ReminderFrequency = ReminderFrequency.DAILY,
-        daysOfWeekMask: Int = 127,
-    ) {
+    /** Consume the temporary picker grant immediately; only the private stream copy survives. */
+    fun stageProfilePhoto(uri: Uri) {
+        runProfilePhotoOperation { generation ->
+            profilePhotoStore.cancelCrop(generation)
+            val source = requireNotNull(appContext.contentResolver.openInputStream(uri)) { "Unreadable photo" }
+                .use { profilePhotoStore.stage(it, generation) }
+            profilePhotoState.value.copy(cropSource = source, isWorking = false, hasError = false)
+        }
+    }
+
+    fun saveProfilePhotoCrop(crop: ProfileCrop) {
+        runProfilePhotoOperation { generation ->
+            val photo = profilePhotoStore.saveCrop(crop, generation)
+            ProfilePhotoUiState(photo = photo, hasSavedPhoto = true)
+        }
+    }
+
+    fun cancelProfilePhotoCrop() {
+        runProfilePhotoOperation { generation ->
+            profilePhotoStore.cancelCrop(generation)
+            profilePhotoStore.restore()
+        }
+    }
+
+    fun removeProfilePhoto() {
+        runProfilePhotoOperation { generation ->
+            profilePhotoStore.remove(generation)
+            ProfilePhotoUiState()
+        }
+    }
+
+    private fun runProfilePhotoOperation(operation: (Long) -> ProfilePhotoUiState) {
+        val generation = profilePhotoStore.invalidate()
+        profilePhotoJob?.cancel()
+        profilePhotoState.update { it.copy(isWorking = true, hasError = false) }
+        profilePhotoJob = viewModelScope.launch {
+            try {
+                profilePhotoState.value = withContext(Dispatchers.IO) { operation(generation) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Do not expose provider paths, metadata or exception text. Errors show initials;
+                // a previous saved JPEG stays intact and can be recovered on a later attempt.
+                if (profilePhotoStore.generation == generation) {
+                    profilePhotoState.update { it.copy(photo = null, cropSource = null, isWorking = false, hasError = true) }
+                }
+            }
+        }
+    }
+
+    private fun openLocalData() {
+        access.value = LocalAccess.CHECKING
         viewModelScope.launch {
-            val canEnable = !enabled || reminderScheduler.hasNotificationPermission()
-            if (!canEnable) preferencesStore.setNotificationPermissionDenied(true)
-            val reminder = ReminderEntity(
-                id = id,
-                title = title,
-                body = body,
-                hour = hour,
-                minute = minute,
-                enabled = enabled && canEnable,
-                frequency = frequency,
-                daysOfWeekMask = daysOfWeekMask,
-            )
-            repository.upsertReminder(reminder)
-            reminderScheduler.schedule(reminder)
+            val pending = try {
+                preferencesStore.erasurePending.first()
+            } catch (_: java.io.IOException) {
+                access.value = LocalAccess.RETRY_OPEN
+                return@launch
+            }
+            if (pending) {
+                deleteAllLocalData()
+                return@launch
+            }
+            access.value = LocalAccess.READY
+            runProfilePhotoOperation { profilePhotoStore.restore() }
+            loadToday()
+        }
+    }
+
+    internal fun retryLocalAccess() {
+        when (access.value) {
+            LocalAccess.RETRY_DELETE -> deleteAllLocalData()
+            LocalAccess.RETRY_OPEN -> openLocalData()
+            else -> Unit
         }
     }
 
     fun deleteAllLocalData() {
+        if (access.value !in setOf(LocalAccess.READY, LocalAccess.CHECKING, LocalAccess.RETRY_DELETE)) return
+        access.value = LocalAccess.DELETING
         // Marked first, synchronously, before the slow teardown below: from here every sync,
         // import, disconnect or worker that began earlier is refused — its writes by the store,
         // its reminders by the check right before each one — not only once the wipe takes the lock.
         repository.beginErasure()
+        profilePhotoStore.invalidate()
+        profilePhotoJob?.cancel()
+        profilePhotoState.value = ProfilePhotoUiState()
         // A sync or import already running must not refill the store once it is emptied: stop
         // them now. The store lock and erasure generation catch whatever slips past — the
         // background worker's sync, a refresh started meanwhile (HealthRepository.writeUnlessErasedSince).
         refreshJob?.cancel()
         importJob?.cancel()
+        authJob?.cancel()
+        whoopAuthManager.cancelAuthorization()
+        resetTransientState()
         viewModelScope.launch {
-            // Erasure-grade: disarm every scheduled job (or the plan-refresh worker would
-            // repopulate the emptied DB), purge WorkManager's own DB, dismiss shown notifications.
-            reminderScheduler.purgeAllForErasure()
-            // Full deletion includes any OAuth tokens, per the privacy policy.
-            whoopAuthManager.disconnect()
-            calendarAuthManager.disconnect()
-            repository.deleteAllLocalData()
-            // Once more now the store is empty: a writer already past its last check when the
-            // erasure began (the worker runs off the main thread) may have armed a reminder above.
-            reminderScheduler.purgeRemindersAfterErasure()
-            preferencesStore.clear()
-            preferencesStore.setDemoSeedCompleted(true)
-            // The erased numbers must leave the screen too: these caches live in the ViewModel,
-            // not the database, so without this the readiness ring keeps drawing the recovery
-            // score the user just deleted.
-            resetTransientState()
-            // A shared export is the user's own copy, but the staging file we wrote into cacheDir
-            // is ours — erasure includes it.
-            runCatching { java.io.File(appContext.cacheDir, "exports").deleteRecursively() }
-            // The home-screen widget must not keep rendering the deleted plan; with the DB empty
-            // it falls back to its neutral state. Glance failure must never break erasure.
-            runCatching { NextActivityWidget().updateAll(appContext) }
+            // Finish a confirmed request even if the activity closes. After process death
+            // openLocalData reads the durable marker before allowing another onboarding.
+            withContext(NonCancellable) {
+                try {
+                    preferencesStore.eraseLocalData {
+                        whoopAuthManager.clearLocalSession()
+                        calendarAuthManager.clearLocalSession()
+                        reminderScheduler.purgeAllForErasure()
+                        repository.deleteAllLocalData()
+                        withContext(Dispatchers.IO) {
+                            profilePhotoStore.remove()
+                            val exports = java.io.File(appContext.cacheDir, "exports")
+                            check(!exports.exists() || exports.deleteRecursively())
+                        }
+                        // Sweep again for work already past a cancellation check.
+                        reminderScheduler.purgeRemindersAfterErasure()
+                    }
+                    resetTransientState()
+                    access.value = LocalAccess.READY
+                    runCatching { NextActivityWidget().updateAll(appContext) }
+                } catch (_: Exception) {
+                    access.value = LocalAccess.RETRY_DELETE
+                }
+            }
         }
     }
 

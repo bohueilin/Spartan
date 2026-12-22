@@ -2,6 +2,8 @@ package com.spartan.ui
 
 import com.spartan.data.local.MetricEntryEntity
 import com.spartan.data.repository.HealthRepository
+import com.spartan.data.local.TargetEntity
+import com.spartan.ui.screens.isDemoTarget
 import com.spartan.domain.engine.AvoidOption
 import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.PendingReason
@@ -14,13 +16,16 @@ import com.spartan.domain.engine.WeeklyDecision
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.DailyReflection
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.MetricReading
+import com.spartan.ui.screens.forDisplay
+import com.spartan.ui.screens.forAssessments
+import com.spartan.ui.screens.forTrends
 import com.spartan.domain.model.PlannedWorkout
 import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.ReflectionMood
 import com.spartan.domain.model.WeeklyPlan
 import com.spartan.domain.model.WhoopSnapshot
-import com.spartan.domain.model.WorkoutLog
 import com.spartan.domain.model.WorkoutType
 import com.spartan.domain.usecase.DailyPlanSync
 import com.spartan.ui.screens.MIN_WEEKLY_SLOT_MINUTES
@@ -34,7 +39,6 @@ import com.spartan.ui.screens.completesWeeklyReview
 import com.spartan.ui.screens.habitSessionsThisWeek
 import com.spartan.ui.screens.importedAtMillis
 import com.spartan.ui.screens.lastReflectionMood
-import com.spartan.ui.screens.sessionsThisWeek
 import com.spartan.ui.screens.swapAvoidedSessions
 import com.spartan.ui.screens.todayVerdict
 import com.spartan.ui.widget.WidgetVerdict
@@ -56,6 +60,33 @@ import java.time.LocalDate
  * constraints, the reflection pre-fill, and the widget's verdict line.
  */
 class TodayStateTest {
+    @Test
+    fun legacySeedTargetsAreNotUserPreferences() {
+        val seed = TargetEntity(metricType = MetricType.RESTING_HEART_RATE, maxValue = 60.0, note = "Personal fitness target")
+        assertTrue(seed.isDemoTarget())
+        assertFalse(seed.copy(note = "My target").isDemoTarget())
+        assertFalse(seed.copy(maxValue = 61.0).isDemoTarget())
+    }
+
+    @Test
+    fun history_filtersBySourceBeforeLimitingAndKeepsEditableMissingValues() {
+        val day = LocalDate.ofEpochDay(20000)
+        fun reading(note: String, value: Double?, date: LocalDate = day) =
+            MetricReading(MetricType.RECOVERY_SCORE, value, date, note)
+        val demo = reading("Seed demo data", 89.0)
+        val sample = reading(HealthRepository.SAMPLE_WHOOP_NOTE, 74.0)
+        val real = reading("WHOOP", 52.0)
+        val manual = reading("", 68.0)
+        val pending = reading("", null)
+        val future = reading("", 81.0, day.plusDays(1))
+        val bad = reading("", Double.NaN)
+        val rows = listOf(demo, sample, real, manual, pending, future, bad)
+        assertEquals(listOf(real, manual, pending, future, bad), rows.forDisplay(sample = false))
+        assertEquals(listOf(demo, sample, manual), rows.forDisplay(sample = true).forTrends(day.toEpochDay()))
+        assertEquals(listOf(real, manual), rows.forDisplay(sample = false).forTrends(day.toEpochDay()))
+        assertEquals(listOf(real, manual, pending), rows.forDisplay(sample = false).forAssessments(day.toEpochDay()))
+    }
+
 
     private val today = 20_000L
 
@@ -146,36 +177,50 @@ class TodayStateTest {
         assertFalse(completesWeeklyReview(WeeklyDecision.CHANGE))
     }
 
-    // --- Habit-goal sessions this week ---
-
-    private fun log(type: WorkoutType, daysAgo: Long) = WorkoutLog(
-        type = type, plannedMinutes = 30, completedMinutes = 30, rpe = 5, painFlag = false,
-        completedAt = LocalDate.ofEpochDay(today - daysAgo),
-    )
+    // --- Habit-goal sessions this week: per day, the larger source; then the seven days added ---
 
     @Test
-    fun sessionsThisWeek_countsTodayAndTheSixDaysBefore() {
-        val logs = listOf(
-            log(WorkoutType.ZONE_2, daysAgo = 0),
-            log(WorkoutType.STRENGTH, daysAgo = 6),
-            log(WorkoutType.ZONE_2, daysAgo = 7), // eight days back: last week
-            log(WorkoutType.STRENGTH, daysAgo = -1), // tomorrow: not logged yet
-            log(WorkoutType.MOBILITY, daysAgo = 2),
-            log(WorkoutType.MOBILITY, daysAgo = 8),
-        )
-
-        assertEquals(2, sessionsThisWeek(logs, today, TRAINING_WORKOUTS))
-        assertEquals(1, sessionsThisWeek(logs, today, RECOVERY_WORKOUTS))
-        assertEquals(0, sessionsThisWeek(emptyList(), today, TRAINING_WORKOUTS))
+    fun habitSessions_creditACheckOffAndALogOnDifferentDays() {
+        // A Monday check-off and a Wednesday logged workout are two sessions, not one.
+        assertEquals(2, habitSessionsThisWeek(mapOf(today - 4 to 1), mapOf(today - 2 to 1), today))
     }
 
     @Test
-    fun habitSessions_creditCheckOffsAndLogs_neverTheSameSessionTwice() {
-        // Three check-offs, two of them debriefed into logs: three sessions, not five.
-        assertEquals(3, habitSessionsThisWeek(checkOffs = 3, logged = 2))
-        // Sessions logged outside Today still count when nothing was checked off.
-        assertEquals(2, habitSessionsThisWeek(checkOffs = 0, logged = 2))
-        assertEquals(0, habitSessionsThisWeek(checkOffs = 0, logged = 0))
+    fun habitSessions_aMixedWeek_addsEachDaysLargerSource() {
+        val checkOffs = mapOf(today - 6 to 1, today - 4 to 2, today - 1 to 1)
+        val logged = mapOf(today - 6 to 1, today - 5 to 1, today - 4 to 1, today to 2)
+        // 1 + 1 + 2 + 1 + 2, where the larger of the two weekly totals said 5.
+        assertEquals(7, habitSessionsThisWeek(checkOffs, logged, today))
+    }
+
+    @Test
+    fun habitSessions_aDebriefedCheckOffCountsOnce_twoChecksWithOneLogAreTwo() {
+        // A debriefed check-off is in both sources on its day: one session, not two.
+        assertEquals(1, habitSessionsThisWeek(mapOf(today to 1), mapOf(today to 1), today))
+        assertEquals(2, habitSessionsThisWeek(mapOf(today to 2), mapOf(today to 1), today))
+        assertEquals(2, habitSessionsThisWeek(mapOf(today to 1), mapOf(today to 2), today))
+        assertEquals(0, habitSessionsThisWeek(emptyMap(), emptyMap(), today))
+    }
+
+    @Test
+    fun habitSessions_countOnlyTodayAndTheSixDaysBefore() {
+        // Eight days back is last week, and a row dated tomorrow is not in this one.
+        val checkOffs = mapOf(today - 7 to 3, today - 6 to 1, today + 1 to 2)
+        assertEquals(2, habitSessionsThisWeek(checkOffs, mapOf(today - 7 to 1, today to 1), today))
+    }
+
+    @Test
+    fun habitSessions_unrelatedSameDaySessionsFromTwoSources_countOnce_byDesign() {
+        // The documented limit: nothing links a log to a check-off, so a wind-down checked off and an
+        // unrelated mobility session logged from the Training week on the same day read as one.
+        assertEquals(1, habitSessionsThisWeek(mapOf(today to 1), mapOf(today to 1), today))
+    }
+
+    @Test
+    fun habitSessions_oneSessionRecordedOnTwoDays_countsTwice_byDesign() {
+        // The other documented limit: a session checked off yesterday and logged today (a debrief
+        // saved after midnight, or a Training-week log entered the next day) reads as two.
+        assertEquals(2, habitSessionsThisWeek(mapOf(today - 1 to 1), mapOf(today to 1), today))
     }
 
     @Test
@@ -185,6 +230,10 @@ class TodayStateTest {
         assertTrue(ActivityCategory.RECOVERY in RECOVERY_CATEGORIES)
         assertTrue(ActivityCategory.SLEEP in RECOVERY_CATEGORIES)
         assertFalse(ActivityCategory.STRENGTH in RECOVERY_CATEGORIES)
+        assertEquals(setOf(ActivityCategory.MOBILITY, ActivityCategory.RECOVERY, ActivityCategory.SLEEP), RECOVERY_CATEGORIES)
+        // Logged types: the Training week's RECOVERY and REVIEW logs count for neither family.
+        assertEquals(setOf(WorkoutType.ZONE_2, WorkoutType.STRENGTH), TRAINING_WORKOUTS)
+        assertEquals(setOf(WorkoutType.MOBILITY), RECOVERY_WORKOUTS)
     }
 
     // --- Tonight's bedtime (shared by the sync's sleep anchor and Today's card) ---

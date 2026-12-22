@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wellness_professional_prompt">For questions about your readings, speak with a healthcare professional.</string>
+    <string name="status_recorded">Recorded</string>
+    <string name="privacy_read_policy">Read privacy policy</string>
+    <string name="privacy_policy_unconfigured">The public privacy policy link is not configured in this build.</string>
+    <string name="privacy_policy_open_failed">The privacy policy could not be opened. Please try again when a browser is available.</string>
+    <string name="connections_whoop_import_body">Import the CSV files from your WHOOP data export to build a plan from your recorded history. Processing stays on this device. Live WHOOP sign-in is not available in this version.</string>
+    <string name="connections_import_data_summary">Recovery, sleep, strain, workouts and journal entries from the files you select</string>
+    <string name="connections_calendar_sample_body">Explore scheduling with example free/busy times. This sample calendar does not read or write your Google Calendar.</string>
+    <string name="connections_sample_availability">Example availability only — no account access</string>
+    <string name="connections_import_note">Import your WHOOP data export or explore with clearly labeled sample data. Live sign-in is not available in this version. You can disconnect or delete your local data anytime.</string>
+</resources>

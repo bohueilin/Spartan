@@ -41,6 +41,42 @@ class WhoopCsvParserTest {
     private fun day(iso: String): Long = LocalDate.parse(iso).toEpochDay()
 
     @Test
+    fun malformedNumericValues_areAbsentAndCannotBecomeAZeroScoreOrAnInfiniteTrend() {
+        val parsed = WhoopCsvParser.parse(
+            "Cycle start time,Recovery score %,Sleep performance %,Heart rate variability (ms),Asleep duration (min),Sleep debt (min)\n" +
+                "2026-02-24 01:00:00,NaN,Infinity,-Infinity,NaN,0\n" +
+                "2026-02-25 01:00:00,101,-1,42,420,-5",
+        )!!.cycles
+        assertNull(parsed.first().recoveryScore)
+        assertNull(parsed.first().sleepPerformance)
+        assertNull(parsed.first().hrvMs)
+        assertNull(parsed.first().sleepDurationHours)
+        assertEquals(0.0, parsed.first().sleepDebtHours!!, 0.0)
+        assertNull(parsed.last().recoveryScore)
+        assertNull(parsed.last().sleepPerformance)
+        assertNull(parsed.last().sleepDebtHours)
+        assertEquals(42.0, parsed.last().hrvMs!!, 0.0)
+    }
+
+    @Test
+    fun invalidWorkoutDurations_doNotCreateSessionsOrMinutes() {
+        val rows = WhoopCsvParser.parse(
+            "Workout start time,Duration (min),Activity name\n" +
+                listOf("NaN", "Infinity", "-1", "1e20", "24").joinToString("\n") { "2026-02-24 08:00:00,$it,Walk" },
+        )!!.workouts
+        assertEquals(listOf(24), rows.map { it.durationMinutes })
+    }
+
+    @Test
+    fun missingJournalAnswers_doNotBecomeExplicitNo() {
+        val rows = WhoopCsvParser.parse(
+            "Cycle start time,Question text,Answered yes\n" +
+                "2026-02-24 08:00:00,Caffeine?,\n2026-02-25 08:00:00,Caffeine?,false",
+        )!!.journal
+        assertEquals(listOf(false), rows.map { it.answeredYes })
+    }
+
+    @Test
     fun parse_detectsAllFourKinds() {
         assertEquals(WhoopCsvKind.PHYSIOLOGICAL_CYCLES, WhoopCsvParser.parse(cyclesHeader)?.kind)
         assertEquals(WhoopCsvKind.SLEEPS, WhoopCsvParser.parse(sleepsHeader)?.kind)

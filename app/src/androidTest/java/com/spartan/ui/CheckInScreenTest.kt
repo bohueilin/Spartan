@@ -6,10 +6,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.unit.dp
 import com.spartan.MainActivity
@@ -41,10 +40,11 @@ class CheckInScreenTest {
      * A cold start shows the system splash before `setContent` attaches, so the very first test
      * after an install can query the tree before any hierarchy exists. Wait it out.
      */
-    private fun awaitComposeHierarchy() {
+    private fun awaitEntryScreen() {
         composeRule.waitUntil(20_000) {
-            runCatching { composeRule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() }
-                .getOrDefault(false)
+            runCatching {
+                composeRule.onAllNodes(hasText("Explore a sample day") or hasText("SAMPLE DATA")).fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
         }
     }
 
@@ -56,38 +56,41 @@ class CheckInScreenTest {
      * to what a test asserts instead of assuming it is on screen. False until the list and the node
      * exist, so it can be polled while the first sync settles.
      */
-    private fun scrollTodayTo(matcher: SemanticsMatcher): Boolean = runCatching {
+    private fun scrollListTo(matcher: SemanticsMatcher): Boolean = runCatching {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(matcher)
     }.isSuccess
 
     // 20s: the first sync after a cold install is slow on a software-rendered CI emulator.
     private fun awaitTodaysPlan() {
-        composeRule.waitUntil(20_000) { scrollTodayTo(hasText("Today's plan")) }
+        composeRule.waitUntil(20_000) { scrollListTo(hasText("Today's plan")) }
     }
 
     /** The first activity's checkbox, scrolled into view. */
     private fun firstActivityCheckbox(): SemanticsNodeInteraction {
-        composeRule.waitUntil(20_000) { scrollTodayTo(activityCheckbox) }
+        composeRule.waitUntil(20_000) { scrollListTo(activityCheckbox) }
         return composeRule.onAllNodes(activityCheckbox).onFirst()
     }
 
     private fun completeOnboardingIfShown() {
-        awaitComposeHierarchy()
+        awaitEntryScreen()
         // Fresh installs land on onboarding; subsequent runs land on the check-in.
-        val onboarding = composeRule.onAllNodesWithText("Begin").fetchSemanticsNodes()
+        val onboarding = composeRule.onAllNodesWithText("Explore a sample day").fetchSemanticsNodes()
         if (onboarding.isNotEmpty()) {
-            composeRule.onNodeWithText("What should we call you?").performScrollTo().performTextInput("Tester")
-            // The onboarding form scrolls; Begin can sit below the fold on shorter screens.
-            composeRule.onNodeWithText("Begin").performScrollTo().performClick()
+            composeRule.onNodeWithText("What should we call you?").assertDoesNotExist()
+            composeRule.onNodeWithText("Import my WHOOP export").performScrollTo().assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithText("Explore a sample day").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         }
     }
 
     @Test
     fun onboardingLeadsToDailyPlan_withSampleDataLabeled() {
         completeOnboardingIfShown()
+        // Honesty requirement: mock mode must be visibly labeled. The chip trails Today's title, the
+        // list's first item, so check it before scrolling to the plan (which can dispose the title).
+        composeRule.waitUntil(20_000) {
+            composeRule.onAllNodesWithText("SAMPLE DATA").fetchSemanticsNodes().isNotEmpty()
+        }
         awaitTodaysPlan()
-        // Honesty requirement: mock mode must be visibly labeled.
-        composeRule.onAllNodesWithText("SAMPLE DATA").onFirst().assertExists()
         // The plan is non-empty: at least one activity checkbox exists.
         firstActivityCheckbox().assertExists()
     }
@@ -120,15 +123,35 @@ class CheckInScreenTest {
         // The sample day's completed cycle scores 42: a Ready verdict, Yellow. Status is never colour
         // alone, so the card must say the word and the number in text. The verdict leads the list, so
         // it is on screen without scrolling (scrolling to the plan first could dispose it).
-        val verdict = "Yellow · 42%"
+        val verdict = hasText("Recovery · Yellow") and hasText("42%")
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithText(verdict).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodes(verdict).fetchSemanticsNodes().isNotEmpty()
         }
         // TalkBack hears the same verdict as one stop, with the provenance the chip shows sighted users.
-        composeRule.onNode(hasText(verdict) and hasContentDescription("Recovery Yellow, 42 percent", substring = true))
+        composeRule.onNode(verdict and hasContentDescription("Recovery Yellow, 42 percent", substring = true))
             .assertExists()
-        composeRule.onNode(hasText(verdict) and hasContentDescription("Sample data", substring = true))
+        composeRule.onNode(verdict and hasContentDescription("Sample data", substring = true))
             .assertExists()
+    }
+
+    @Test
+    fun insightSelectorsStayReachableAndTheRecoveryChartHasOneSummary() {
+        completeOnboardingIfShown()
+        composeRule.waitUntil(20_000) {
+            composeRule.onAllNodesWithText("Insights").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Insights").performClick()
+        for (filter in listOf("Month", "Recovery")) {
+            val selector = hasText(filter) and hasClickAction()
+            composeRule.waitUntil(20_000) { scrollListTo(selector) }
+            composeRule.onAllNodes(selector).onFirst().performScrollTo()
+                .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        }
+        val summary = hasContentDescription("Recovery ", substring = true) and
+            hasContentDescription("readings from", substring = true) and
+            hasContentDescription("your usual", substring = true)
+        composeRule.waitUntil(20_000) { scrollListTo(summary) }
+        composeRule.onNode(summary).assertExists()
     }
 
     @Test

@@ -4,7 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.work.WorkManager
+import com.spartan.data.local.PreferencesStore
 import com.spartan.diagnostics.DebugLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * Re-arms scheduling after an app update. WorkManager persists its own jobs across reboot, but a
@@ -14,10 +20,20 @@ import com.spartan.diagnostics.DebugLog
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        DebugLog.log("receiver", "package replaced — re-arming refresh")
-        val workManager = WorkManager.getInstance(context)
-        DailyPlanRefreshWorker.schedule(workManager)
-        EveningNudgeWorker.schedule(workManager)
-        DailyPlanRefreshWorker.refreshNow(workManager)
+        val application = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (!PreferencesStore(application).onboardingComplete.first()) return@launch
+                val workManager = WorkManager.getInstance(application)
+                DailyPlanRefreshWorker.schedule(workManager)
+                EveningNudgeWorker.schedule(workManager)
+                DailyPlanRefreshWorker.refreshNow(workManager)
+            } catch (_: IOException) {
+                DebugLog.log("receiver", "preferences unavailable, deferring until next open")
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }

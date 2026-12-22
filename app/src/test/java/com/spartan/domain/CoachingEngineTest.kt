@@ -70,6 +70,18 @@ class CoachingEngineTest {
     }
 
     @Test
+    fun safetyBanner_onlyCautionsALowRecoveryDay_neverRepeatsTheDisclaimer() {
+        val rest = engine.buildPlan(readiness(recovery = 25)).safetyBanner
+        assertNotNull(rest)
+        assertTrue(rest!!.contains("low-recovery day"))
+        assertNull(engine.buildPlan(readiness(recovery = 25).copy(isStale = true)).safetyBanner)
+        // Today carries the general "not medical advice" line once, as its own in-context line.
+        for (recovery in listOf(40, 60, 80)) {
+            assertNull("recovery $recovery", engine.buildPlan(readiness(recovery = recovery)).safetyBanner)
+        }
+    }
+
+    @Test
     fun primed_greenlightsAQualityStrengthSession() {
         val plan = engine.buildPlan(readiness(recovery = 80))
         assertEquals(ReadinessBand.PRIMED, plan.band)
@@ -89,12 +101,33 @@ class CoachingEngineTest {
     }
 
     @Test
+    fun trendCards_keepTheirRulesWithoutCallingOneNightOrStaleDataUsual() {
+        val prior = WhoopSnapshot(dateEpochDay = day - 1, hrvMs = 50.0, restingHeartRate = 60.0)
+        val latest = WhoopSnapshot(dateEpochDay = day, recoveryScore = 55, hrvMs = 40.0, restingHeartRate = 66.0)
+        val learning = ReadinessSnapshot.from(latest, listOf(prior))
+        val established = ReadinessSnapshot.from(latest, (1L..7L).map { prior.copy(dateEpochDay = day - it) })
+        for (snapshot in listOf(learning, established.copy(isStale = true))) {
+            val plan = engine.buildPlan(snapshot)
+            val breathing = plan.activities.single { it.ruleId == RuleIds.LOW_HRV_TREND }
+            val checkIn = plan.activities.single { it.ruleId == RuleIds.ELEVATED_RHR_TREND }
+            assertEquals("Slow breathing gives you a few quiet minutes to wind down tonight.", breathing.whyItMatters)
+            assertEquals("Take a moment to check how you slept and how you feel today.", checkIn.whyItMatters)
+        }
+        val current = engine.buildPlan(established).activities.single { it.ruleId == RuleIds.ELEVATED_RHR_TREND }
+        assertTrue(current.whyItMatters.contains("above your usual"))
+    }
+
+    @Test
     fun concerningRespiratoryRate_addsNonDiagnosticClinicianReferral() {
         val plan = engine.buildPlan(readiness(recovery = 55, resp = 19.0, respBase = 15.0))
         val referral = plan.activities.firstOrNull { it.ruleId == RuleIds.CLINICIAN_REFERRAL }
         assertNotNull(referral)
         assertEquals(ActivityPriority.REQUIRED, referral!!.priority)
         assertTrue(referral.instructions.joinToString(" ").contains("clinician", ignoreCase = true))
+        // A wellness check-in, never an illness signal: how you feel, in plain words.
+        assertEquals("Notice how you feel today — energy, sleep, anything unusual.", referral.instructions.first())
+        val said = (listOf(referral.title, referral.whyItMatters) + referral.instructions).joinToString(" ")
+        listOf("illness", "sick").forEach { assertFalse("\"$it\" in: $said", said.contains(it, ignoreCase = true)) }
     }
 
     @Test

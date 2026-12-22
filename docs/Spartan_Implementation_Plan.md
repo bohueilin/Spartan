@@ -398,7 +398,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
 
 ./gradlew --no-daemon :app:testDebugUnitTest
-./gradlew --no-daemon :app:connectedDebugAndroidTest   # instrumentation; needs an emulator/device
+./gradlew --no-daemon :app:connectedDebugAndroidTest   # instrumentation; only with a disposable emulator as the sole attached device: it runs on every attached device and removes the app
 ```
 
 ---
@@ -418,7 +418,8 @@ export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"   # add proxy flags o
 ```
 
 **Expected:** all three green on a clean checkout with **no** credentials, because the default build is
-mock-only. Instrumentation (`connectedDebugAndroidTest`) is run separately when an emulator is available.
+mock-only. Instrumentation (`connectedDebugAndroidTest`) is run separately, with a disposable emulator
+as the only attached device.
 Per-phase gate: Phase 0 must be green *before* Phase 1 files land; Phase 1 green with `USE_MOCK_* = true`;
 Phase 2 adds a live smoke test with real ids in `local.properties`.
 

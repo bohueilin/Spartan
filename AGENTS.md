@@ -8,6 +8,13 @@ recovery/sleep/strain and generates a rules-based daily activity plan, schedules
 and reminds the user. It handles sensitive health data, so privacy, safety, explainability, and user
 control are hard requirements. Canonical decisions: [docs/Spartan_Decisions.md](docs/Spartan_Decisions.md).
 
+For the Android v2 presentation, [docs/SPARTAN_ANDROID_V2_SPEC.md](docs/SPARTAN_ANDROID_V2_SPEC.md)
+is the current contract. Its general-wellness rules supersede the clinical-reference display
+examples below: do not render clinical classifications or population range bands. Show recorded
+values and trends against personal history, with generic healthcare-professional guidance.
+The original design package includes private health/profile references and must remain local;
+do not add ignored reference media to a public commit.
+
 ## Privacy Model
 
 - Local-first storage: on-device Room + DataStore; no cloud backend in the MVP.

@@ -1,7 +1,6 @@
 <resources>
-    <!-- Launcher + splash branding (OLED-dark canvas, single teal accent). -->
-    <color name="ic_launcher_background">#0A0F0E</color>
-    <color name="spartan_splash_background">#0A0F0E</color>
+    <color name="ic_launcher_background">#084D44</color>
+    <color name="spartan_splash_background">@color/ic_launcher_background</color>
     <!-- Window background follows the app theme; overridden in values-night. -->
-    <color name="spartan_window_background">#F6F8F8</color>
+    <color name="spartan_window_background">#FFFFFF</color>
 </resources>

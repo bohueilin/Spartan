@@ -6,10 +6,10 @@
 
 **Your daily readiness, decided.**
 
-*A personal health coach that reads your WHOOP recovery and hands you one disciplined,
-doable plan for today — with the reasons behind every action.*
+*An independent, founder-led general-wellness planner that turns exported wearable data
+and a personal goal into practical daily actions.*
 
-`Android · Kotlin/Compose` &nbsp;·&nbsp; `iOS · Swift/SwiftUI` &nbsp;·&nbsp; `Local-first` &nbsp;·&nbsp; `No accounts · No ads · No trackers`
+`Android · Kotlin/Compose` &nbsp;·&nbsp; `iOS · Swift/SwiftUI` &nbsp;·&nbsp; `Local-first` &nbsp;·&nbsp; `No Spartan account · No ads · No analytics SDK`
 
 </div>
 
@@ -28,46 +28,51 @@ Wearables are excellent at measuring and terrible at deciding. They hand you a r
 6 a.m. and leave the hard part — *so what should I actually do today?* — to you. Most people
 either ignore the data or over-train against it.
 
-**Spartan closes that gap.** Every morning it turns your recovery, sleep, strain, HRV, and resting
-heart rate into a short plan of 2–4 concrete activities: what to do, why it matters, how long it
-takes, and when to do it. Check things off, snooze them, or let Spartan find a free slot in your
-calendar. That's the whole app — deliberately.
+Spartan combines the readings you choose to import with your goal and the time you
+have available. Each action explains what to do, how long it takes and why it’s on
+your plan. Complete it, move it or skip it. The default calendar is a simulation.
 
-## What it does
+## What the Android app does
 
-| | |
-|---|---|
-| **Reads your body** | WHOOP recovery, sleep, strain, HRV, resting HR, respiratory rate — read-only, with your consent. **Import your WHOOP CSV export** (Settings → Connections) to run on your real data with zero credentials, or ship with clearly labeled sample data until you do. |
-| **Decides the day** | A transparent rules engine (not a black box) maps readiness to a plan: recovery days protect you, primed days green-light quality training, concerning vitals always suppress intensity and suggest a clinician — never a diagnosis. |
-| **Explains the numbers** | Tap any metric for plain-language education: what it is, what moves it, what a good pattern looks like. |
-| **Shows you how** | Every training activity links a **specific follow-along video**, curated from evidence-minded channels for adults ~40 starting out (Fitness Blender, Team Body Project, HASfit, Juice & Toya, growwithjo, Walk at Home, Yoga With Adriene, Caroline Girvan) — beginner, low-impact, well-cued. Picks are **ranked to your age and which metrics are off-target**: gentler, joint-friendly sessions lead when you're 40+ or a number needs to move. Each trainable metric has a "Train this metric" section that hands you the exact guided sessions. |
-| **Tracks the work** | Checking off a session takes a 5-second debrief (minutes, effort, pain) that *adapts next week's plan* — pain automatically deloads you. |
-| **Shows the payoff** | *"Where this can take you"*: conservative, capped ranges for resting HR, HRV, and recovery after 8 weeks, scaled to your actual consistency — illustrative planning estimates, never predictions or promises. |
-| **Nudges, never nags** | A 7:15 morning digest, a guilt-free 19:00 reminder only when activities remain, quiet hours respected, one tap from notification to plan. |
+Daybreak is the Android interface. On first launch, choose a WHOOP CSV export,
+explore a labeled sample day or continue without data. Set a goal from Progress.
+Name, height and age are optional in **You → Edit profile**.
 
-## Privacy is the architecture
+| Destination | What to expect |
+| --- | --- |
+| Today | A recovery verdict or a pending state, a short checkable plan, a reason for the day and optional activity steps |
+| Insights | One signal at a time, date filters, recorded values, trends and a comparison with your own history |
+| Progress | A goal, a seven-day summary with definitions, a review and a consistency strip |
+| You | An optional private photo, plan settings, source controls, reminders, display and privacy choices |
 
-Your health data never leaves your device. No Spartan servers, no accounts, no analytics, no
-advertising SDKs — self-audited against the [security & privacy checklist](docs/SECURITY_PRIVACY_CHECKLIST.md),
-which lists exactly what was checked. OAuth tokens live in hardware-backed encrypted storage;
-disconnecting an integration deletes its local tokens and asks the provider to revoke access; one
-tap deletes everything. All coaching text is templated by the rules engine — none of it is
-model-generated — and a small blocked-phrase **SafetyEngine** is a phrase-level regression guard
-over that authored copy, rejecting known unsafe phrasings (diagnosis, medication, training through
-pain). Details: [privacy policy](docs/PRIVACY_POLICY.md).
+## Privacy
 
-## Engineering, verified
+Records live in local Android storage. The default configuration uses sample data
+or user-selected exports. Spartan has no cloud backend or analytics SDK.
+Sharing an export, opening a video or submitting Play feedback involves another app
+or service. Release builds keep provider integrations off. A debug build can opt in
+with local configuration, and a live connection still needs consent.
+
+Removing an import deletes its raw records and turns sample data off; saved readings
+stay until a new import replaces them or you delete local data.
+**You → Privacy → Delete local data** removes
+local records, the private photo, stored tokens and scheduled work. Provider data,
+gallery originals and copies already shared remain outside Spartan’s control.
+See the [privacy policy draft](docs/PRIVACY_POLICY.md) and [store readiness checklist](docs/V2_STORE_READINESS.md).
+
+## Validation
 
 | Surface | Status |
 |---|---|
-| Android app (Kotlin · Compose · Hilt · Room) | **207 JVM unit/Robolectric tests (debug + release variants) + 5 instrumented tests on a Pixel 10 Pro XL, 0 failures · 0 lint errors · ~4.0 MB R8 release APK** |
-| iOS core (`ios/SpartanKit`, same rules & copy) | **89 tests · 30,895 assertions, 0 failures** via `swift run SpartanChecks` |
-| Coaching quality | An **eval harness generates 750+ plans** per run and asserts safety/correctness invariants on every one — identical on both platforms |
+| Android app (Kotlin · Compose · Hilt · Room) | See the [Daybreak build report](docs/DAYBREAK_BUILD.md) for this UI and the [Android build report](docs/ANDROID_BUILD_REPORT.md) for earlier sync and reminder validation. |
+| iOS core (`ios/SpartanKit`) | Run `swift run SpartanChecks` from `ios/SpartanKit` for separate iOS evidence. Android presentation and integration changes do not establish iOS parity. |
+| Coaching quality | Scenario tests exercise plan invariants and edge cases. Check each platform’s results separately. |
 | Domain metrics & rewards | A **[CoachingGym](docs/COACH_GYM.md)** grades every plan on readiness alignment, hard-gated safety, and coaching quality (0.35/0.25/0.40 weighted reward) across 600+ scripted scenarios. It is scenario-driven invariant/regression testing of safety and consistency, not evidence of health outcomes — and the eval/RL seam any future AI recommendation source is measured against |
 | CI | GitHub Actions: unit tests with a Kover coverage gate, lint, debug/release assembly, emulator instrumentation job, iOS `SpartanChecks` job — zero secrets needed |
 
-Reproduce the numbers: `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`,
-`./gradlew :app:connectedDebugAndroidTest` (device or emulator), and
+Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`,
+`./gradlew :app:connectedDebugAndroidTest` (only with a disposable emulator as the sole attached device: it runs on
+every attached device, resets the app and removes it), and
 `cd ios/SpartanKit && swift run SpartanChecks`.
 
 The iOS SwiftUI shell is source-complete and awaits its first Xcode build
@@ -93,18 +98,18 @@ Full walkthrough — emulator or device, CLI or Studio, plus a tour of what to i
 
 ## Status
 
-**1.0.0 — submission-ready on Android; on iOS the shared core is verified and the SwiftUI shell is
-source-complete but not yet compiled.** Runs on labeled sample data by
-default; **WHOOP CSV import brings your real data in with no credentials** (WHOOP app →
-App Settings → Data Export, then Settings → Connections → *Import WHOOP export*). The WHOOP and
-Google Calendar API clients and OAuth managers are built and flag-gated, but the in-app sign-in
-flow is not wired yet, so live sync still needs that step plus production registration.
+Android 1.1.0 is a local test build. Play submission remains blocked.
+After first launch, use **You → Data → Import WHOOP export** to update your readings.
+[Personal WHOOP sign-in](docs/ANDROID_PERSONAL_SYNC.md) requires a separately configured debug build.
+WHOOP automatic sync is disabled in release. The iOS shell has a separate validation path.
 
-> Spartan offers wellness and fitness guidance, not medical advice, and is not a medical device.
-> For any health concern, talk with a qualified clinician.
+> Spartan is a general-wellness planner. It is not a medical device and does not diagnose,
+> treat, cure, or prevent any medical condition. Consult a healthcare professional for
+> medical advice, diagnosis, or treatment.
 
 ## Brand & marketing
 
 - [Visual & Video Guide](docs/VISUAL_AND_VIDEO_GUIDE.md) — palette, screenshot shot list,
   app-preview storyboard, AI video-generation prompts, and the ffmpeg pipeline.
-- [Landing page](docs/brand/landing.html) — self-contained, uses the app's own tokens.
+- [Landing page](docs/brand/landing.html) — self-contained; its colors and type predate the
+  October 26 redesign, so it does not match the app yet.

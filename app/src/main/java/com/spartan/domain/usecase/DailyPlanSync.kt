@@ -5,7 +5,9 @@ import android.text.format.DateFormat
 import com.spartan.data.local.PreferencesStore
 import com.spartan.data.repository.HealthRepository
 import com.spartan.data.whoop.WhoopClient
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.diagnostics.DebugLog
+import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.BedtimePlan
 import com.spartan.domain.engine.CoachingEngine
 import com.spartan.domain.engine.CoachingOptions
@@ -19,8 +21,11 @@ import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.DailyPlan
 import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.WhoopSnapshot
+import com.spartan.domain.model.WorkoutLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import javax.inject.Inject
@@ -41,6 +46,19 @@ class DailyPlanSync @Inject constructor(
     private val preferencesStore: PreferencesStore,
     @param:ApplicationContext private val appContext: Context,
 ) {
+    /** A living activity can outlast the 04:00 worker. Update all of Today with its outcome,
+     * including the verdict and sleep target. No replay or second copy kept across screens. */
+    data class BackgroundUpdate(val day: Long, val erasureGeneration: Long, val outcome: Outcome)
+
+    private val updates = MutableSharedFlow<BackgroundUpdate>()
+    val backgroundUpdates = updates.asSharedFlow()
+
+    suspend fun syncInBackground(day: Long, generation: Long): Outcome {
+        val result = sync(day, erasureGeneration = generation)
+        if (result.isCurrent(repository, generation)) updates.emit(BackgroundUpdate(day, generation, result))
+        return result
+    }
+
     data class Outcome(
         val readiness: ReadinessSnapshot?,
         val plan: DailyPlan?,
@@ -55,16 +73,26 @@ class DailyPlanSync @Inject constructor(
          */
         val replacedHoldingPlan: Boolean = false,
         /**
-         * Replaced activities that had a snooze or reschedule reminder armed. The caller cancels
-         * them, or they would fire for items that are no longer in the plan.
+         * Replaced or set-aside activities whose pending or already-posted reminders the caller
+         * must dismiss, even when the activity itself remains part of the user's history.
          */
         val replacedReminderIds: List<String> = emptyList(),
+        /** Retire an earlier source's cached verdict too, even when the new fetch failed. */
+        val clearedPreviousPlan: Boolean = false,
         /**
          * True when all local data was erased while this sync was in flight: it wrote nothing, and
          * nothing it fetched may be shown — the user just deleted it. Not a failure (no retry).
          */
         val superseded: Boolean = false,
-    )
+        val source: WhoopSource = WhoopSource.NONE,
+        val usedImportFallback: Boolean = false,
+        val liveFailed: Boolean = false,
+        val sourceRevision: Long = 0,
+        val replacedForPain: Boolean = false,
+    ) {
+        fun isCurrent(repository: HealthRepository, generation: Long): Boolean =
+            !superseded && repository.erasureGeneration == generation && sourceRevision == repository.whoopRevision
+    }
 
     /**
      * [forceReseed] regenerates the day's not-yet-completed activities instead of keeping the
@@ -82,23 +110,65 @@ class DailyPlanSync @Inject constructor(
         forceReseed: Boolean = false,
         erasureGeneration: Long = repository.erasureGeneration,
     ): Outcome {
-        // Harmless after an erasure (there is nothing left to wake), so it needs no lock.
+        val revision = repository.whoopRevision
+        fun superseded() = erasureGeneration != repository.erasureGeneration || revision != repository.whoopRevision
+        val empty = Outcome(null, null, null, failed = false, sourceRevision = revision)
+        val discarded = empty.copy(superseded = true)
+        if (superseded()) return discarded
         repository.reactivateExpiredSnoozes()
-        val snapshots = runCatching { whoopClient.fetchRecentDays(7) }
-            .getOrElse {
-                if (it is CancellationException) throw it
-                DebugLog.log("sync", "fetch failed: ${it.javaClass.simpleName}")
-                return Outcome(null, null, null, failed = true)
-            }
-        if (snapshots.isEmpty()) {
-            DebugLog.log("sync", "fetch returned no data")
-            return Outcome(null, null, null, failed = true)
+        val response = try {
+            whoopClient.fetchWithSource(7)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            DebugLog.log("sync", "fetch failed: ${failure.javaClass.simpleName}")
+            null
         }
+        if (superseded()) return discarded
         return repository.writeUnlessErasedSince(erasureGeneration) {
-            persistAndPlan(dateEpochDay, forceReseed, snapshots)
-        } ?: Outcome(null, null, null, failed = false, superseded = true).also {
-            DebugLog.log("sync", "superseded: local data was erased mid-sync")
-        }
+            if (revision != repository.whoopRevision) return@writeUnlessErasedSince discarded
+            val previous = preferencesStore.planSource(dateEpochDay)
+                ?: WhoopSource.SAMPLE.takeIf { repository.hasSampleRecovery(dateEpochDay) }
+            val sampleDisabled = response?.source == WhoopSource.SAMPLE && !preferencesStore.sampleDataEnabled.first()
+            if (response == null || response.readings.isEmpty() || sampleDisabled) {
+                // An offline fetch must preserve a personal plan. It must never leave demo
+                // actions under a signed-out or personal heading after an in-place upgrade.
+                val source = response?.source?.takeUnless { sampleDisabled } ?: WhoopSource.NONE
+                val clear = (previous == WhoopSource.SAMPLE && source != WhoopSource.SAMPLE) ||
+                    (response != null && source == WhoopSource.NONE)
+                // A saved pain report applies even when signed out or when a live request
+                // succeeded without returning readings. Never restore an old training prompt.
+                val revised = if (hasRecentPain(dateEpochDay)) {
+                    localDeload(dateEpochDay, null, null)
+                } else null
+                val reminders = when {
+                    revised?.plan != null -> repository.reseedDailyPlan(revised.plan)
+                    clear -> repository.clearOpenPlan(dateEpochDay)
+                    else -> emptyList()
+                }
+                if (clear || response != null) preferencesStore.recordVerdictSource(
+                    dateEpochDay, if (clear) WhoopSource.NONE else previous ?: source, scored = false,
+                )
+                return@writeUnlessErasedSince empty.copy(
+                    failed = response == null, source = source, clearedPreviousPlan = clear, plan = revised?.plan,
+                    replacedForPain = revised != null,
+                    replacedReminderIds = reminders,
+                )
+            }
+            // Imports were normalized when the file was saved. Re-reading an old export
+            // offline must not replace newer values that arrived from the live source.
+            if (response.source != WhoopSource.IMPORT) repository.persistWhoopReadings(response.readings)
+            val sourceChanged = previous != null && previous != response.source
+            val outcome = persistAndPlan(dateEpochDay, forceReseed || sourceChanged, response.readings)
+            val ready = outcome.latestSnapshot?.let { it.dateEpochDay == dateEpochDay && it.recoveryScore != null } == true
+            preferencesStore.recordVerdictSource(dateEpochDay, response.source, scored = ready)
+            outcome.copy(
+                source = response.source,
+                usedImportFallback = response.usedImportFallback,
+                liveFailed = response.liveFailed,
+                sourceRevision = revision,
+            )
+        } ?: discarded
     }
 
     /** The write half of [sync], run under the store lock: persist, plan, seed. */
@@ -107,16 +177,85 @@ class DailyPlanSync @Inject constructor(
         forceReseed: Boolean,
         snapshots: List<WhoopSnapshot>,
     ): Outcome {
-        repository.persistWhoopReadings(snapshots)
         val latest = snapshots.last()
         val readiness = carryForward(
             ReadinessSnapshot.from(latest, snapshots.dropLast(1)),
             dateEpochDay,
         )
-        // Recent pain has to reach the engine here, at the production call site: without it the
-        // REQUIRED pain-deload card and the hard-training suppression are unreachable, and a user
-        // who reported pain yesterday can be handed a progression session this morning.
-        val recentLogs = repository.workoutLogsSince(dateEpochDay - PAIN_LOOKBACK_DAYS)
+        val pain = hasRecentPain(dateEpochDay)
+        val outcome = buildDay(readiness, latest, pain)
+        val plan = checkNotNull(outcome.plan)
+        val saved = repository.activitiesForDay(dateEpochDay)
+        val replaceForPain = pain && (needsDeload(saved) || needsRestOfPlan(saved, plan))
+        val replaceHolding = !forceReseed && replacesHoldingPlan(saved, readiness, plan)
+        val replacedReminderIds = if (forceReseed || replaceHolding || replaceForPain) {
+            repository.reseedDailyPlan(plan)
+        } else {
+            repository.seedDailyPlanIfNeeded(plan)
+            emptyList()
+        }
+        DebugLog.log("sync", "ok: activities=${plan.activities.size} stale=${readiness.isStale} replacedHolding=$replaceHolding")
+        return outcome.copy(
+            replacedHoldingPlan = replaceHolding, replacedReminderIds = replacedReminderIds, replacedForPain = replaceForPain,
+        )
+    }
+
+    private suspend fun hasRecentPain(day: Long) =
+        repository.workoutLogsSince(day - PAIN_LOOKBACK_DAYS).any { it.painFlag && it.completedAt.toEpochDay() <= day }
+
+    private fun needsDeload(saved: List<DailyActivity>) =
+        saved.none { it.ruleId == RuleIds.PAIN_DELOAD }
+
+    /** A local pain card can precede the first live reading. It isn't a full wearable plan. */
+    private fun needsRestOfPlan(saved: List<DailyActivity>, plan: DailyPlan): Boolean =
+        saved.all {
+            it.ruleId == RuleIds.PAIN_DELOAD || it.ruleId == ActionPlaybook.USER_ADDED_RULE || it.status == ActivityStatus.DONE
+        } && plan.activities.any { next -> saved.none { it.id == next.id } }
+
+    /** Reuse the existing plan inputs. Logging a workout never fetches wearable data. */
+    suspend fun logWorkout(
+        log: WorkoutLog,
+        generation: Long,
+        readiness: ReadinessSnapshot?,
+        latest: WhoopSnapshot?,
+    ): Outcome? = repository.writeUnlessErasedSince(generation) {
+        val day = log.completedAt.toEpochDay()
+        val revised = if (log.painFlag) localDeload(day, readiness, latest) else null
+        val reminders = repository.addWorkout(log, revised?.plan)
+        if (revised == null) return@writeUnlessErasedSince null
+        // A refresh that began with the old inputs can no longer publish an old headline.
+        repository.invalidateWhoopSource()
+        revised.copy(
+            replacedReminderIds = reminders,
+            sourceRevision = repository.whoopRevision,
+            replacedForPain = true,
+            source = try {
+                preferencesStore.planSource(day) ?: WhoopSource.NONE
+            } catch (_: IOException) {
+                WhoopSource.NONE
+            },
+        )
+    }
+
+    private suspend fun localDeload(day: Long, readiness: ReadinessSnapshot?, latest: WhoopSnapshot?): Outcome? {
+        val saved = repository.activitiesForDay(day)
+        if (!needsDeload(saved)) return null
+        val current = readiness?.takeIf { it.dateEpochDay == day }
+        if (current != null && saved.any { it.ruleId != ActionPlaybook.USER_ADDED_RULE }) {
+            return buildDay(current, latest, pain = true)
+        }
+        // The report is local. Without a current wearable plan, keep just the engine's
+        // guidance. A future user-added session must respect it too, even after disconnect.
+        val local = buildDay(ReadinessSnapshot(day, isStale = true), null, pain = true)
+        val plan = checkNotNull(local.plan)
+        return local.copy(
+            readiness = null, bedtime = null,
+            plan = plan.copy(activities = plan.activities.filter { it.ruleId == RuleIds.PAIN_DELOAD }),
+        )
+    }
+
+    private suspend fun buildDay(readiness: ReadinessSnapshot, latest: WhoopSnapshot?, pain: Boolean): Outcome {
+        val dateEpochDay = readiness.dateEpochDay
         // What the user told the goal wizard. An unreadable preferences file must never cost the
         // morning plan: it is planned as if nothing was given.
         val constraints = try {
@@ -134,7 +273,7 @@ class DailyPlanSync @Inject constructor(
             CoachingOptions(
                 maxActivities = MAX_DAILY_ACTIONS,
                 minActivities = MIN_DAILY_ACTIONS,
-                painFlag = recentLogs.any { it.painFlag },
+                painFlag = pain,
                 bedtime = bedtime,
                 goalType = activeGoal?.type,
                 constraints = constraints,
@@ -143,28 +282,7 @@ class DailyPlanSync @Inject constructor(
                 use24HourClock = DateFormat.is24HourFormat(appContext),
             ),
         )
-        val replaceHolding = !forceReseed &&
-            replacesHoldingPlan(repository.activitiesForDay(plan.dateEpochDay), readiness, plan)
-        val replacedReminderIds: List<String> = if (forceReseed || replaceHolding) {
-            repository.reseedDailyPlan(plan)
-        } else {
-            repository.seedDailyPlanIfNeeded(plan)
-            emptyList()
-        }
-        // Operational counts only — the readiness band is health-derived and stays out of logs.
-        DebugLog.log(
-            "sync",
-            "ok: activities=${plan.activities.size} stale=${readiness.isStale} replacedHolding=$replaceHolding",
-        )
-        return Outcome(
-            readiness = readiness,
-            plan = plan,
-            latestSnapshot = latest,
-            failed = false,
-            bedtime = bedtime,
-            replacedHoldingPlan = replaceHolding,
-            replacedReminderIds = replacedReminderIds,
-        )
+        return Outcome(readiness, plan, latest, failed = false, bedtime = bedtime)
     }
 
     companion object {

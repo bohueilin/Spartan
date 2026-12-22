@@ -1,13 +1,8 @@
 package com.spartan.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,13 +42,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import com.spartan.ui.components.SpartanSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,18 +56,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spartan.R
+import com.spartan.BuildConfig
+import com.spartan.data.local.ReminderEntity
 import com.spartan.data.local.ReminderFrequency
 import com.spartan.domain.model.ClinicalStatus
 import com.spartan.domain.model.MetricReading
@@ -82,156 +78,91 @@ import com.spartan.domain.model.PlannedWorkout
 import com.spartan.domain.model.TargetStatus
 import com.spartan.domain.model.WorkoutType
 import com.spartan.ui.components.DetailPage
+import com.spartan.ui.components.DaybreakHero
+import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.components.IconTile
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SpartanCard
-import com.spartan.ui.theme.Motion
 import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.SpartanBands
-import com.spartan.ui.theme.rememberReducedMotion
 import java.util.Locale
+import java.net.URI
 import kotlin.math.roundToInt
 
 @Composable
-fun OnboardingScreen(onComplete: (String, Double?, Int?) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var height by rememberSaveable { mutableStateOf("") }
-    var age by rememberSaveable { mutableStateOf("") }
-    // A Surface, not a background modifier: this screen renders outside the Scaffold, so nothing
-    // else provides LocalContentColor here and unstyled text would fall back to plain black —
-    // invisible against the dark theme's background (verified on-device).
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-    Column(
-        // Paints its own insets too (the window can show the wallpaper through on some devices).
-        modifier = Modifier.fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
-        OnboardingHero()
-        Spacer(Modifier.height(Spacing.xxl))
-        Text(
-            stringResource(R.string.common_brand).uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 3.sp,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            stringResource(R.string.onboarding_tagline),
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            stringResource(R.string.onboarding_intro),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Spacer(Modifier.height(32.dp))
-        OutlinedTextField(
-            name, { name = it },
-            label = { Text(stringResource(R.string.onboarding_name_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            height,
-            { height = it },
-            label = { Text(stringResource(R.string.onboarding_height_label)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        // Optional: tailors follow-along video picks toward age-appropriate, joint-friendly sessions.
-        OutlinedTextField(
-            age,
-            { age = it.filter(Char::isDigit).take(3) },
-            label = { Text(stringResource(R.string.onboarding_age_label)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        PrimaryButton(
-            stringResource(R.string.onboarding_begin),
-            { onComplete(name, height.toDoubleOrNull(), age.toIntOrNull()?.takeIf { it in 13..100 }) },
-            Modifier.fillMaxWidth().padding(top = Spacing.xl),
-        )
-        Text(
-            stringResource(R.string.onboarding_disclaimer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 20.dp),
-        )
-        }
-    }
-    }
-}
-
-
-/**
- * The first thing a new user sees: three concentric arcs sweeping in, in the readiness palette.
- *
- * Deliberately abstract — no number, no percentage. A ring with a score on it would read as a
- * health reading, and at this point in the flow Spartan has no data about this person; the
- * provenance rules forbid anything that could be mistaken for one.
- */
-@Composable
-private fun OnboardingHero() {
-    val reduced = rememberReducedMotion()
-    val primed = if (isSystemInDarkTheme()) SpartanBands.primedDark else SpartanBands.primedLight
-    val easy = if (isSystemInDarkTheme()) SpartanBands.easyDark else SpartanBands.easyLight
-    val accent = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.outline
-
-    var started by rememberSaveable { mutableStateOf(false) }
-    val sweep by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = if (reduced) snap() else tween(Motion.slow),
-        label = "heroSweep",
-    )
-    LaunchedEffect(Unit) { started = true }
-
-    Box(
-        Modifier.fillMaxWidth().height(104.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(104.dp)) {
-            val stroke = 10.dp.toPx()
-            val rings = listOf(
-                Triple(accent, 0.72f, 0f),
-                Triple(primed, 0.48f, 1f),
-                Triple(easy, 0.30f, 2f),
-            )
-            rings.forEach { (ringColor, fraction, step) ->
-                val inset = stroke * 1.9f * step
-                val diameter = size.minDimension - inset * 2 - stroke
-                val topLeft = Offset(inset + stroke / 2, inset + stroke / 2)
-                val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
-                drawArc(
-                    color = track,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+fun OnboardingScreen(
+    state: MainUiState,
+    onImport: () -> Unit,
+    onDismissImport: () -> Unit,
+    onContinue: (sample: Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val importing = state.whoopImport?.inProgress == true
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg, vertical = Spacing.xxl),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
+                DaybreakHero {
+                    Text(
+                        stringResource(R.string.common_brand).uppercase(),
+                        color = colors.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelMedium,
+                        letterSpacing = 2.sp,
+                    )
+                    Text(
+                        stringResource(R.string.onboarding_tagline),
+                        style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier.padding(top = Spacing.sm).semantics { heading() },
+                    )
+                }
+                Spacer(Modifier.height(Spacing.xxl))
+                Text(
+                    stringResource(R.string.onboarding_intro),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * fraction * sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                Spacer(Modifier.height(Spacing.lg))
+                state.whoopImport?.let {
+                    WhoopImportResultCard(it, onDismissImport)
+                    Spacer(Modifier.height(Spacing.md))
+                }
+                PrimaryButton(
+                    stringResource(R.string.onboarding_import),
+                    onImport,
+                    Modifier.fillMaxWidth(),
+                    enabled = !importing,
+                )
+                // The personal debug build has a real provider instead of the sample source.
+                if (!state.whoopSignInAvailable) {
+                    FilledTonalButton(
+                        onClick = { onContinue(true) },
+                        enabled = !importing,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ),
+                        modifier = Modifier.padding(top = Spacing.md).fillMaxWidth().heightIn(min = 52.dp),
+                    ) {
+                        Text(stringResource(R.string.onboarding_sample), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    }
+                }
+                TextButton(
+                    onClick = { onContinue(false) },
+                    enabled = !importing,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                ) {
+                    Text(stringResource(R.string.onboarding_skip), textAlign = TextAlign.Center)
+                }
+                Text(
+                    stringResource(R.string.wellness_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.lg),
                 )
             }
         }
@@ -245,9 +176,10 @@ private fun OnboardingHero() {
  */
 @Composable
 internal fun WhoopImportBanner(info: WhoopImportInfo) {
-    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("MMM d") }
-    val range = "${fmt.format(java.time.LocalDate.ofEpochDay(info.firstDayEpoch))} – " +
-        fmt.format(java.time.LocalDate.ofEpochDay(info.lastDayEpoch))
+    val first = java.time.LocalDate.ofEpochDay(info.firstDayEpoch)
+    val last = java.time.LocalDate.ofEpochDay(info.lastDayEpoch)
+    val fmt = java.time.format.DateTimeFormatter.ofPattern(if (first.year == last.year) "MMM d" else "MMM d, yyyy")
+    val range = if (first == last) fmt.format(first) else "${fmt.format(first)} – ${fmt.format(last)}"
     Surface(
         shape = RoundedCornerShape(Radius.card),
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -268,7 +200,7 @@ internal fun WhoopImportBanner(info: WhoopImportInfo) {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    stringResource(R.string.metrics_import_banner_body, info.days, range),
+                    pluralStringResource(R.plurals.metrics_import_banner_body, info.days, info.days, range),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -293,7 +225,8 @@ fun AddMetricScreen(
         Box {
             FilledTonalButton(onClick = { expanded = true }) { Text(type.label) }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                MetricType.entries.forEach {
+                // Blood pressure is not offered (HIDDEN_METRICS); readings already stored keep their type.
+                MetricType.entries.filterNot { it in HIDDEN_METRICS }.forEach {
                     DropdownMenuItem(text = { Text(it.label) }, onClick = { type = it; expanded = false })
                 }
             }
@@ -393,7 +326,7 @@ fun WorkoutCompletionScreen(
         )
         Text(stringResource(R.string.workout_rpe, rpe.roundToInt()))
         val effortDescription = stringResource(R.string.a11y_effort_slider)
-        Slider(
+        SpartanSlider(
             value = rpe,
             onValueChange = { rpe = it },
             valueRange = 1f..10f,
@@ -433,11 +366,29 @@ fun WorkoutCompletionScreen(
 fun ReminderSettingsScreen(
     onBack: () -> Unit,
     state: MainUiState,
-    onRequestNotifications: () -> Unit,
-    onSave: (String, String, String, Int, Int, Boolean, ReminderFrequency, Int) -> Unit,
+    onPlanRemindersChange: (Boolean) -> Unit,
+    onSave: (ReminderEntity) -> Unit,
 ) {
     DetailPage(stringResource(R.string.reminders_title), onBack) {
         if (state.notificationDenied) Text(stringResource(R.string.reminders_notifications_denied))
+        val planLabel = stringResource(R.string.reminders_plan_title)
+        SpartanCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Column(Modifier.weight(1f)) {
+                    Text(planLabel, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.reminders_plan_detail),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.planRemindersEnabled,
+                    onCheckedChange = onPlanRemindersChange,
+                    modifier = Modifier.semantics { contentDescription = planLabel },
+                )
+            }
+        }
         val exerciseReminder = state.reminders.firstOrNull { it.id == "exercise" }
         ReminderEditor(
             id = "exercise",
@@ -448,7 +399,6 @@ fun ReminderSettingsScreen(
             enabled = exerciseReminder?.enabled ?: false,
             frequency = exerciseReminder?.frequency ?: ReminderFrequency.DAILY,
             daysOfWeekMask = exerciseReminder?.daysOfWeekMask ?: 127,
-            onRequestNotifications = onRequestNotifications,
             onSave = onSave,
         )
         val loggingReminder = state.reminders.firstOrNull { it.id == "logging" }
@@ -461,17 +411,37 @@ fun ReminderSettingsScreen(
             enabled = loggingReminder?.enabled ?: false,
             frequency = loggingReminder?.frequency ?: ReminderFrequency.DAILY,
             daysOfWeekMask = loggingReminder?.daysOfWeekMask ?: 127,
-            onRequestNotifications = onRequestNotifications,
             onSave = onSave,
         )
     }
 }
 
 @Composable
-fun PrivacyScreen(state: MainUiState, onShare: (String) -> Unit, onDelete: () -> Unit, onBack: () -> Unit) {
+fun PrivacyScreen(
+    state: MainUiState,
+    onShare: (String) -> Unit,
+    onDelete: () -> Unit,
+    onBack: () -> Unit,
+    policyUrl: String = BuildConfig.SPARTAN_PRIVACY_POLICY_URL,
+) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var policyOpenFailed by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val publicPolicy = remember(policyUrl) { configuredPrivacyPolicyUrl(policyUrl) }
     DetailPage(stringResource(R.string.privacy_title), onBack) {
         Text(stringResource(R.string.privacy_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (publicPolicy != null) {
+            SecondaryButton(stringResource(R.string.privacy_read_policy), {
+                policyOpenFailed = runCatching { uriHandler.openUri(publicPolicy) }.isFailure
+            }, Modifier.fillMaxWidth())
+        } else {
+            Text(stringResource(R.string.privacy_policy_unconfigured), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (policyOpenFailed) {
+            Text(stringResource(R.string.privacy_policy_open_failed), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         SpartanCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconTile(Icons.Outlined.Download, MaterialTheme.colorScheme.primary)
@@ -534,6 +504,13 @@ fun PrivacyScreen(state: MainUiState, onShare: (String) -> Unit, onDelete: () ->
     }
 }
 
+/** Basic link validation only. Public accessibility and policy ownership are release checks. */
+internal fun configuredPrivacyPolicyUrl(value: String): String? {
+    val candidate = value.trim().takeIf { it.isNotEmpty() } ?: return null
+    val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+    return candidate.takeIf { uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReminderEditor(
@@ -545,8 +522,7 @@ private fun ReminderEditor(
     enabled: Boolean,
     frequency: ReminderFrequency,
     daysOfWeekMask: Int,
-    onRequestNotifications: () -> Unit,
-    onSave: (String, String, String, Int, Int, Boolean, ReminderFrequency, Int) -> Unit,
+    onSave: (ReminderEntity) -> Unit,
 ) {
     var hourText by rememberSaveable(id, hour) { mutableStateOf(hour.toString()) }
     var minuteText by rememberSaveable(id, minute) { mutableStateOf(minute.toString()) }
@@ -555,6 +531,23 @@ private fun ReminderEditor(
     val parsedMinute = minuteText.toIntOrNull()
     val validTime = parsedHour in 0..23 && parsedMinute in 0..59
     val selectedDaysMask = daysMaskFor(selectedFrequency, daysOfWeekMask)
+
+    fun save(checked: Boolean) {
+        // Turning off must always work, even halfway through editing an invalid time.
+        if (checked && !validTime) return
+        onSave(
+            ReminderEntity(
+                id = id,
+                title = title,
+                body = body,
+                hour = if (validTime) parsedHour ?: hour else hour,
+                minute = if (validTime) parsedMinute ?: minute else minute,
+                enabled = checked,
+                frequency = selectedFrequency,
+                daysOfWeekMask = selectedDaysMask,
+            ),
+        )
+    }
 
     SpartanCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -565,10 +558,8 @@ private fun ReminderEditor(
                 }
                 Switch(
                     checked = enabled,
-                    onCheckedChange = { checked ->
-                        if (validTime && checked) onRequestNotifications()
-                        if (validTime) onSave(id, title, body, parsedHour ?: hour, parsedMinute ?: minute, checked, selectedFrequency, selectedDaysMask)
-                    },
+                    onCheckedChange = ::save,
+                    enabled = enabled || validTime,
                     // Names which reminder this switch controls — TalkBack otherwise hears "off, switch".
                     modifier = Modifier.semantics { contentDescription = title },
                 )
@@ -613,10 +604,7 @@ private fun ReminderEditor(
             }
             SecondaryButton(
                 stringResource(R.string.reminders_save),
-                {
-                    if (enabled) onRequestNotifications()
-                    onSave(id, title, body, parsedHour ?: hour, parsedMinute ?: minute, enabled, selectedFrequency, selectedDaysMask)
-                },
+                { save(enabled) },
                 Modifier.fillMaxWidth(),
                 enabled = validTime,
             )
@@ -636,13 +624,9 @@ private fun daysMaskFor(frequency: ReminderFrequency, customMask: Int): Int = wh
     ReminderFrequency.CUSTOM_DAYS -> customMask
 }
 
-internal fun statusLabelRes(status: ClinicalStatus): Int = when (status) {
-    ClinicalStatus.BELOW_RANGE -> R.string.status_below_range
-    ClinicalStatus.NORMAL -> R.string.status_clinical_normal
-    ClinicalStatus.ABOVE_RANGE -> R.string.status_above_range
-    ClinicalStatus.PENDING -> R.string.status_pending
-    ClinicalStatus.UNKNOWN -> R.string.status_reference_hidden
-}
+// Legacy callers must never turn internal clinical categories into a presented diagnosis/range.
+internal fun statusLabelRes(status: ClinicalStatus): Int =
+    if (status == ClinicalStatus.PENDING) R.string.status_pending else R.string.status_recorded
 
 internal fun targetLabelRes(status: TargetStatus): Int = when (status) {
     TargetStatus.MEETS_TARGET -> R.string.target_meets

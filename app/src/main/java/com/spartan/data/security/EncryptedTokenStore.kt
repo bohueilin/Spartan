@@ -13,7 +13,7 @@ import javax.inject.Singleton
 /**
  * Phase-2 secure token storage: OAuth access/refresh tokens encrypted at rest via
  * `EncryptedSharedPreferences` with an AES-256-GCM master key held in the Android Keystore.
- * Bound in DI whenever a real integration is enabled; otherwise [InMemoryTokenStore] is used.
+ * Used when a real integration is enabled or a previous installation left tokens to erase.
  * Values never touch Room, logs, analytics, or crash reports.
  */
 @Singleton
@@ -60,7 +60,28 @@ class EncryptedTokenStore @Inject constructor(
         prefs.edit().clear().apply()
     }
 
-    private companion object {
-        const val PREFS_FILE = "spartan_secure_tokens"
+    override fun replaceWhoopSession(access: String?, refresh: String?) {
+        try {
+            val editor = prefs.edit()
+            if (access == null || refresh == null) {
+                editor.remove(SecureTokenStore.WHOOP_ACCESS).remove(SecureTokenStore.WHOOP_REFRESH)
+            } else {
+                editor.putString(SecureTokenStore.WHOOP_ACCESS, access)
+                    .putString(SecureTokenStore.WHOOP_REFRESH, refresh)
+            }
+            editor.apply()
+        } catch (failure: Exception) {
+            if (access != null || refresh != null) throw failure
+            // An unreadable keyset cannot support selective erasure. Drop this tokens-only file.
+            context.deleteSharedPreferences(PREFS_FILE)
+        }
+    }
+
+    internal companion object {
+        private const val PREFS_FILE = "spartan_secure_tokens"
+
+        // An offline build installed over personal debug must still erase previously saved tokens.
+        fun exists(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).all.isNotEmpty()
     }
 }

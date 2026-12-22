@@ -19,30 +19,38 @@ Everything here inherits three hard rules from `docs/AGENTS.md` and `docs/Sparta
 
 ## 1. The visual system
 
-The palette is already defined in code (`ui/theme/Theme.kt`, `Tokens.kt`) and duplicated in
-`ios/SpartanApp/Sources/SpartanApp.swift`. Use these exact values in every external asset.
+The palette is defined in code (`ui/theme/Theme.kt`, `Tokens.kt`). The Android v2 redesign
+([SPARTAN_ANDROID_V2_SPEC.md](SPARTAN_ANDROID_V2_SPEC.md), October 26) gave it a white light
+canvas and a soft teal-tint hero; `ios/SpartanApp/Sources/SpartanApp.swift` still carries the
+earlier light values (canvas `#F6F8F7`, accent `#0B5B4F`, ink `#101A18`, muted `#46564F`) until
+the iOS redesign lands. Use the Android values below in every external asset.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| Background | `#0A0F0E` | `#FFFFFF` | Canvas. Light is a pure-white canvas; cards separate by soft shadow. |
-| Surface | `#121817` | `#FFFFFF` | Cards |
-| Outline | `#3D4F48` | `#9BADAA` | Borders, ring track |
-| Accent (teal) | `#3FE0C8` | `#0B685C` | The one accent. Primary actions, brand. |
-| Primed (green) | `#38D07E` | `#0B6E3D` | High readiness |
-| Easy (amber) | `#E7B25A` | `#7C570E` | Medium readiness |
-| Rest (ember) | `#E67A5A` | `#A0381D` | Low readiness |
-| Ink | `#EAF1EF` | `#11201E` | Primary text |
-| Muted | `#9DB0AB` | `#4A5654` | Secondary text |
+| Background | `#0A0F0E` | `#FFFFFF` | Canvas |
+| Surface | `#121817` | `#FFFFFF` | Cards (flat, 1dp `outlineVariant` hairline, no shadow) |
+| Hero | `#E7F3F0` | `#E7F3F0` | The one hero per screen, a soft teal tint in both themes (Calmer theme: `#EEF3F1`); text `#222222`, zones in their light text colors |
+| Outline | `#6B7D77` | `#738581` | Switch and field boundaries (≥3:1) |
+| Accent (deep teal) | `#84D5C4` | `#0B5D4E` | The one accent. Primary actions, brand, the completed check. |
+| Green zone / Primed | `#38D07E` | text `#15693C` · ring/line `#1B7A4D` | Green recovery |
+| Yellow zone / Easy | `#E7B25A` | text `#875200` · chart line `#A36500` | Yellow recovery |
+| Red zone / Rest | `#E67A5A` | `#B3261E` | Red recovery |
+| Ink | `#EAF1EF` | `#222222` | Primary text |
+| Muted | `#9DB0AB` | `#484848` | Secondary text (9.15:1 on white) |
+| Chart identity | HRV `#5FD4C4`, RHR `#C9B6F2`, sleep `#A9B8FF` | HRV `#0A7A6D`, RHR `#6A4C9C`, sleep `#2F4DA8` | Chart lines only, never zone meaning |
 
-**Geometry:** 20dp card radius, 12dp tile radius, 8dp chip radius, fully round buttons and pills,
-10dp skeleton radius. Spacing scale 4/8/12/16/20/24, 32 between sections, 24 page gutter.
+**Geometry:** 28dp hero radius, 20dp card radius, 14dp tile radius (filter chips and loading
+skeletons use it too), fully round buttons and pills. Spacing scale 4/8/12/16/20/24, 32 between
+sections, 16 side gutters. Every action row and icon button is at least 48×48dp.
 
 **Type:** the Android app ships **Inter** (variable, OFL) with a bold display scale; iOS still
 uses SF. Use Inter for marketing art too. Wordmark tracking is **3** everywhere (`SPARTAN`, all
 caps). Full component and type reference: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
-**Motion:** 140ms micro, 220ms state change, 420ms reveal. Everything eases out. There is exactly
-one continuous animation in the whole product (the loading pulse) — do not invent more.
+**Motion:** spring-based and only on a state change — the verdict ring sweeps to the real score
+once a day, a chart draws in once per session, a checked action pops its teal check. Nothing
+loops except the loading pulse. Reduce-motion and the Calmer theme show the final state at once.
+Opacity fades keep the 140 / 220 / 420ms tweens.
 
 ### The look in one sentence
 > Near-black canvas, one teal accent, generous negative space, a single confident number, and no
@@ -60,22 +68,33 @@ one continuous animation in the whole product (the loading pulse) — do not inv
 ## 2. Asset inventory (what to produce, exact specs)
 
 ### Already in the repo
-`docs/assets/play-icon-512.png` · `play-feature-graphic-1024x500.png` · `spartan-github.png` ·
-`spartan-poster.png`, plus the generator `render_feature_graphic.py`.
+`docs/assets/spartan-github.png` · `spartan-poster.png`. The July icon `play-icon-512.png` and
+feature graphic `play-feature-graphic-1024x500.png` (the graphic made by
+`render_feature_graphic.py`) are not for the store:
+the icon predates the launcher icon, and the graphic is not sample data (rule 2) and uses the
+earlier palette (§1).
 
 ### Still needed
 
 | Asset | Spec | Where it goes |
 |---|---|---|
-| Phone screenshots ×6–8 | 1080×2404 PNG (this device) | Play listing, App Store, landing |
-| App preview video | 1080×1920 or 886×1920, ≤30s, H.264/HEVC, ≤500MB | Play "promo video", App Store preview |
+| Play icon | 512×512 PNG that matches the launcher icon | Play listing |
+| Feature graphic | 1024×500 PNG; any number labelled `SAMPLE DATA` (rule 2); Android palette (§1) | Play listing |
+| Phone screenshots: the shot list's seven, plus the optional eighth | 9:16 PNG from the candidate's QA copy (see the shot list) | Play listing, landing |
+| App preview video | 1080×1920, ≤30s, H.264/HEVC | Play "promo video" (a YouTube URL, §6) |
 | Landing hero loop | 1920×1080, 8–12s, silent, seamless loop, ≤3MB webm + mp4 | Website hero |
 | Social launch card | 1200×630 | X / LinkedIn / OG image |
 | Onboarding hero still | 1200×1200 | README, press kit |
 
+App Store screenshots and previews come from the iOS app, not from this Android build:
+`ios/docs/APP_STORE_LISTING.md` §8 plans its own screenshots; no App Store preview is planned yet.
+
 ### Screenshot shot list (in order, with captions)
 
-Capture on the real device at 1080×2404, light theme for the store set (dark as an alternate).
+Capture the candidate's QA copy on an emulator or a test device with no personal data, in sample
+mode ("Explore a sample day"), as PLAY_STORE_LISTING's Console preparation requires. Use the
+light theme for the store set (dark as an alternate). Play takes 16:9 or 9:16 (§6), and a
+1080×2400 capture is 20:9, so pad each one to 9:16, bare or framed, as §5 step 4 does for video.
 The captions are the marketing copy — the screenshot itself must be unretouched.
 
 1. **Today / readiness** — ring at 42 "Take it easy" with "What's driving it". Caption: *"One number, and why."*
@@ -87,14 +106,15 @@ The captions are the marketing copy — the screenshot itself must be unretouche
 7. **Connections** — consent copy + SAMPLE DATA chip. Caption: *"Honest about what's real."*
 8. *(optional)* **Privacy** — export + delete. Caption: *"Local-first. Delete it all, anytime."*
 
-Capture command (already proven on this device):
+Capture command, naming that device so that no other attached device is used:
 
 ```bash
-adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png ./shot.png && adb shell rm /sdcard/s.png
+adb -s <serial> shell screencap -p /sdcard/s.png && adb -s <serial> pull /sdcard/s.png ./shot.png
+adb -s <serial> shell rm /sdcard/s.png
 ```
 
 Frame them in a device bezel for the store with any mockup tool, or keep them bare — bare
-screenshots read as more confident and are allowed on both stores.
+screenshots read as more confident. Either way, pad the result to 9:16.
 
 ---
 
@@ -115,12 +135,14 @@ The one that converts. Structure, one beat per screen, no voiceover (stores auto
 | 22–25s | Wordmark | `SPARTAN` on black, teal underline sweep |
 
 **Make it from real screen recordings, not AI.** Store rules (Apple especially) require app previews
-to be captured from the actual app. Use:
+to be captured from the actual app. For Play, record the screenshots' QA copy on the same device;
+an App Store preview comes from the iOS app:
 
 ```bash
-adb shell screenrecord --size 1080x2404 --bit-rate 12000000 /sdcard/demo.mp4
+# <width>x<height>: the size that adb -s <serial> shell wm size prints
+adb -s <serial> shell screenrecord --size <width>x<height> --bit-rate 12000000 /sdcard/demo.mp4
 # ...drive the app...
-adb pull /sdcard/demo.mp4
+adb -s <serial> pull /sdcard/demo.mp4
 ```
 
 Then cut with ffmpeg (see §5). AI video is for the *landing page*, not the store preview.
@@ -145,7 +167,7 @@ Always append the negative list. Generate 3–4 takes per prompt and pick.
 
 Shared **style suffix** (append to every prompt):
 
-> Style: minimal, premium, near-black background #0A0F0E, single teal accent #3FE0C8, high contrast,
+> Style: minimal, premium, near-black background #0A0F0E, single teal accent #84D5C4, high contrast,
 > soft volumetric depth, no text, no logos, no people, no UI elements, cinematic, shallow depth of
 > field, 24fps, slow deliberate motion, seamless loop.
 
@@ -191,22 +213,23 @@ If you must, a single low sub-bass swell at the ring's pulse — no drums, no ED
 
 ### Image models (Midjourney / Flux / Ideogram) for stills
 
-> minimal product poster, near-black background #0A0F0E, one luminous thin teal ring #3FE0C8
+> minimal product poster, near-black background #0A0F0E, one luminous thin teal ring #84D5C4
 > centred, vast negative space, soft bloom, fine film grain, Swiss typographic composition, premium
 > health-technology brand, no people, no text --ar 16:9 --style raw
 
-Swap `--ar 1:1` for the social card, `--ar 9:16` for phone wallpapers.
+Swap `--ar 40:21` for the 1200×630 social card, `--ar 9:16` for phone wallpapers.
 
 ---
 
 ## 5. Production pipeline
 
-Record on device, then cut locally. All ffmpeg, no editor needed.
+Record the screenshots' QA copy on the same device, then cut locally. All ffmpeg, no editor
+needed.
 
 ```bash
-# 1. Record (stop with ctrl-C, max 3 min per clip)
-adb shell screenrecord --size 1080x2404 --bit-rate 12000000 /sdcard/demo.mp4
-adb pull /sdcard/demo.mp4 raw.mp4
+# 1. Record (stop with ctrl-C, max 3 min per clip; <width>x<height> as adb -s <serial> shell wm size prints)
+adb -s <serial> shell screenrecord --size <width>x<height> --bit-rate 12000000 /sdcard/demo.mp4
+adb -s <serial> pull /sdcard/demo.mp4 raw.mp4
 
 # 2. Trim a beat (start 4.0s, length 5.0s)
 ffmpeg -ss 4.0 -i raw.mp4 -t 5.0 -c:v libx264 -crf 18 -preset slow -an beat1.mp4

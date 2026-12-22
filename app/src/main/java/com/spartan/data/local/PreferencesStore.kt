@@ -10,20 +10,66 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.AvoidOption
 import com.spartan.domain.engine.PlanConstraints
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore("spartan_preferences")
+/** Must match the DataStore excludes in res/xml/data_extraction_rules.xml (BackupRulesTest). */
+internal const val PREFERENCES_DATASTORE_NAME = "spartan_preferences"
+
+private val Context.dataStore by preferencesDataStore(PREFERENCES_DATASTORE_NAME)
 
 class PreferencesStore(private val context: Context) {
     val onboardingComplete: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[ONBOARDING_COMPLETE] ?: false
     }
 
+    /** The plan can have a source before the provider scores a cycle. Only a scored
+     * verdict may be shown on the widget, even if retained history has a value. */
+    suspend fun recordVerdictSource(day: Long, source: WhoopSource, scored: Boolean = true) {
+        context.dataStore.edit { prefs ->
+            prefs[PLAN_SOURCE_DAY] = day
+            prefs[PLAN_SOURCE] = source.name
+            if (!scored || source == WhoopSource.NONE) {
+                prefs.remove(VERDICT_DAY)
+                prefs.remove(VERDICT_SOURCE)
+            } else {
+                prefs[VERDICT_DAY] = day
+                prefs[VERDICT_SOURCE] = source.name
+            }
+        }
+    }
+
+    suspend fun planSource(day: Long): WhoopSource? {
+        val prefs = context.dataStore.data.first()
+        if (prefs[PLAN_SOURCE_DAY] != day) return null
+        return WhoopSource.entries.firstOrNull { it.name == prefs[PLAN_SOURCE] }
+    }
+
+    fun verdictSource(day: Long): Flow<WhoopSource> = context.dataStore.data.map { prefs ->
+        if (prefs[ONBOARDING_COMPLETE] != true || prefs[VERDICT_DAY] != day) WhoopSource.NONE
+        else WhoopSource.entries.firstOrNull { it.name == prefs[VERDICT_SOURCE] } ?: WhoopSource.NONE
+    }
+
     val notificationPermissionDenied: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[NOTIFICATION_PERMISSION_DENIED] ?: false
+    }
+
+    // Existing installations keep their default demo until the owner erases it.
+    val sampleDataEnabled: Flow<Boolean> = context.dataStore.data.map { it[SAMPLE_DATA_ENABLED] ?: true }
+
+    suspend fun setSampleDataEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[SAMPLE_DATA_ENABLED] = enabled }
+    }
+
+    /** Independent of Android permission and of individually scheduled exercise/logging reminders. */
+    val planRemindersEnabled: Flow<Boolean> = context.dataStore.data.map { it[PLAN_REMINDERS_ENABLED] ?: false }
+
+    suspend fun setPlanRemindersEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[PLAN_REMINDERS_ENABLED] = enabled }
     }
 
     val demoSeedCompleted: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -31,16 +77,26 @@ class PreferencesStore(private val context: Context) {
     }
 
     /**
-     * True once the user has answered the in-app reminders offer (either way). The system
-     * permission dialog is one-shot per install, so it is only ever launched from an explicit tap
-     * on that offer — never automatically at launch.
+     * True once the user has answered the in-app offer or chosen in settings. This records
+     * whether to show the offer again. Only [planRemindersEnabled] authorizes plan reminders.
      */
     val remindersOfferSettled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[REMINDERS_OFFER_SETTLED] ?: false
     }
 
     suspend fun setOnboardingComplete(complete: Boolean) {
-        context.dataStore.edit { it[ONBOARDING_COMPLETE] = complete }
+        context.dataStore.edit { if (it[ERASURE_PENDING] != true) it[ONBOARDING_COMPLETE] = complete }
+    }
+
+    /** Publish the source choice and first-open marker in the same edit as the welcome gate. */
+    suspend fun finishWelcome(sample: Boolean, nowMillis: Long) {
+        context.dataStore.edit { prefs ->
+            if (prefs[ERASURE_PENDING] == true || prefs[ONBOARDING_COMPLETE] == true) return@edit
+            prefs[SAMPLE_DATA_ENABLED] = sample
+            if (!sample) prefs[DEMO_SEED_COMPLETED] = true
+            prefs[FIRST_OPEN_MILLIS] = nowMillis
+            prefs[ONBOARDING_COMPLETE] = true
+        }
     }
 
     suspend fun setNotificationPermissionDenied(denied: Boolean) {
@@ -139,14 +195,47 @@ class PreferencesStore(private val context: Context) {
         context.dataStore.edit { it[WALLPAPER_COLOURS] = enabled }
     }
 
+    val erasurePending = context.dataStore.data.map { it[ERASURE_PENDING] == true }
+
+    /**
+     * Commit the user's decision before any asynchronous teardown. Until every store has
+     * been cleared, a new process must resume deletion instead of starting a new sync.
+     */
+    suspend fun eraseLocalData(cleanup: suspend () -> Unit) {
+        context.dataStore.edit {
+            it.clear()
+            it[ERASURE_PENDING] = true
+            it[SAMPLE_DATA_ENABLED] = false
+            it[DEMO_SEED_COMPLETED] = true
+        }
+        cleanup()
+        clearAfterErasure()
+    }
+
+    /** A deleted account must stay empty across restart, re-onboarding and background work. */
+    suspend fun clearAfterErasure() {
+        context.dataStore.edit {
+            it.clear()
+            it[SAMPLE_DATA_ENABLED] = false
+            it[DEMO_SEED_COMPLETED] = true
+        }
+    }
+
     suspend fun clear() {
         context.dataStore.edit { it.clear() }
     }
 
     private companion object {
+        val ERASURE_PENDING = booleanPreferencesKey("erasure_pending")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val NOTIFICATION_PERMISSION_DENIED = booleanPreferencesKey("notification_permission_denied")
+        val PLAN_SOURCE_DAY = longPreferencesKey("plan_source_day")
+        val PLAN_SOURCE = stringPreferencesKey("plan_source")
+        val VERDICT_DAY = longPreferencesKey("verdict_day")
+        val VERDICT_SOURCE = stringPreferencesKey("verdict_source")
+        val SAMPLE_DATA_ENABLED = booleanPreferencesKey("sample_data_enabled")
         val DEMO_SEED_COMPLETED = booleanPreferencesKey("demo_seed_completed")
+        val PLAN_REMINDERS_ENABLED = booleanPreferencesKey("plan_reminders_enabled")
         val REMINDERS_OFFER_SETTLED = booleanPreferencesKey("reminders_offer_settled")
         val FIRST_OPEN_MILLIS = longPreferencesKey("first_open_millis")
         val LAST_REVIEW_PROMPT_MILLIS = longPreferencesKey("last_review_prompt_millis")
