@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -263,8 +264,11 @@ fun ListRow(
             Modifier.fillMaxWidth().clickable(onClickLabel = onClickLabel, onClick = onClick).heightIn(min = 64.dp).padding(vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
-            Spacer(Modifier.width(Spacing.lg))
+            // Decorative, so at large text its width goes to the words: a narrow column breaks inside them.
+            if (LocalDensity.current.fontScale <= 1.3f) {
+                IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
+                Spacer(Modifier.width(Spacing.lg))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 // Wraps, never ellipsizes: goal state and progress must stay readable at 200% font.
