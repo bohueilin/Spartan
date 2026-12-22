@@ -3018,7 +3018,7 @@ def self_test():
         fake.root = True
         try:
             return dev, fake, how(dev, snap)
-        except WrongTarget as e:
+        except (WrongTarget, OSError) as e:
             return dev, fake, e
 
     def steps(errors):
@@ -3057,6 +3057,10 @@ def self_test():
             final = after_unroot("testavd", final_restore, Path(tmp) / "final-back")[2]
             check("final_restore reads the settings once the target answers again",
                   final == back and (Path(tmp) / "final-back" / "settings-after.json").is_file())
+            (Path(tmp) / "final-unwritten" / "settings-after.json").mkdir(parents=True)  # so its write fails
+            final = after_unroot("testavd", final_restore, Path(tmp) / "final-unwritten")[2]
+            check("final_restore keeps the restore errors and adds that settings-after.json was not written",
+                  steps(final) == steps(back) + ["settings-after.json not written"])
             # silent through restore()'s last two steps; only final_restore's own check finds it back
             final = after_unroot("testavd", final_restore, Path(tmp) / "final-late", wake_on_getprop=3)[2]
             check("final_restore checks the target again itself and then reads the settings",
@@ -3195,9 +3199,13 @@ def final_restore(d, snap):
     except Exception as e:  # includes a target that does not answer
         return errors + ["settings not read after the final restore: %s" % e]
     left = ["not restored: " + x for x in snapshot_differences(snap, after)]
-    d.write("settings-after.json", dict(redacted(after), tz_same_as_before=after["tz"] == snap["tz"],
-                                        differences=left))
-    return errors + [x for x in left if x not in errors]
+    errors += [x for x in left if x not in errors]
+    try:
+        d.write("settings-after.json", dict(redacted(after), tz_same_as_before=after["tz"] == snap["tz"],
+                                            differences=left))
+    except OSError as e:
+        errors.append("settings-after.json not written: %s" % e)
+    return errors
 
 
 def main():
