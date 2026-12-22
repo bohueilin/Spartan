@@ -104,18 +104,20 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
@@ -719,14 +721,20 @@ class MainViewModel @Inject constructor(
     private var profilePhotoJob: Job? = null
 
     /**
+     * The local date and time the app is working from, re-read by [readClock]. The day and the hour
+     * both come from this one reading, so an evening hour never meets the next day's date.
+     */
+    private val clockReading = MutableStateFlow(LocalDateTime.now())
+
+    /**
      * The day the app is currently planning. The process routinely outlives local midnight, so
      * this is a flow that is re-read on a ticker rather than a value captured at construction —
      * otherwise Today keeps showing yesterday's plan and check-offs are written to yesterday's row.
      */
-    private val todayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
+    private val todayFlow = clockReading.map { it.toLocalDate().toEpochDay() }.distinctUntilChanged()
 
     /** The current day for imperative reads/writes; always the live value, never a stale capture. */
-    private val today: Long get() = todayFlow.value
+    private val today: Long get() = clockReading.value.toLocalDate().toEpochDay()
 
     /** Day-scoped activity flow that re-subscribes when the date rolls over. */
     private val dailyActivitiesFlow = todayFlow.flatMapLatest { repository.dailyActivities(it) }
@@ -860,33 +868,28 @@ class MainViewModel @Inject constructor(
     private val _messages = Channel<UserMessage>(Channel.BUFFERED)
     val messages: Flow<UserMessage> = _messages.receiveAsFlow()
 
-    /** Ticks the local hour so the evening offer can appear while the app is already open. */
-    private val hourTicker = flow {
-        while (true) {
-            emit(LocalTime.now().hour)
-            delay(60_000)
-        }
-    }
-
     /**
-     * Whether Today should present the reflection sheet. Kept out of [MainUiState] so the offer
+     * The day Today should present the reflection sheet for, or null for no sheet. An answer is
+     * saved under this day, even when midnight passes first. Kept out of [MainUiState] so the offer
      * rules stay readable and the uiState combine stays within its five inputs.
      */
-    val showReflectionSheet: StateFlow<Boolean> = combine(
+    val reflectionDay: StateFlow<Long?> = combine(
         dailyActivitiesFlow,
         repository.reflections,
         preferencesStore.reflectionDismissedDay,
-        hourTicker,
+        clockReading.onStart { readClock() }, // back on screen: the last reading may be from last evening
         preferencesStore.firstOpenMillis,
-    ) { activities, reflections, dismissedDay, hour, firstOpen ->
-        shouldOfferReflection(
-            hourOfDay = hour,
+    ) { activities, reflections, dismissedDay, time, firstOpen ->
+        val day = time.toLocalDate().toEpochDay()
+        val offer = shouldOfferReflection(
+            hourOfDay = time.hour,
             hasActivities = activities.isNotEmpty(),
-            alreadyAnsweredToday = reflections.any { it.dateEpochDay == today } || dismissedDay == today,
+            alreadyAnsweredToday = reflections.any { it.dateEpochDay == day } || dismissedDay == day,
             // Asking "how did today feel?" on the day of onboarding asks about a day spent without us.
-            firstDay = firstOpen == null || epochDayOf(firstOpen) == today,
+            firstDay = firstOpen == null || epochDayOf(firstOpen) == day,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        day.takeIf { offer }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private data class Transients(
         val syncFailed: Boolean,
@@ -1230,19 +1233,21 @@ class MainViewModel @Inject constructor(
                 }
             }
         }
-        // Watch for local midnight while the app is alive: advance the day pointer so every
-        // day-scoped flow re-subscribes, then build the new day's plan. Without this the Today tab
-        // serves yesterday until the process is killed.
+        // Watch the clock while the app is alive, so the evening offer can appear and local midnight
+        // is noticed. Without this the Today tab serves yesterday until the process is killed.
         viewModelScope.launch {
             while (true) {
                 delay(60_000)
-                val currentDay = LocalDate.now().toEpochDay()
-                if (currentDay != todayFlow.value) {
-                    todayFlow.value = currentDay
-                    loadToday()
-                }
+                readClock()
             }
         }
+    }
+
+    /** Re-reads the clock. On a new day the day-scoped flows re-subscribe and its plan is built. */
+    private fun readClock() {
+        val previousDay = today
+        clockReading.value = LocalDateTime.now()
+        if (today != previousDay) loadToday()
     }
 
     /**
@@ -1634,14 +1639,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { reminderChoices.save(reminder, requestPermission) }
     }
 
-    /** Saves today's reflection. Overwrites any earlier answer for the same day. */
-    fun saveReflection(mood: ReflectionMood, note: String) {
-        viewModelScope.launch { repository.saveReflection(today, mood, note) }
+    /** Saves the reflection for [day], the [reflectionDay] offered. Overwrites that day's earlier answer. */
+    fun saveReflection(day: Long, mood: ReflectionMood, note: String) {
+        viewModelScope.launch { repository.saveReflection(day, mood, note) }
     }
 
-    /** "Not tonight" — no reflection is stored, and the offer stays away until tomorrow. */
-    fun dismissReflection() {
-        viewModelScope.launch { preferencesStore.setReflectionDismissedDay(today) }
+    /** "Not tonight" — no reflection is stored, and [day] is not offered again. */
+    fun dismissReflection(day: Long) {
+        viewModelScope.launch { preferencesStore.setReflectionDismissedDay(day) }
     }
 
     fun addMetric(type: MetricType, rawValue: String, note: String): Boolean {
