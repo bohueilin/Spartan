@@ -73,6 +73,7 @@ adb is found through ANDROID_HOME, ANDROID_SDK_ROOT or PATH. Generate the fixtur
 the run: import is INCONCLUSIVE unless set A ends on the emulator's local date.
 """
 import argparse
+import contextlib
 import csv
 import fcntl
 import hashlib
@@ -81,6 +82,7 @@ import io
 import json
 import os
 import re
+import resource
 import shlex
 import shutil
 import signal
@@ -982,11 +984,17 @@ class Device:
             time.sleep(0.8)
 
     def write(self, name, data):
+        """Write the whole file or leave an earlier one as it was: summary.json is rewritten as the run goes."""
         path = self.out / name
-        if isinstance(data, bytes):
-            path.write_bytes(data)
-        else:
-            path.write_text(scrub(data if isinstance(data, str) else json.dumps(data, indent=1, default=str)))
+        tmp = self.out / (name + ".tmp")
+        try:
+            if isinstance(data, bytes):
+                tmp.write_bytes(data)
+            else:
+                tmp.write_text(scrub(data if isinstance(data, str) else json.dumps(data, indent=1, default=str)))
+            os.replace(tmp, path)
+        finally:  # after the replace there is nothing left to remove
+            tmp.unlink(missing_ok=True)
         return path
 
     # ---- app install and identity ------------------------------------------------------------
@@ -2915,6 +2923,28 @@ def self_test():
         except Refuse:
             linked = False
         check("the lock refuses a file with a second name (hard link)", not linked and victim.read_text() == "keep\n")
+
+    # A write that hits a real file-size limit after the file is open (Python ignores SIGXFSZ).
+    @contextlib.contextmanager
+    def file_size_limit(size):
+        soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, hard))
+        try:
+            yield
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        dev = Device("emulator-0", tmp)
+        dev.write("summary.json", "earlier\n")
+        try:
+            with file_size_limit(100):
+                dev.write("summary.json", "later\n" * 100)
+            cut = False
+        except OSError:
+            cut = True
+        check("write: one that fails part-way keeps the earlier file whole and leaves no other file",
+              cut and (Path(tmp) / "summary.json").read_text() == "earlier\n" and os.listdir(tmp) == ["summary.json"])
 
     # guard() on canned property reads (no adb is run): no answer is Fail, another identity is WrongTarget.
     with tempfile.TemporaryDirectory() as tmp:
