@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -181,18 +182,22 @@ fun ScreenTitle(title: String, subtitle: String? = null, trailing: @Composable (
     }
 }
 
-/** Section title with an optional trailing text action ("See all"). */
+/**
+ * Section title with an optional trailing text action ("See all"). When the two do not fit side by
+ * side, the action moves below, so the title is never squeezed until it breaks inside a word.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(
+    FlowRow(
         modifier.fillMaxWidth().padding(top = Spacing.section, bottom = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
         )
         if (action != null && onAction != null) {
             TextButton(onClick = onAction) { Text(action, style = MaterialTheme.typography.labelLarge) }
@@ -263,8 +268,11 @@ fun ListRow(
             Modifier.fillMaxWidth().clickable(onClickLabel = onClickLabel, onClick = onClick).heightIn(min = 64.dp).padding(vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
-            Spacer(Modifier.width(Spacing.lg))
+            // Decorative, so at large text its width goes to the words: a narrow column breaks inside them.
+            if (LocalDensity.current.fontScale <= 1.3f) {
+                IconTile(icon, MaterialTheme.colorScheme.onSurface, size = 40.dp)
+                Spacer(Modifier.width(Spacing.lg))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 // Wraps, never ellipsizes: goal state and progress must stay readable at 200% font.
