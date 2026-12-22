@@ -73,6 +73,7 @@ adb is found through ANDROID_HOME, ANDROID_SDK_ROOT or PATH. Generate the fixtur
 the run: import is INCONCLUSIVE unless set A ends on the emulator's local date.
 """
 import argparse
+import contextlib
 import csv
 import fcntl
 import hashlib
@@ -81,6 +82,7 @@ import io
 import json
 import os
 import re
+import resource
 import shlex
 import shutil
 import signal
@@ -96,6 +98,7 @@ import traceback
 import zlib
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 PKG = "com.spartan"
@@ -982,11 +985,17 @@ class Device:
             time.sleep(0.8)
 
     def write(self, name, data):
+        """Write the whole file or leave an earlier one as it was: summary.json is rewritten as the run goes."""
         path = self.out / name
-        if isinstance(data, bytes):
-            path.write_bytes(data)
-        else:
-            path.write_text(scrub(data if isinstance(data, str) else json.dumps(data, indent=1, default=str)))
+        tmp = self.out / (name + ".tmp")
+        try:
+            if isinstance(data, bytes):
+                tmp.write_bytes(data)
+            else:
+                tmp.write_text(scrub(data if isinstance(data, str) else json.dumps(data, indent=1, default=str)))
+            os.replace(tmp, path)
+        finally:  # after the replace there is nothing left to remove
+            tmp.unlink(missing_ok=True)
         return path
 
     # ---- app install and identity ------------------------------------------------------------
@@ -2916,6 +2925,28 @@ def self_test():
             linked = False
         check("the lock refuses a file with a second name (hard link)", not linked and victim.read_text() == "keep\n")
 
+    # A write that hits a real file-size limit after the file is open (Python ignores SIGXFSZ).
+    @contextlib.contextmanager
+    def file_size_limit(size):
+        soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, hard))
+        try:
+            yield
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        dev = Device("emulator-0", tmp)
+        dev.write("summary.json", "earlier\n")
+        try:
+            with file_size_limit(100):
+                dev.write("summary.json", "later\n" * 100)
+            cut = False
+        except OSError:
+            cut = True
+        check("write: one that fails part-way keeps the earlier file whole and leaves no other file",
+              cut and (Path(tmp) / "summary.json").read_text() == "earlier\n" and os.listdir(tmp) == ["summary.json"])
+
     # guard() on canned property reads (no adb is run): no answer is Fail, another identity is WrongTarget.
     with tempfile.TemporaryDirectory() as tmp:
         dev = Device("emulator-0", tmp)
@@ -2988,7 +3019,7 @@ def self_test():
         fake.root = True
         try:
             return dev, fake, how(dev, snap)
-        except WrongTarget as e:
+        except (WrongTarget, OSError) as e:
             return dev, fake, e
 
     def steps(errors):
@@ -3027,6 +3058,10 @@ def self_test():
             final = after_unroot("testavd", final_restore, Path(tmp) / "final-back")[2]
             check("final_restore reads the settings once the target answers again",
                   final == back and (Path(tmp) / "final-back" / "settings-after.json").is_file())
+            (Path(tmp) / "final-unwritten" / "settings-after.json").mkdir(parents=True)  # so its write fails
+            final = after_unroot("testavd", final_restore, Path(tmp) / "final-unwritten")[2]
+            check("final_restore keeps the restore errors and adds that settings-after.json was not written",
+                  steps(final) == steps(back) + ["settings-after.json not written"])
             # silent through restore()'s last two steps; only final_restore's own check finds it back
             final = after_unroot("testavd", final_restore, Path(tmp) / "final-late", wake_on_getprop=3)[2]
             check("final_restore checks the target again itself and then reads the settings",
@@ -3055,6 +3090,55 @@ def self_test():
                 pass
             check("an adbd restart whose own call timed out still leaves the target unchecked",
                   not dev.trusted)
+
+            def run_main(name, scenarios, console, restore_last=final_restore):
+                """main() on a fake emulator, printing to console: (exit status or exception, summary.json)."""
+                folder, fake = Path(tmp) / name, FakeAdbd("testavd")
+                folder.mkdir()
+                (folder / "fake.apk").write_bytes(b"PK\x03\x04")
+                argv = ["driver", "--serial", "emulator-0", "--avd", "testavd", "--apk", str(folder / "fake.apk"),
+                        "--out", str(folder / "out"), "--lock-dir", str(folder), *scenarios]
+                handlers = [(s, signal.getsignal(s)) for s in (signal.SIGTERM, signal.SIGHUP)]
+                try:
+                    with mock.patch.multiple(sys, argv=argv, stdout=console, stderr=console), \
+                            mock.patch.multiple(sys.modules[__name__], SCENARIOS=scenarios, SCRUB=[], ADB=None,
+                                                find_adb=lambda: "no adb", final_restore=restore_last), \
+                            mock.patch.multiple(Device, _run=lambda self, args, timeout: fake.run(args, timeout),
+                                                cleanup_driver_files=lambda self: None,  # as in after_unroot
+                                                airplane=lambda self, on: None):
+                        ended = main()
+                except (Exception, SystemExit) as e:
+                    ended = e
+                finally:
+                    for s, handler in handlers:
+                        signal.signal(s, handler)
+                return ended, json.loads((folder / "out" / "summary.json").read_text())
+
+            reader, writer = os.pipe()
+            console = os.fdopen(writer, "w", buffering=1)
+
+            def reader_goes(d, a):
+                os.close(reader)
+                return {"result": "CAPTURED"}
+            ended, kept = run_main("console-closed", {"one": reader_goes, "two": reader_goes}, console)
+            with contextlib.suppress(BrokenPipeError):
+                console.close()
+            check("main: a console that closes stops the run, and summary.json says why and what was asked for",
+                  ended == 1 and list(kept["results"]) == ["one"] and kept.get("scenarios") == ["one", "two"]
+                  and "BrokenPipeError" in kept.get("stopped", "") and kept["final_restore_errors"] == [])
+
+            limit = contextlib.ExitStack()
+
+            def interrupted(d, snap):  # as SIGTERM ends it, on a disk with no room for the summary
+                limit.enter_context(file_size_limit(100))
+                raise SystemExit(143)
+            console = io.StringIO()
+            with limit:
+                ended, kept = run_main("interrupted", {"one": lambda d, a: {"result": "CAPTURED"}}, console, interrupted)
+            check("main: an interrupted final restore whose summary write fails too prints both and keeps the signal's exit",
+                  isinstance(ended, SystemExit) and ended.code == 143 and list(kept["results"]) == ["one"]
+                  and "FINAL RESTORE: final restore interrupted by SystemExit(143)" in console.getvalue()
+                  and "summary.json not written: [Errno" in console.getvalue())
     finally:
         time.sleep = sleep
         ALLOWED_AVDS.clear()
@@ -3165,9 +3249,13 @@ def final_restore(d, snap):
     except Exception as e:  # includes a target that does not answer
         return errors + ["settings not read after the final restore: %s" % e]
     left = ["not restored: " + x for x in snapshot_differences(snap, after)]
-    d.write("settings-after.json", dict(redacted(after), tz_same_as_before=after["tz"] == snap["tz"],
-                                        differences=left))
-    return errors + [x for x in left if x not in errors]
+    errors += [x for x in left if x not in errors]
+    try:
+        d.write("settings-after.json", dict(redacted(after), tz_same_as_before=after["tz"] == snap["tz"],
+                                            differences=left))
+    except OSError as e:
+        errors.append("settings-after.json not written: %s" % e)
+    return errors
 
 
 def main():
@@ -3246,7 +3334,8 @@ def main():
         summary = {"serial": a.serial, "props": d0.props, "lock": "spartan-emulator-acceptance-%s.lock" % a.serial,
                    "apk": {"name": Path(a.apk).name, "sha256": sha256(a.apk)},
                    "from": {"name": Path(a.from_apk).name, "sha256": sha256(a.from_apk)} if a.from_apk else None,
-                   "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "results": {}}
+                   "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "scenarios": a.scenarios, "results": {}}
         try:
             snap = d0.snapshot()
         except Fail as e:
@@ -3295,11 +3384,19 @@ def main():
                 except WrongTarget as e:
                     res[key] = [scrub(x) for x in getattr(e, "restore_errors", None) or ["restore stopped: %s" % e]]
                     raise
-                print("%-14s %s (%ss)" % (s, res["result"], res["seconds"]), flush=True)
-                d0.write("summary.json", summary)
+                try:
+                    print("%-14s %s (%ss)" % (s, res["result"], res["seconds"]), flush=True)
+                except OSError as e:  # the console has closed; a failed restore stays the reason if there was one
+                    stopped = stopped or "the console failed after %s (%s: %s), so no later scenario ran" % (
+                        s, type(e).__name__, e)
                 if stopped:
                     summary["stopped"] = scrub(stopped)
-                    print("STOPPED: %s" % stopped, file=sys.stderr)
+                d0.write("summary.json", summary)
+                if stopped:
+                    try:
+                        print("STOPPED: %s" % stopped, file=sys.stderr)
+                    except OSError:
+                        pass
                     break
         except WrongTarget as e:
             aborted = str(e)
@@ -3318,7 +3415,14 @@ def main():
                 except BaseException as e:  # SIGTERM, SIGHUP or Ctrl-C: keep a record, then stop
                     summary["final_restore_errors"] = ["final restore interrupted by %r: settings may stay changed" % e]
                     summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                    d0.write("summary.json", summary)
+                    try:
+                        d0.write("summary.json", summary)
+                    except OSError as unwritten:  # then only the console can say so
+                        try:
+                            print("FINAL RESTORE: %s" % summary["final_restore_errors"][0], file=sys.stderr)
+                            print("summary.json not written: %s" % scrub(str(unwritten)), file=sys.stderr)
+                        except OSError:
+                            pass
                     raise
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             try:
