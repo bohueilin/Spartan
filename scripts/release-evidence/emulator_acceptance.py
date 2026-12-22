@@ -3102,7 +3102,8 @@ def self_test():
                 try:
                     with mock.patch.multiple(sys, argv=argv, stdout=console, stderr=console), \
                             mock.patch.multiple(sys.modules[__name__], SCENARIOS=scenarios, SCRUB=[], ADB=None,
-                                                find_adb=lambda: "no adb", final_restore=restore_last), \
+                                                find_adb=lambda: "no adb", final_restore=restore_last,
+                                                inside_git_work_tree=lambda path: False), \
                             mock.patch.multiple(Device, _run=lambda self, args, timeout: fake.run(args, timeout),
                                                 cleanup_driver_files=lambda self: None,  # as in after_unroot
                                                 airplane=lambda self, on: None):
