@@ -3091,7 +3091,7 @@ def self_test():
             check("an adbd restart whose own call timed out still leaves the target unchecked",
                   not dev.trusted)
 
-            def run_main(name, scenarios, console):
+            def run_main(name, scenarios, console, restore_last=final_restore):
                 """main() on a fake emulator, printing to console: (exit status or exception, summary.json)."""
                 folder, fake = Path(tmp) / name, FakeAdbd("testavd")
                 folder.mkdir()
@@ -3102,7 +3102,7 @@ def self_test():
                 try:
                     with mock.patch.multiple(sys, argv=argv, stdout=console, stderr=console), \
                             mock.patch.multiple(sys.modules[__name__], SCENARIOS=scenarios, SCRUB=[], ADB=None,
-                                                find_adb=lambda: "no adb"), \
+                                                find_adb=lambda: "no adb", final_restore=restore_last), \
                             mock.patch.multiple(Device, _run=lambda self, args, timeout: fake.run(args, timeout),
                                                 cleanup_driver_files=lambda self: None,  # as in after_unroot
                                                 airplane=lambda self, on: None):
@@ -3126,6 +3126,19 @@ def self_test():
             check("main: a console that closes stops the run, and summary.json says why and what was asked for",
                   ended == 1 and list(kept["results"]) == ["one"] and kept.get("scenarios") == ["one", "two"]
                   and "BrokenPipeError" in kept.get("stopped", "") and kept["final_restore_errors"] == [])
+
+            limit = contextlib.ExitStack()
+
+            def interrupted(d, snap):  # as SIGTERM ends it, on a disk with no room for the summary
+                limit.enter_context(file_size_limit(100))
+                raise SystemExit(143)
+            console = io.StringIO()
+            with limit:
+                ended, kept = run_main("interrupted", {"one": lambda d, a: {"result": "CAPTURED"}}, console, interrupted)
+            check("main: an interrupted final restore whose summary write fails too prints both and keeps the signal's exit",
+                  isinstance(ended, SystemExit) and ended.code == 143 and list(kept["results"]) == ["one"]
+                  and "FINAL RESTORE: final restore interrupted by SystemExit(143)" in console.getvalue()
+                  and "summary.json not written: [Errno" in console.getvalue())
     finally:
         time.sleep = sleep
         ALLOWED_AVDS.clear()
@@ -3402,7 +3415,14 @@ def main():
                 except BaseException as e:  # SIGTERM, SIGHUP or Ctrl-C: keep a record, then stop
                     summary["final_restore_errors"] = ["final restore interrupted by %r: settings may stay changed" % e]
                     summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                    d0.write("summary.json", summary)
+                    try:
+                        d0.write("summary.json", summary)
+                    except OSError as unwritten:  # then only the console can say so
+                        try:
+                            print("FINAL RESTORE: %s" % summary["final_restore_errors"][0], file=sys.stderr)
+                            print("summary.json not written: %s" % scrub(str(unwritten)), file=sys.stderr)
+                        except OSError:
+                            pass
                     raise
             summary["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             try:
