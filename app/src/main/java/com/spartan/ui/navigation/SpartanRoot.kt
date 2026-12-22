@@ -186,12 +186,12 @@ fun SpartanRoot(
     }
 
     // The optional evening reflection: in-app only, never a notification.
-    val showReflection by viewModel.showReflectionSheet.collectAsStateWithLifecycle()
-    if (showReflection) {
+    val reflectionDay by viewModel.reflectionDay.collectAsStateWithLifecycle()
+    reflectionDay?.let { day ->
         ReflectionSheet(
             initialMood = state.lastReflectionMood,
-            onSave = { mood, note -> viewModel.saveReflection(mood, note) },
-            onDismiss = viewModel::dismissReflection,
+            onSave = { mood, note -> viewModel.saveReflection(day, mood, note) },
+            onDismiss = { viewModel.dismissReflection(day) },
         )
     }
     val bedtime by viewModel.bedtimePlan.collectAsStateWithLifecycle()
