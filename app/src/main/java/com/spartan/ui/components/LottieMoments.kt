@@ -1,15 +1,10 @@
 package com.spartan.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
-import com.spartan.ui.theme.Motion
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -26,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.ScaleFactor
@@ -48,7 +42,6 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import com.spartan.R
-import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 import com.spartan.ui.theme.SpartanTheme
 import com.spartan.ui.theme.completionGreen
@@ -61,10 +54,8 @@ import kotlin.math.roundToInt
 
 /**
  * What a one-shot state-change animation shows: its first frame, one play-through, or its last
- * frame. The supplied v2 check-off when an action is checked and the verdict ring sweep
- * ([RecoveryRing]) play
- * once on the change itself, never on a loop or on every screen visit. They are feedback that
- * something changed, never a medical result.
+ * frame. The check-off and the day's sun rising play once on the change itself, never on a loop or
+ * on every screen visit. They are feedback that something changed, never a medical result.
  */
 enum class OneShot { SHOW_START, PLAY_ONCE, SHOW_FINAL }
 
@@ -111,11 +102,6 @@ internal fun checkoffJson(source: String): String {
     return json.toString()
 }
 
-// Layer and group names in res/raw, as Lottie KeyPaths; "**" reaches the unnamed fill or stroke.
-internal val MorphCardLayer = arrayOf("Action card")
-internal val MorphCircleFill = arrayOf("Check circle", "Circle", "**")
-internal val MorphCheckStroke = arrayOf("Check mark", "Check", "**")
-
 // Supplied v2 geometry (240 x 160): a 96-unit check circle centred at (120, 80).
 private const val MorphWidthUnits = 240f
 private const val MorphHeightUnits = 160f
@@ -125,10 +111,6 @@ private const val CircleCentreY = 80f
 private const val CheckWindowUnits = 96f * 32f / 28f
 private val CheckRegion = 32.dp
 private val CheckCircle = 28.dp
-
-// The row settles from 20dp to 28dp while its check pops. The same tokens back theme shapes.
-private val RestCardRadius = Radius.card
-private val DoneCardRadius = Radius.extraLarge
 
 /**
  * The visual inside an action row's 48dp check target. The caller keeps the toggleable 48dp box
@@ -142,6 +124,7 @@ fun CompletionCheck(
     done: Boolean,
     modifier: Modifier = Modifier,
     uncheckedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    uncheckedWidth: Dp = 2.dp,
 ) {
     val playback = rememberOneShot(done)
     val resources = LocalContext.current.resources
@@ -164,7 +147,7 @@ fun CompletionCheck(
         contentAlignment = Alignment.Center,
     ) {
         if (playback == OneShot.SHOW_START) {
-            Box(Modifier.size(CheckCircle).border(2.dp, uncheckedColor, CircleShape))
+            Box(Modifier.size(CheckCircle).border(uncheckedWidth, uncheckedColor, CircleShape))
         } else if (composition == null) {
             // A parse/load failure must never make a checked action look unchecked.
             Box(Modifier.size(CheckCircle).background(completionGreen(), CircleShape), contentAlignment = Alignment.Center) {
@@ -181,44 +164,6 @@ fun CompletionCheck(
             )
         }
     }
-}
-
-/** The card half of the completion morph: an action row's corner radius and container colour. */
-data class CompletionMorph(val cornerRadius: Dp, val containerColor: Color)
-
-/**
- * Corner [MaterialTheme.shapes] large -> extraLarge (20 -> 28dp) and container surface -> a faint
- * zone-green tint ([completionContainer]) when [done]. Only a check while shown animates (in step
- * with [CompletionCheck]); the first composition, reduce-motion and un-checking snap straight to
- * the target. The tint is deliberately faint: a done row keeps its full-contrast title and no
- * strikethrough — it reads as done, never as disabled.
- */
-@Composable
-fun rememberCompletionMorph(done: Boolean): CompletionMorph {
-    val colors = MaterialTheme.colorScheme
-    val doneContainer = completionContainer()
-    val animate = rememberOneShot(done) == OneShot.PLAY_ONCE
-    val radius by animateDpAsState(
-        if (done) DoneCardRadius else RestCardRadius,
-        if (animate) Motion.measure() else snap(),
-        label = "completionRadius",
-    )
-    val container by animateColorAsState(
-        if (done) doneContainer else colors.surface,
-        if (animate) Motion.settle() else snap(),
-        label = "completionContainer",
-    )
-    return CompletionMorph(radius, container)
-}
-
-/**
- * A done action's card: zone green at 8% (light) / 12% (dark) over the surface, opaque. onSurface
- * and onSurfaceVariant keep ≥6.3:1 on it in both themes (TokenContrastTest).
- */
-@Composable
-fun completionContainer(): Color {
-    val surface = MaterialTheme.colorScheme.surface
-    return completionGreen().copy(alpha = if (isSystemInDarkTheme()) 0.12f else 0.08f).compositeOver(surface)
 }
 
 /**

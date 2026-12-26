@@ -1,6 +1,7 @@
 <resources>
     <string name="reminders_plan_title">Plan reminders</string>
-    <string name="reminders_plan_detail">A morning summary around 7:15 AM and a nudge around 6 PM if activities are still open.</string>
+    <!-- Both times are on the device's own clock. -->
+    <string name="reminders_plan_detail">A morning summary around %1$s and a nudge around %2$s if activities are still open.</string>
     <plurals name="reminders_digest_body">
         <item quantity="one">%1$d activity, about %2$d min. Tap to see your plan.</item>
         <item quantity="other">%1$d activities, about %2$d min. Tap to see your plan.</item>

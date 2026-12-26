@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- You and the pages and sheets opened from it: About you, Reminders, High-pressure windows, About. -->
+<resources>
+    <!-- You. A row's second line says how things stand, never what its page is for. -->
+    <string name="you_headline">Your plan and settings</string>
+    <string name="you_add_name">Add your name</string>
+    <string name="you_edit">Edit</string>
+    <string name="you_section_your_data">Your data</string>
+    <string name="you_section_app">App</string>
+
+    <!-- %1$s is a kind of session in lower case ("mobility"), %2$d its minutes. -->
+    <string name="you_weekly_today">Today: %1$s, %2$d min</string>
+    <!-- After pain or a referral, in place of the session. -->
+    <string name="you_weekly_gentle">Today stays gentle</string>
+
+    <!-- Plan settings: the first two that are set, joined with a comma, the first letter raised. -->
+    <string name="you_limits_none">No limits set</string>
+    <string name="you_limits_minutes">%1$d min a day</string>
+    <string name="you_limits_bed">in bed by %1$s</string>
+    <string name="you_limits_wake">up at %1$s</string>
+    <string name="you_limits_avoid">no %1$s</string>
+    <string name="you_limits_note">limits noted</string>
+
+    <string name="you_reminders_off">Off</string>
+    <string name="you_reminders_plan">Plan reminders on</string>
+    <plurals name="you_reminders_plan_and">
+        <item quantity="one">Plan and %1$d other on</item>
+        <item quantity="other">Plan and %1$d others on</item>
+    </plurals>
+    <string name="you_reminders_some">%1$d on</string>
+    <string name="you_reminders_blocked">Notifications are off in system settings</string>
+
+    <string name="you_windows_empty">None set</string>
+    <string name="you_windows_count">%1$d set</string>
+
+    <string name="you_whoop">WHOOP data</string>
+    <string name="you_whoop_none">Nothing added yet</string>
+    <string name="you_whoop_imported">Imported through %1$s</string>
+    <string name="you_whoop_signed_in">Signed in</string>
+    <string name="you_whoop_sign_in_again">Sign in again to sync</string>
+    <string name="you_privacy_status">Export or delete your data</string>
+
+    <!-- About you. -->
+    <string name="you_age_use">Helps choose training videos</string>
+    <string name="you_sex">Sex at birth</string>
+
+    <!-- Reminders. -->
+    <string name="reminders_intro">Each reminder stays off until you turn it on.</string>
+    <!-- A time, then days_*: "8:00 AM, every day". -->
+    <string name="reminders_when">%1$s, %2$s</string>
+    <string name="reminders_time">Time</string>
+    <string name="reminders_change">Change</string>
+    <string name="reminders_change_a11y">Change the time for %1$s</string>
+    <string name="reminders_clock_title">Remind me at</string>
+    <string name="reminders_repeat">Repeat</string>
+    <!-- Days other than these are listed by name. -->
+    <string name="days_all">every day</string>
+    <string name="days_week">weekdays</string>
+    <string name="days_weekend">weekends</string>
+
+    <!-- High-pressure windows. The page also says when the nudge does not come. -->
+    <string name="you_windows_example">Add the hours that are usually tense, such as a weekly review.</string>
+    <string name="you_windows_conditions">Spartan sets these up when you open it, so one whose time has already passed is skipped. They need notifications on, and stay silent during overnight quiet hours.</string>
+    <!-- Two times: "11:00 AM to 12:00 PM". -->
+    <string name="you_window_hours">%1$s to %2$s</string>
+    <!-- %1$s is the name of a window, or its days and hours when it has none. -->
+    <string name="you_window_remove_a11y">Remove %1$s</string>
+    <string name="you_window_remove_ask">Remove %1$s?</string>
+    <string name="you_window_add">Add a window</string>
+    <string name="you_window_name">Name (optional)</string>
+    <string name="you_window_starts">Starts</string>
+    <string name="you_window_ends">Ends</string>
+    <!-- Why Add window is off. -->
+    <string name="you_window_needs_day">Pick at least one day</string>
+    <string name="you_window_needs_end">The end must be after the start</string>
+
+    <!-- About. -->
+    <string name="about_what">Spartan turns your WHOOP data into a daily plan for movement and rest.</string>
+</resources>

@@ -5,13 +5,13 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
-import com.spartan.BuildConfig
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.robolectric.Shadows
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -30,8 +30,7 @@ import com.spartan.ui.screens.OnboardingScreen
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.screens.HealthyRangesScreen
-import com.spartan.ui.components.ScreenTitle
-import com.spartan.ui.screens.SampleDataChip
+import com.spartan.ui.components.TabHeader
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.ConnectionsScreen
 import com.spartan.ui.screens.WhoopDisconnect
@@ -113,7 +112,7 @@ class WellnessPresentationTest {
         compose.onNodeWithText("Age").performTextReplacement("999")
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithText("Age").performTextReplacement("31")
-        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
         assertEquals("Alex/171.5/31", saved)
     }
 
@@ -134,9 +133,9 @@ class WellnessPresentationTest {
         var disconnects = 0
         connections(MainUiState(whoopConnected = true, whoopIsMock = false,
             whoopImportInfo = WhoopImportInfo(1, 20000, 20000))) { disconnects++ }
-        compose.onNodeWithText("IMPORTED").assertExists()
-        compose.onNodeWithText("CONNECTED").assertDoesNotExist()
-        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("No readings after ", substring = true).assertExists()
+        compose.onNodeWithText("Signed in to WHOOP", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Remove my imported files").performClick()
         compose.onNodeWithText("1 day of imported", substring = true).assertExists()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(0, disconnects)
@@ -150,14 +149,14 @@ class WellnessPresentationTest {
         compose.setContent {
             SpartanTheme { ConnectionsScreen(state, {}, { actions += it }, {}, {}, {}, {}, {}, {}) }
         }
-        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("Remove my imported files").performClick()
         val warning = "Remove 2 days of imported cycles and any imported workouts from Spartan? " +
             "Your export files are not changed. " +
             "Sample data turns off, and today’s unfinished suggestions based on this data are cleared. " +
             "Saved readings stay unless a new import replaces them or you delete local data."
         compose.onNodeWithText("Remove imported WHOOP data?").assertExists()
         compose.onNodeWithText(warning).assertExists()
-        compose.onNodeWithText("Disconnect WHOOP?").assertDoesNotExist()
+        compose.onNodeWithText("Sign out of WHOOP?").assertDoesNotExist()
         compose.onNodeWithText("from your plan?", substring = true).assertDoesNotExist()
         compose.onNodeWithText("from this device?", substring = true).assertDoesNotExist()
         assertTrue(SafetyEngine().validateCopy(warning))
@@ -171,7 +170,7 @@ class WellnessPresentationTest {
     @Config(qualifiers = "w320dp-h640dp", fontScale = 2f)
     fun removalWarning_isNeverCutOffAtDoubleTextSize() {
         connections(MainUiState(whoopConnected = true, whoopIsMock = false, whoopImportInfo = WhoopImportInfo(2, 20000, 20001)))
-        compose.onNodeWithText("Disconnect").performScrollTo().performClick()
+        compose.onNodeWithText("Remove my imported files").performScrollTo().performClick()
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("Saved readings stay", substring = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
@@ -192,8 +191,8 @@ class WellnessPresentationTest {
         }
         compose.onNodeWithText("Sign in for automatic sync").performClick()
         assertEquals(1, signIns)
-        compose.onNodeWithText("IMPORTED").assertExists()
-        compose.onNodeWithText("Disconnect").assertExists()
+        compose.onNodeWithText("No readings after ", substring = true).assertExists()
+        compose.onNodeWithText("Remove my imported files").assertExists()
     }
 
     @Test
@@ -201,31 +200,26 @@ class WellnessPresentationTest {
         connections(MainUiState(whoopSignInAvailable = true, whoopIsMock = false))
         compose.onNodeWithText("Sign in for automatic sync").assertExists()
         compose.onNodeWithText("Use sample data").assertDoesNotExist()
-        compose.onNodeWithText("CONNECTED").assertDoesNotExist()
+        compose.onNodeWithText("Signed in to WHOOP", substring = true).assertDoesNotExist()
     }
 
     @Test
     fun importOnlyBuildNeverOffersSignIn() {
         connections(MainUiState())
         compose.onNodeWithText("Sign in for automatic sync").assertDoesNotExist()
+        compose.onNodeWithText("What Spartan reads and why").performClick()
         compose.onNodeWithText("Live WHOOP sign-in is not available", substring = true).assertExists()
     }
 
-    /** A release keeps the sample calendar copy and the import-only note whatever the local configuration. */
+    /** Every release has the stand-in calendar, and says so wherever it is offered. */
     @Test
-    fun releaseConnections_offerOnlyTheSampleCalendarAndImportNote() {
+    fun standInCalendar_isOfferedAsASample_andNamesNoGoogleScopes() {
         connections(MainUiState())
-        if (!BuildConfig.DEBUG || BuildConfig.USE_MOCK_CALENDAR) {
-            compose.onNodeWithText("does not read or write your Google Calendar", substring = true).assertExists()
-            compose.onNodeWithText("Use sample calendar").assertExists()
-            compose.onNodeWithText("calendar.freebusy", substring = true).assertDoesNotExist()
-            compose.onNodeWithText("calendar.events", substring = true).assertDoesNotExist()
-            compose.onNodeWithText("Live sign-in is not available in this version", substring = true).assertExists()
-            compose.onNodeWithText("use an available sign-in option", substring = true).assertDoesNotExist()
-        } else {
-            compose.onNodeWithText("calendar.freebusy", substring = true).assertExists()
-            compose.onNodeWithText("use an available sign-in option", substring = true).assertExists()
-        }
+        compose.onNodeWithText("Sample calendar").assertExists()
+        compose.onNodeWithText("It does not read your calendar.", substring = true).assertExists()
+        compose.onNodeWithText("Connect Calendar").assertDoesNotExist()
+        compose.onNodeWithText("calendar.freebusy", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("calendar.events", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -234,9 +228,9 @@ class WellnessPresentationTest {
             whoopSignInAvailable = true, whoopSignedIn = true, whoopIsMock = false,
             whoopImportInfo = WhoopImportInfo(1, 20000, 20000),
         ))
-        compose.onNodeWithText("CONNECTED").assertExists()
+        compose.onNodeWithText("Signed in to WHOOP", substring = true).assertExists()
         compose.onNodeWithText("Sign in for automatic sync").assertDoesNotExist()
-        compose.onNodeWithText("Disconnect").performClick()
+        compose.onNodeWithText("Sign out of WHOOP").performClick()
         compose.onNodeWithText("Your imported data stays", substring = true).assertExists()
     }
 
@@ -247,28 +241,28 @@ class WellnessPresentationTest {
         compose.onNodeWithText("1 workout", substring = true).assertExists()
         compose.onNodeWithText("0 days", substring = true).assertDoesNotExist()
         compose.onNodeWithText("now run on your data", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("doesn’t change your plan", substring = true).assertExists()
+        compose.onNodeWithText("don’t change your plan", substring = true).assertExists()
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun sampleLabel_doesNotSqueezeTheGreetingAndDates_atDoubleTextSize() {
-        val greeting = "Good afternoon, Alex"
-        val dates = "Dec 2 – Dec 8"
+    fun sampleLabel_dropsBelowTheTabName_atDoubleTextSize_andStillOpensYourData() {
+        var opened = false
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 SpartanTheme {
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        ScreenTitle(greeting, dates) { SampleDataChip() }
+                    Box(Modifier.width(320.dp).padding(horizontal = 20.dp)) {
+                        TabHeader("Progress", "Your week so far", onSampleData = { opened = true })
                     }
                 }
             }
         }
-        val label = compose.onNodeWithText("SAMPLE DATA").fetchSemanticsNode().boundsInRoot
-        val title = compose.onNodeWithText(greeting).fetchSemanticsNode().boundsInRoot
-        val subtitle = compose.onNodeWithText(dates).fetchSemanticsNode().boundsInRoot
-        assertTrue("Label $label should sit below $title and $subtitle", label.top >= subtitle.bottom)
-        assertTrue("The greeting should have the full content width", title.width > label.width)
+        val label = compose.onNodeWithText("Sample data")
+        val bounds = label.fetchSemanticsNode().boundsInRoot
+        val tab = compose.onNodeWithText("Progress").fetchSemanticsNode().boundsInRoot
+        assertTrue("Label $bounds should sit below $tab", bounds.top >= tab.bottom)
+        label.performClick()
+        assertTrue(opened)
     }
 
     @Test
@@ -295,8 +289,7 @@ class WellnessPresentationTest {
         compose.setContent {
             SpartanTheme { PrivacyScreen(MainUiState(), {}, {}, {}, policyUrl = "") }
         }
-        compose.onNodeWithText("The public privacy policy link is not configured in this build.").assertExists()
-        compose.onNodeWithText("Read privacy policy").assertDoesNotExist()
+        compose.onNodeWithText("privacy policy", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
@@ -311,7 +304,7 @@ class WellnessPresentationTest {
             }
         }
         assertEquals(null, opened)
-        compose.onNodeWithText("Read privacy policy").performClick()
+        compose.onNodeWithText("Read the privacy policy").performClick()
         assertEquals(destination, opened)
     }
 }

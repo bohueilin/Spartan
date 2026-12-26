@@ -109,7 +109,7 @@ class CoachEnginesTest {
         assertTrue(v is GoalValidation.Adjusted)
         val adjusted = (v as GoalValidation.Adjusted).adjusted
         assertEquals(20000 + 5 * 7L, adjusted.targetEpochDay)
-        assertTrue(v.why.contains("1–2 lb"))
+        assertTrue(v.why.contains("1 to 2 lb"))
         SafetyEngine().sanitize(v.why)
     }
 
@@ -224,7 +224,6 @@ class CoachEnginesTest {
         assertEquals(listOf(window), StressPatterns.windowsForDay(listOf(window), tue))
         assertTrue(StressPatterns.windowsForDay(listOf(window), wed).isEmpty())
         assertEquals(11 * 60 - 5, StressPatterns.nudgeMinuteFor(window))
-        assertEquals("Tue, Thu 11:00–12:00", StressPatterns.describeWindow(window))
     }
 
     @Test

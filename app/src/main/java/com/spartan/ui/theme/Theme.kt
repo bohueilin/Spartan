@@ -16,77 +16,77 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Spartan visual language: calm, confident, high-contrast. A white light (or near-black
- * dark) canvas, flat outlined cards (no stacked shadows), one soft-teal hero per screen, and
- * a single deep-teal accent (#0B5D4E) so state reads instantly. Secondary text is the darkened
- * #484848 (9.15:1 on white); TokenContrastTest checks every text and mark pair in all four schemes.
+ * Spartan's palette: morning-mist paper, deep green ink and one teal. The colour on a screen belongs
+ * to the sky (Scene.kt); everything here stays quiet so the sun, the next step and what is done are
+ * what you see. Teal means one of two things: you can press it, or you have done it.
  *
- * Every Material 3 colour role is defined on purpose. Any role left unset falls back to M3's
- * baseline purple palette, which is what used to tint the navigation bar and sheets lavender.
+ * Lists sit straight on the page or on [ColorScheme.surfaceContainer]; white is kept for the one
+ * raised card, the next step. TokenContrastTest checks every text and mark pair in all four schemes,
+ * and every Material role is set on purpose so none falls back to the baseline purple.
  */
 internal val LightColors: ColorScheme = lightColorScheme(
     primary = Color(0xFF0B5D4E),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7F3F0),
+    primaryContainer = Color(0xFFD3E8DF),
     onPrimaryContainer = Color(0xFF0B2E28),
-    secondary = Color(0xFF2C3A44),
+    secondary = Color(0xFF2F4540),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE3ECEA),
-    onSecondaryContainer = Color(0xFF13201E),
+    secondaryContainer = Color(0xFFE1EAE5),
+    onSecondaryContainer = Color(0xFF12241F),
     tertiary = Color(0xFF7E5613),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFF7E7C8),
     onTertiaryContainer = Color(0xFF2A1A00),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF222222),
+    background = Color(0xFFF7FAF8),
+    onBackground = Color(0xFF12241F),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF222222),
-    surfaceVariant = Color(0xFFF2F5F3),
-    onSurfaceVariant = Color(0xFF484848),
+    onSurface = Color(0xFF12241F),
+    surfaceVariant = Color(0xFFEBF2EE),
+    onSurfaceVariant = Color(0xFF47574F),
     surfaceTint = Color(0xFF0B5D4E),
     surfaceBright = Color(0xFFFFFFFF),
-    surfaceDim = Color(0xFFE1E6E5),
+    surfaceDim = Color(0xFFDCE5E0),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF7F8F8),
-    surfaceContainer = Color(0xFFF2F4F4),
-    surfaceContainerHigh = Color(0xFFECEFEF),
-    surfaceContainerHighest = Color(0xFFE6ECEB),
-    outline = Color(0xFF738581),
-    outlineVariant = Color(0xFFDDE4E2),
-    inverseSurface = Color(0xFF1F2B29),
-    inverseOnSurface = Color(0xFFEEF3F2),
+    surfaceContainerLow = Color(0xFFF1F6F3),
+    surfaceContainer = Color(0xFFEBF2EE),
+    surfaceContainerHigh = Color(0xFFE6EEEA),
+    surfaceContainerHighest = Color(0xFFE1EAE5),
+    outline = Color(0xFF6E837A),
+    outlineVariant = Color(0xFFD3DFD9),
+    inverseSurface = Color(0xFF16302A),
+    inverseOnSurface = Color(0xFFEAF3EF),
     inversePrimary = Color(0xFF84D5C4),
 )
 
 internal val DarkColors: ColorScheme = darkColorScheme(
     primary = Color(0xFF84D5C4),
     onPrimary = Color(0xFF00382F),
-    primaryContainer = Color(0xFF005046),
-    onPrimaryContainer = Color(0xFFA0F2DF),
+    primaryContainer = Color(0xFF1D3A34),
+    onPrimaryContainer = Color(0xFFBFEFE3),
     secondary = Color(0xFFB7C4C2),
     onSecondary = Color(0xFF1E2A28),
-    secondaryContainer = Color(0xFF1F2E2B),
-    onSecondaryContainer = Color(0xFFD7E3E0),
+    secondaryContainer = Color(0xFF26332F),
+    onSecondaryContainer = Color(0xFFDCE9E4),
     tertiary = Color(0xFFE7B25A),
     onTertiary = Color(0xFF2A1A00),
     tertiaryContainer = Color(0xFF3E2C08),
     onTertiaryContainer = Color(0xFFFBDDA6),
-    background = Color(0xFF0A0F0E),
+    background = Color(0xFF0C1312),
     onBackground = Color(0xFFEAF1EF),
-    surface = Color(0xFF121817),
+    surface = Color(0xFF151E1C),
     onSurface = Color(0xFFEAF1EF),
-    surfaceVariant = Color(0xFF1E2A26),
-    onSurfaceVariant = Color(0xFF9DB0AB),
+    surfaceVariant = Color(0xFF1F2A27),
+    onSurfaceVariant = Color(0xFFA3B6B0),
     surfaceTint = Color(0xFF84D5C4),
-    surfaceBright = Color(0xFF1E2725),
-    surfaceDim = Color(0xFF0A0F0E),
-    surfaceContainerLowest = Color(0xFF070B0A),
-    surfaceContainerLow = Color(0xFF101615),
-    surfaceContainer = Color(0xFF141B19),
-    surfaceContainerHigh = Color(0xFF1A2220),
-    surfaceContainerHighest = Color(0xFF1E2A26),
-    outline = Color(0xFF6B7D77),
-    outlineVariant = Color(0xFF2A3532),
+    surfaceBright = Color(0xFF26332F),
+    surfaceDim = Color(0xFF0C1312),
+    surfaceContainerLowest = Color(0xFF080E0D),
+    surfaceContainerLow = Color(0xFF121A18),
+    surfaceContainer = Color(0xFF182220),
+    surfaceContainerHigh = Color(0xFF1F2A27),
+    surfaceContainerHighest = Color(0xFF26332F),
+    outline = Color(0xFF7F958E),
+    outlineVariant = Color(0xFF2C3B37),
     inverseSurface = Color(0xFFEAF1EF),
     inverseOnSurface = Color(0xFF1A2220),
     inversePrimary = Color(0xFF0B5D4E),
@@ -105,9 +105,8 @@ private val SpartanShapes = Shapes(
 /**
  * The calmer theme (You → Display): the same layout and neutrals with the accent, container and
  * tertiary chroma roughly halved in OKLCH. Surfaces, outlines and onSurface roles are copied
- * unchanged, so their audited contrast holds, and the semantic recovery-zone / band colours
- * (SpartanBands, SpartanZones) never change with it. The hero quiets separately (CalmHero), and the
- * calmer theme also stills celebration motion (LocalCalmMode).
+ * unchanged, so their audited contrast holds. The sky quiets separately (quieter), and the calmer
+ * theme also stills celebration motion (LocalCalmMode).
  *
  * Contrast is by the WCAG 2.x formula — (L1 + 0.05) / (L2 + 0.05) on linearised sRGB, tints
  * alpha-composited over surface first; text needs 4.5:1, non-text 3:1. TokenContrastTest asserts

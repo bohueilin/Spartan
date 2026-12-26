@@ -31,6 +31,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Insights copy as shipped (string resources), which metric detail's "What this means for you"
@@ -94,6 +96,29 @@ class InsightsCopyTest {
         lines.forEach { line ->
             assertTrue("unsafe: $line", safety.validateCopy(line))
             banned.forEach { assertFalse("\"$it\" in: $line", line.contains(it, ignoreCase = true)) }
+        }
+    }
+
+    /**
+     * Everything Insights, Lab results and body, and their form say in words of their own: a direction
+     * and never a grade, with no cause, no promise and no push, in text a tired person can take in.
+     */
+    @Test
+    fun everyWordOnThesePages_isPlainAndSafe_andGradesNothing() {
+        val file = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/values/strings_page_insights.xml"))
+        val lines = listOf("string", "item").flatMap { tag -> file.getElementsByTagName(tag).let { found -> List(found.length) { found.item(it).textContent } } }
+        assertTrue("${lines.size} lines", lines.size > 50)
+        val grading = listOf(
+            "normal", "baseline", "range", "score", "better", "worse", "good", "bad", "risk", "high", "low", "because", "caused?", "should", "must", "will",
+            "missed", "overdue", "only", "streak", "goal", "great", "optimi[sz]e", "unlock", "journey", "avg", "pending", "valid",
+        )
+        lines.forEach { line ->
+            assertTrue("unsafe: $line", safety.validateCopy(line))
+            // The one place these pages may use the word is to say that they do not diagnose.
+            banned.forEach { assertFalse("\"$it\" in: $line", line.replace("One value is not a diagnosis.", "").contains(it, ignoreCase = true)) }
+            grading.forEach { assertFalse("\"$it\" in: $line", Regex("\\b$it\\b", RegexOption.IGNORE_CASE).containsMatchIn(line)) }
+            assertFalse("punctuation: $line", line.any { it in "\u2013\u2014!" } || line.count { it == '·' } > 1)
+            assertTrue("longer than 25 words: $line", line.split(" ").size <= 25)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.spartan.domain
 
+import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.AvoidOption
 import com.spartan.domain.engine.BedtimePlan
 import com.spartan.domain.engine.CoachingEngine
@@ -7,6 +8,7 @@ import com.spartan.domain.engine.CoachingOptions
 import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.PlanConstraints
 import com.spartan.domain.engine.RecommendationSource
+import com.spartan.domain.engine.RuleBasedRecommendationSource
 import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.SafetyEngine
 import com.spartan.domain.engine.SleepPlanner
@@ -125,7 +127,7 @@ class CoachingEngineTest {
         assertEquals(ActivityPriority.REQUIRED, referral!!.priority)
         assertTrue(referral.instructions.joinToString(" ").contains("clinician", ignoreCase = true))
         // A wellness check-in, never an illness signal: how you feel, in plain words.
-        assertEquals("Notice how you feel today — energy, sleep, anything unusual.", referral.instructions.first())
+        assertEquals("Notice how you feel today: energy, sleep, anything unusual.", referral.instructions.first())
         val said = (listOf(referral.title, referral.whyItMatters) + referral.instructions).joinToString(" ")
         listOf("illness", "sick").forEach { assertFalse("\"$it\" in: $said", said.contains(it, ignoreCase = true)) }
     }
@@ -419,7 +421,7 @@ class CoachingEngineTest {
         val waterOnly = object : RecommendationSource {
             override fun recommend(readiness: ReadinessSnapshot, options: CoachingOptions): List<DailyActivity> = listOf(
                 DailyActivity(
-                    id = "${readiness.dateEpochDay}:hydration", title = "Hydration reminder",
+                    id = "${readiness.dateEpochDay}:hydration", title = "Drink a glass of water",
                     category = ActivityCategory.HYDRATION, priority = ActivityPriority.OPTIONAL,
                     whyItMatters = "Steady hydration supports how you feel.", estimatedMinutes = 1,
                     intensity = Intensity.REST, bestTimeOfDay = TimeOfDay.ANYTIME, ruleId = RuleIds.HYDRATION_BASELINE,
@@ -528,7 +530,7 @@ class CoachingEngineTest {
         assertEquals(1, anchor.estimatedMinutes)
         assertEquals(Intensity.REST, anchor.intensity)
         assertEquals(TimeOfDay.EVENING, anchor.bestTimeOfDay)
-        assertEquals("Gives you about 8h 10m of sleep — your estimated need.", anchor.whyItMatters)
+        assertEquals("Gives you about 8h 10m of sleep, your estimated need.", anchor.whyItMatters)
         assertEquals("Start winding down at ${clockAt(22 * 60 + 5)}.", anchor.instructions.first())
         (listOf(anchor.title, anchor.whyItMatters) + anchor.instructions).forEach { assertTrue(it, safety.validateCopy(it)) }
     }
@@ -537,11 +539,11 @@ class CoachingEngineTest {
     fun sleepAnchor_whyNamesPaybackOrTheUsersOwnBedtime() {
         fun why(plan: BedtimePlan) = engine.buildPlan(readiness(recovery = 80), CoachingOptions(bedtime = plan)).byId("sleep-anchor")!!.whyItMatters
         assertEquals(
-            "Gives you about 8h 10m of sleep — your estimated need, which already counts recent short nights.",
+            "Gives you about 8h 10m of sleep, your estimated need. It already counts recent short nights.",
             why(SleepPlanner.tonight(7 * 60, 0.5, 8.0 + 10.0 / 60)!!),
         )
         assertEquals(
-            "Your own bedtime from your plan settings — a steady bedtime is one of the strongest sleep habits.",
+            "Your own bedtime, from your plan settings. A steady bedtime is a good habit to keep.",
             why(SleepPlanner.tonight(null, null, null, userBedtimeMinute = 22 * 60 + 30)!!),
         )
         assertEquals(
@@ -557,7 +559,7 @@ class CoachingEngineTest {
             debtHours = 1.0, needHours = 8.0, fromUserBedtime = true,
         )
         assertEquals(
-            "Your own bedtime from your plan settings — a steady bedtime is one of the strongest sleep habits.",
+            "Your own bedtime, from your plan settings. A steady bedtime is a good habit to keep.",
             engine.buildPlan(readiness(recovery = 80), CoachingOptions(bedtime = own)).byId("sleep-anchor")!!.whyItMatters,
         )
     }
@@ -657,7 +659,7 @@ class CoachingEngineTest {
         val plan = engine.buildPlan(readiness(recovery = 60), floorOf(3))
         assertEquals(listOf("zone2", "hydration", "morning-light"), ids(plan))
         val habit = plan.byId("morning-light")!!
-        assertEquals("10 minutes of morning daylight", habit.title)
+        assertEquals("Get morning daylight", habit.title)
         assertEquals(RuleIds.DAILY_HABIT, habit.ruleId)
         assertEquals(ActivityPriority.OPTIONAL, habit.priority)
         assertEquals(MetricType.SLEEP_PERFORMANCE, habit.relatedMetric)
@@ -769,5 +771,52 @@ class CoachingEngineTest {
                 assertEquals(ctx, plan.activities.any { it.intensity == Intensity.HARD }, plan.strainTarget == StrainZone.HIGH)
             }
         }
+    }
+
+    // --- plain words --------------------------------------------------------------------------
+
+    /** Today's next-step card shows the name, the reason and the steps as they are, to anyone. */
+    @Test
+    fun everyStep_isNamedAndExplainedInPlainWords() {
+        val bedtime = BedtimePlan(22 * 60, 22 * 60 + 45, 8.0, 0.5, 8.0)
+        val days = listOf(
+            readiness(recovery = 20), readiness(recovery = 45), readiness(recovery = 60), readiness(recovery = 90), readiness(recovery = null),
+            readiness(recovery = 30, sleepPerf = 50, strainPrior = 16.0, hrv = 40.0, hrvBase = 60.0, rhr = 62.0, rhrBase = 55.0),
+            readiness(recovery = 85, resp = 19.0, respBase = 15.0),
+        )
+        val planned = days.flatMap { day ->
+            (GoalType.entries + null).flatMap { goal ->
+                listOf(true, false).flatMap { flag ->
+                    RuleBasedRecommendationSource().recommend(day, CoachingOptions(painFlag = flag, missedGoalYesterday = flag, bedtime = bedtime, goalType = goal))
+                }
+            }
+        }
+        val offered = MetricType.entries.flatMap { metric -> ActionPlaybook.forMetric(metric).map { ActionPlaybook.toActivity(it, metric, day) } }
+        val jargon = Regex("Zone 2|protocol|mobility|thoracic|conversational|movement snack|Front-load|end range|compound", RegexOption.IGNORE_CASE)
+        (planned + offered).distinctBy { it.title + it.whyItMatters }.forEach { step ->
+            assertTrue("too long for one line: ${step.title}", step.title.length <= 32)
+            assertFalse("the minutes are shown beside it: ${step.title}", step.title.contains("minute") && step.title != "Move for 5 minutes")
+            // The check-in's reason is safety wording: it stays whole.
+            if (step.ruleId != RuleIds.CLINICIAN_REFERRAL) assertTrue("too long: ${step.whyItMatters}", step.whyItMatters.length <= 118)
+            (listOf(step.title, step.whyItMatters) + step.instructions + listOfNotNull(step.safetyNote)).forEach { line ->
+                assertFalse("a dash: $line", line.contains('—') || line.contains('–'))
+                assertFalse("jargon: $line", jargon.containsMatchIn(line))
+            }
+        }
+    }
+
+    /** The same idea has one name, so a suggestion already on the plan is recognised as planned. */
+    @Test
+    fun aSuggestionAlreadyOnThePlan_isRecognised() {
+        fun planned(readiness: ReadinessSnapshot) = RuleBasedRecommendationSource().recommend(readiness, CoachingOptions())
+        fun suggestion(metric: MetricType, key: String) = ActionPlaybook.forMetric(metric).first { it.key == key }
+        val low = planned(readiness(recovery = 40, sleepPerf = 50, strainPrior = 16.0, hrv = 40.0, hrvBase = 60.0))
+        listOf(
+            suggestion(MetricType.RECOVERY_SCORE, "mobility"), suggestion(MetricType.RECOVERY_SCORE, "easy-walk"),
+            suggestion(MetricType.SLEEP_DEBT, "wind-down"), suggestion(MetricType.HRV_RMSSD, "breathing"),
+            suggestion(MetricType.DAY_STRAIN, "stretch-reset"),
+        ).forEach { assertTrue(it.title, ActionPlaybook.isPlanned(it, low)) }
+        assertTrue(ActionPlaybook.isPlanned(suggestion(MetricType.HRV_RMSSD, "zone2"), planned(readiness(recovery = 60))))
+        assertTrue(ActionPlaybook.isPlanned(suggestion(MetricType.STRENGTH_SESSIONS, "strength"), planned(readiness(recovery = 90))))
     }
 }

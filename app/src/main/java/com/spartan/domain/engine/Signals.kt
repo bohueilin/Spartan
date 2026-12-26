@@ -16,8 +16,8 @@ enum class SignalPosition { ABOVE, WITHIN, BELOW, LEARNING }
 
 /**
  * One daily signal read against the user's own history rather than a population table.
- * [normalLow]..[normalHigh] is the middle half (25th–75th percentile) of the prior readings, so a
- * single odd night moves it very little. [history] runs oldest → newest and ends with [latest].
+ * [normalLow]..[normalHigh] holds the middle 8 in 10 of the prior readings. A narrower range would
+ * call an ordinary day unusual. [history] runs oldest → newest and ends with [latest].
  * [dates] is the day of each [history] value, in the same order; empty when the days are unknown.
  */
 data class Signal(
@@ -64,8 +64,8 @@ object SignalEngine {
         val latest = series.lastOrNull() ?: return null
         val prior = series.dropLast(1).sorted()
         if (prior.size < MIN_BASELINE_DAYS) return Signal(metric, latest, series, null, null, SignalPosition.LEARNING, dates)
-        val low = percentile(prior, 0.25)
-        val high = percentile(prior, 0.75)
+        val low = percentile(prior, 0.10)
+        val high = percentile(prior, 0.90)
         val position = when {
             latest > high -> SignalPosition.ABOVE
             latest < low -> SignalPosition.BELOW
@@ -104,50 +104,50 @@ object ActionPlaybook {
     /** Rule id stamped on activities the user added themselves. */
     const val USER_ADDED_RULE = "USER_ADDED"
 
-    private val breathing = SuggestedAction("breathing", "5-minute breathing protocol", 5,
-        "Slow, exhale-led breathing is an easy way to downshift before bed.",
+    private val breathing = SuggestedAction("breathing", "Breathe slowly", 5,
+        "Slow breathing is an easy way to settle before bed.",
         ActivityCategory.BREATHWORK, Intensity.REST, TimeOfDay.EVENING,
-        listOf("Sit comfortably.", "Inhale for 4 seconds, exhale for 6.", "Repeat for 5 minutes, shoulders relaxed."))
-    private val easyWalk = SuggestedAction("easy-walk", "15-minute easy walk", 15,
+        listOf("Sit comfortably.", "Breathe in for 4 seconds and out for 6.", "Repeat for 5 minutes and let your shoulders drop."))
+    private val easyWalk = SuggestedAction("easy-walk", "Take an easy walk", 15,
         "An easy walk keeps you moving without adding strain.",
         ActivityCategory.ZONE2, Intensity.EASY, TimeOfDay.MIDDAY,
-        listOf("Walk at a conversational pace.", "Keep effort easy — you should be able to talk."))
-    private val zone2 = SuggestedAction("zone2", "25-minute Zone 2 session", 25,
-        "Regular easy aerobic work tends to bring resting heart rate down slowly, over months.",
+        listOf("Walk at a pace where you could chat.", "Keep it easy from start to finish."))
+    private val zone2 = SuggestedAction("zone2", "Steady cardio", 25,
+        "Regular easy cardio tends to bring resting heart rate down slowly, over months.",
         ActivityCategory.ZONE2, Intensity.MODERATE, TimeOfDay.AFTERNOON,
-        listOf("Walk briskly, cycle, or row.", "Hold a pace where you can still talk.", "Finish feeling like you could keep going."))
-    private val mobility = SuggestedAction("mobility", "10-minute mobility flow", 10,
-        "Gentle range-of-motion work loosens you up without adding load.",
+        listOf("Walk briskly, cycle or row.", "Hold a pace where you can still talk.", "Finish feeling like you could keep going."))
+    private val mobility = SuggestedAction("mobility", "Loosen hips and shoulders", 10,
+        "Gentle movement loosens you up without adding strain.",
         ActivityCategory.MOBILITY, Intensity.EASY, TimeOfDay.MORNING,
-        listOf("Move through hips, ankles, upper back, and shoulders.", "Slow, controlled reps — never force the end range."))
-    private val windDown = SuggestedAction("wind-down", "Sleep wind-down routine", 20,
-        "A consistent wind-down makes it easier to be in bed on time.",
+        listOf("Move your hips, ankles, upper back and shoulders.", "Go slowly, and never force a stretch."))
+    private val windDown = SuggestedAction("wind-down", "Wind down for sleep", 20,
+        "A regular wind-down makes it easier to be in bed on time.",
         ActivityCategory.SLEEP, Intensity.REST, TimeOfDay.EVENING,
-        listOf("Dim screens 45 minutes before lights-out.", "Keep the room cool and dark.", "Same bedtime as last night, give or take 30 minutes."))
-    private val caffeineCutoff = SuggestedAction("caffeine-cutoff", "Caffeine cutoff at 2 PM", 1,
+        listOf("Dim your screens 45 minutes before lights-out.", "Keep the room cool and dark.", "Keep to last night's bedtime, give or take 30 minutes."))
+    private val caffeineCutoff = SuggestedAction("caffeine-cutoff", "No caffeine after 2 PM", 1,
         "Many people find falling asleep easier with no caffeine after early afternoon.",
         ActivityCategory.NUTRITION, Intensity.REST, TimeOfDay.MIDDAY,
         listOf("Switch to water or decaf after 2 PM."))
-    private val morningLight = SuggestedAction("morning-light", "10 minutes of morning daylight", 10,
+    private val morningLight = SuggestedAction("morning-light", "Get morning daylight", 10,
         "Daylight soon after waking is a simple habit, and many people find bedtime comes easier with it.",
         ActivityCategory.MOVEMENT, Intensity.EASY, TimeOfDay.MORNING,
-        listOf("Step outside within an hour of waking.", "A short walk counts — no sunglasses if comfortable."))
-    private val hydrate = SuggestedAction("hydrate", "Front-load your water", 2,
+        listOf("Step outside within an hour of waking.", "A short walk counts."))
+    private val hydrate = SuggestedAction("hydrate", "Start with a glass of water", 2,
         "An early glass of water is an easy way to start the day.",
         ActivityCategory.HYDRATION, Intensity.REST, TimeOfDay.MORNING,
         listOf("Drink a full glass of water now.", "Keep a bottle within reach this morning."))
-    private val stretchReset = SuggestedAction("stretch-reset", "10-minute stretch and reset", 10,
-        "After a big day, light stretching helps you downshift for the night.",
+    private val stretchReset = SuggestedAction("stretch-reset", "Stretch and reset", 10,
+        "After a big day, light stretching helps you settle for the night.",
         ActivityCategory.MOBILITY, Intensity.EASY, TimeOfDay.EVENING,
-        listOf("Light full-body stretching.", "Breathe slowly and stay comfortable."))
-    private val mealWalk = SuggestedAction("meal-walk", "10-minute walk after a meal", 10,
+        listOf("Stretch your whole body lightly.", "Breathe slowly and stay comfortable."))
+    private val mealWalk = SuggestedAction("meal-walk", "Walk after a meal", 10,
         "A short, easy walk after a meal is a simple way to add movement to your day.",
         ActivityCategory.ZONE2, Intensity.EASY, TimeOfDay.ANYTIME,
         listOf("Walk easily for 10 minutes after your biggest meal."))
-    private val strength = SuggestedAction("strength", "30-minute strength session", 30,
+    private val strength = SuggestedAction("strength", "Strength session", 30,
         "Regular strength work tends to make everyday lifting and carrying feel easier, over months.",
         ActivityCategory.STRENGTH, Intensity.MODERATE, TimeOfDay.AFTERNOON,
-        listOf("Warm up for 5 minutes.", "3–4 compound movements with clean form.", "Leave 2–3 reps in reserve."))
+        listOf("Warm up for 5 minutes.", "Do 3 or 4 full-body lifts with good form.", "End each set while you could still do 2 or 3 more."))
 
     fun forMetric(metric: MetricType): List<SuggestedAction> = when (metric) {
         MetricType.RECOVERY_SCORE -> listOf(mobility, windDown, easyWalk)

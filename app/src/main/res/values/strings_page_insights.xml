@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Insights, Lab results and body, and the form that adds or edits a result. These pages compare a
+  person with their own usual and their own earlier results: a direction, never a grade, and never a
+  reason or a promise.
+-->
+<resources>
+    <!-- Insights, the headline: how much of the newest day sits outside the usual. -->
+    <string name="insights_headline_usual">Today looks like your usual</string>
+    <string name="insights_headline_most">Most of today is outside your usual</string>
+    <plurals name="insights_headline_outside">
+        <item quantity="one">One reading is outside your usual</item>
+        <item quantity="other">%1$d readings are outside your usual</item>
+    </plurals>
+    <!-- For readings from different days, so that no older one is said to be from today. -->
+    <string name="insights_headline_usual_mixed">Your readings look like your usual</string>
+    <string name="insights_headline_most_mixed">Most readings are outside your usual</string>
+    <!-- %1$s is "Tuesday" or "Dec 12" -->
+    <string name="insights_headline_from">Your last readings are from %1$s</string>
+
+    <!-- The line under it: "Recovery, HRV and sleep are lower. Resting heart rate is higher." -->
+    <plurals name="insights_are_lower">
+        <item quantity="one">%1$s is lower.</item>
+        <item quantity="other">%1$s are lower.</item>
+    </plurals>
+    <plurals name="insights_are_higher">
+        <item quantity="one">%1$s is higher.</item>
+        <item quantity="other">%1$s are higher.</item>
+    </plurals>
+    <plurals name="insights_were_lower">
+        <item quantity="one">%1$s was lower.</item>
+        <item quantity="other">%1$s were lower.</item>
+    </plurals>
+    <plurals name="insights_were_higher">
+        <item quantity="one">%1$s was higher.</item>
+        <item quantity="other">%1$s were higher.</item>
+    </plurals>
+    <string name="insights_strain_was_lower">Yesterday\'s strain was lower.</string>
+    <string name="insights_strain_was_higher">Yesterday\'s strain was higher.</string>
+    <string name="insights_is_inside">Every reading is inside your usual.</string>
+    <string name="insights_was_inside">Every reading was inside your usual.</string>
+    <!-- For when some readings have no usual yet -->
+    <string name="insights_is_inside_some">Every reading that can be compared is inside your usual.</string>
+    <string name="insights_was_inside_some">Every reading that could be compared was inside your usual.</string>
+    <!-- %1$d is the number of days needed, %2$d the days there are -->
+    <string name="insights_days_so_far">Spartan needs %1$d earlier days to compare. You have %2$d.</string>
+    <string name="insights_days_none">Spartan needs %1$d earlier days to compare. You have none yet.</string>
+
+    <!-- What a person calls each reading inside a sentence. Its row keeps its own name. -->
+    <string name="insights_name_recovery">recovery</string>
+    <string name="insights_name_hrv">HRV</string>
+    <string name="insights_name_rhr">resting heart rate</string>
+    <string name="insights_name_sleep">sleep</string>
+    <string name="insights_name_debt">sleep debt</string>
+    <string name="insights_name_breathing">respiratory rate</string>
+    <string name="insights_name_strain">strain</string>
+    <!-- The end of a list of them: "recovery, HRV" and "sleep" -->
+    <string name="insights_and">%1$s and %2$s</string>
+
+    <!-- Insights, the readings. %1$s is a name such as "HRV", %2$s "Tuesday" or "Dec 12". -->
+    <string name="insights_row_from">%1$s from %2$s</string>
+    <!-- Read out after a value: "Recovery 42%, from Tuesday, below your usual of 56 to 63%" -->
+    <string name="insights_from_day">from %1$s</string>
+    <string name="insights_open_hint">Open any reading for its history.</string>
+
+    <!-- Insights, what repeats over the weeks. %1$s is a weekday; %1$d recovery points, %2$d mornings. -->
+    <string name="insights_patterns_heading">Patterns</string>
+    <string name="insights_pattern_title">%1$s mornings run lower</string>
+    <string name="insights_pattern_line">Recovery is about %1$d points below your average, over %2$d mornings</string>
+
+    <!-- Insights before there are readings, or with none from the past 30 days -->
+    <string name="insights_loading">Getting your readings</string>
+    <string name="insights_none">No readings yet</string>
+    <string name="insights_none_recent">No readings in the last 30 days</string>
+    <string name="insights_none_wait">They show up here once WHOOP shares them.</string>
+    <string name="insights_none_import">Import your WHOOP export to see each day against your usual.</string>
+    <string name="insights_none_import_newer">Import a newer WHOOP export to bring this page up to date.</string>
+    <string name="insights_open_data">Open WHOOP data</string>
+
+    <!-- Lab results and body: its row on Insights ("7 results, 3 waiting"), then the page. -->
+    <string name="labs_title">Lab results and body</string>
+    <plurals name="labs_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="labs_waiting">%1$d waiting</string>
+    <string name="labs_none">Add a blood test or a weigh-in</string>
+    <string name="labs_open">Open lab results and body</string>
+    <string name="labs_intro">Your own results over time. One value is not a diagnosis.</string>
+    <string name="labs_empty">Keep your blood tests and weigh-ins here, and see how they change.</string>
+    <string name="labs_group_labs">Labs</string>
+    <string name="labs_group_body">Body</string>
+    <string name="labs_group_other">Other</string>
+    <string name="labs_group_waiting">Waiting for results</string>
+    <!-- The result before this one: "96 mg/dL before" -->
+    <string name="labs_before">%1$s before</string>
+    <string name="labs_not_back">Not back yet</string>
+    <!-- What the short names stand for -->
+    <string name="labs_full_apob">Apolipoprotein B</string>
+    <string name="labs_full_lpa">Lipoprotein(a)</string>
+    <string name="labs_full_cac">Coronary artery calcium</string>
+
+    <!-- Add or edit a result. An entry keeps the day it was added, also when it is corrected. -->
+    <string name="result_today">Saved with today\'s date.</string>
+    <string name="result_edit_title">Edit result</string>
+    <!-- %1$s is "Dec 12" -->
+    <string name="result_from">Your result from %1$s.</string>
+    <string name="result_type">Measurement</string>
+    <string name="result_blank_hint">Leave it blank if it is not back yet</string>
+    <string name="result_error">Check the number</string>
+    <!-- For a value that has a unit, which the field shows beside it -->
+    <string name="result_error_unit">Check the number and its unit</string>
+</resources>

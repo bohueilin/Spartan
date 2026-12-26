@@ -11,6 +11,7 @@ import androidx.compose.animation.ExitTransition
 import com.spartan.ui.theme.rememberReducedMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -19,9 +20,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
@@ -31,7 +38,6 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTonalElevationEnabled
@@ -41,6 +47,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -71,7 +78,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDeepLink
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -80,6 +90,8 @@ import com.spartan.BuildConfig
 import com.spartan.R
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.WorkoutType
+import com.spartan.ui.components.PageGutter
+import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.screens.AboutScreen
 import com.spartan.ui.screens.AddMetricScreen
 import com.spartan.ui.screens.CheckInScreen
@@ -87,6 +99,7 @@ import com.spartan.ui.screens.ConnectionsScreen
 import com.spartan.ui.screens.DiagnosticsScreen
 import com.spartan.ui.screens.HealthyRangesScreen
 import com.spartan.ui.screens.InsightsScreen
+import com.spartan.ui.screens.LabResultsScreen
 import com.spartan.ui.screens.LocalAccess
 import com.spartan.ui.screens.MainViewModel
 import com.spartan.ui.screens.MetricDetailScreen
@@ -144,11 +157,11 @@ fun SpartanRoot(
             LocalAccess.RETRY_OPEN -> R.string.privacy_open_retry
             else -> R.string.privacy_erasing
         }
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(message), color = MaterialTheme.colorScheme.onBackground)
+        Box(Modifier.fillMaxSize().systemBarsPadding().padding(PageGutter), contentAlignment = Alignment.Center) {
+            Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Text(stringResource(message), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                 if (access != LocalAccess.DELETING) {
-                    Button(onClick = viewModel::retryLocalAccess) { Text(stringResource(R.string.privacy_retry)) }
+                    PrimaryButton(stringResource(R.string.privacy_retry), viewModel::retryLocalAccess, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -285,7 +298,7 @@ fun SpartanRoot(
             CompositionLocalProvider(LocalTonalElevationEnabled provides true) {
                 // The bar or rail already pads for these insets, so they are consumed here (as the suite
                 // itself does; consuming twice is idempotent) and this Scaffold pads only for what is
-                // left: the status bar, plus the gesture bar on pushed pages. Never doubled.
+                // left: the gesture bar on pushed pages. Never doubled.
                 val suiteInsets = when (layoutType) {
                     NavigationSuiteType.NavigationBar -> NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
                     NavigationSuiteType.NavigationRail -> NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
@@ -295,6 +308,8 @@ fun SpartanRoot(
                     Scaffold(
                         containerColor = colors.background,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
+                        // Each destination keeps clear of the status bar itself ([page]), so Today's sky can run behind it.
+                        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars),
                     ) { padding ->
                         NavHost(
                             navController = navController,
@@ -328,27 +343,36 @@ fun SpartanRoot(
                                     onSavePlanConstraints = viewModel::savePlanConstraints,
                                 )
                             }
-                            composable("insights") {
+                            page("insights") {
                                 InsightsScreen(
-                                    state, openMetric, viewModel::addAction,
-                                    onAddLabResult = { navController.navigate("addMetric") },
+                                    state, openMetric,
+                                    onOpenLabs = { navController.navigate("labs") },
                                     onOpenConnections = { navController.navigate("connections") },
                                 )
                             }
-                            composable("progress") {
+                            page("labs") {
+                                LabResultsScreen(
+                                    state, openMetric,
+                                    onAddLabResult = { navController.navigate("addMetric") },
+                                    onOpenConnections = { navController.navigate("connections") },
+                                    onBack = back,
+                                )
+                            }
+                            page("progress") {
                                 ProgressScreen(
                                     state = state,
                                     onSaveGoal = viewModel::saveGoal,
                                     onAbandonGoal = viewModel::abandonGoal,
                                     onDismissGoalNotice = viewModel::dismissGoalNotice,
-                                    onOpenMetric = openMetric,
                                     onOpenTrainingWeek = { navController.navigate("training") },
                                     onStartGoalPlan = viewModel::startGoalPlan,
                                     onWeeklyDecision = viewModel::recordWeeklyDecision,
                                     onResumeGoal = viewModel::resumeGoal,
+                                    onOpenToday = { navController.popBackStack("today", inclusive = false) },
+                                    onOpenConnections = { navController.navigate("connections") },
                                 )
                             }
-                            composable("you") {
+                            page("you") {
                                 YouScreen(
                                     state = state,
                                     onSaveDemographics = viewModel::updateDemographics,
@@ -378,7 +402,7 @@ fun SpartanRoot(
                                     onRemoveProfilePhoto = viewModel::removeProfilePhoto,
                                 )
                             }
-                            composable("detail/{type}") { entry ->
+                            page("detail/{type}") { entry ->
                                 val type = entry.arguments?.getString("type")?.let(MetricType::valueOf) ?: MetricType.CUSTOM
                                 MetricDetailScreen(
                                     state = state,
@@ -387,19 +411,19 @@ fun SpartanRoot(
                                     onAdd = { navController.navigate("addMetric") },
                                     onEdit = { navController.navigate("editMetric/${it.id}") },
                                     onAddAction = viewModel::addAction,
+                                    onOpenConnections = { navController.navigate("connections") },
                                 )
                             }
-                            composable("addMetric") { AddMetricScreen(onSave = viewModel::addMetric, onDone = back) }
-                            composable("editMetric/{id}") { entry ->
-                                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0
-                                val reading = state.readings.firstOrNull { it.id == id }
-                                AddMetricScreen(
-                                    initialReading = reading,
-                                    onSave = { type, value, note -> if (reading == null) false else viewModel.updateMetric(reading.id, type, value, note) },
-                                    onDone = back,
-                                )
+                            page("addMetric") { AddMetricScreen(onSave = viewModel::addMetric, onDone = back) }
+                            page("editMetric/{id}") { entry ->
+                                val id = entry.arguments?.getString("id")?.toLongOrNull()
+                                // After Android restores the app the readings arrive a moment later. Waiting for the
+                                // entry keeps what was typed, and never offers an edit as a new result.
+                                state.readings.firstOrNull { it.id == id }?.let { reading ->
+                                    AddMetricScreen(reading, onSave = { type, value, note -> viewModel.updateMetric(reading.id, type, value, note) }, onDone = back)
+                                }
                             }
-                            composable("training") {
+                            page("training") {
                                 TrainingWeekScreen(
                                     state = state,
                                     onEditMinutes = viewModel::savePlanMinutes,
@@ -407,17 +431,17 @@ fun SpartanRoot(
                                     onBack = back,
                                 )
                             }
-                            composable("windows") { PressureWindowsScreen(state, viewModel::addPressureWindow, viewModel::removePressureWindow, back) }
-                            composable("ranges") { HealthyRangesScreen(state, viewModel::updateDemographics, openMetric, back) }
-                            composable("complete/{type}/{minutes}") { entry ->
+                            page("windows") { PressureWindowsScreen(state, viewModel::addPressureWindow, viewModel::removePressureWindow, back) }
+                            page("ranges") { HealthyRangesScreen(state, viewModel::updateDemographics, openMetric, back) }
+                            page("complete/{type}/{minutes}") { entry ->
                                 val type = entry.arguments?.getString("type")?.let(WorkoutType::valueOf) ?: WorkoutType.ZONE_2
                                 val minutes = entry.arguments?.getString("minutes")?.toIntOrNull() ?: 30
                                 // Read once on entry: this screen's own save must not flash the notice as it fades out.
                                 val alreadyLogged = remember { (state.workoutsLoggedToday[type] ?: 0) > 0 }
                                 WorkoutCompletionScreen(type, minutes, alreadyLogged, onSave = viewModel::completeWorkout, onDone = back)
                             }
-                            composable("diagnostics") { DiagnosticsScreen(back, state) }
-                            composable("connections", deepLinks = listOf(navDeepLink { uriPattern = "spartan://connections" })) {
+                            page("diagnostics") { DiagnosticsScreen(back, state) }
+                            page("connections", deepLinks = listOf(navDeepLink { uriPattern = "spartan://connections" })) {
                                 ConnectionsScreen(
                                     state = state,
                                     onConnectWhoop = {
@@ -440,7 +464,7 @@ fun SpartanRoot(
                                     onBack = back,
                                 )
                             }
-                            composable("reminders") {
+                            page("reminders") {
                                 ReminderSettingsScreen(
                                     onBack = back,
                                     state = state,
@@ -448,8 +472,8 @@ fun SpartanRoot(
                                     onSave = { viewModel.saveReminder(it, onRequestNotifications) },
                                 )
                             }
-                            composable("privacy") { PrivacyScreen(state, onShareExport, viewModel::deleteAllLocalData, back) }
-                            composable("about") { AboutScreen(onBack = back) }
+                            page("privacy") { PrivacyScreen(state, onShareExport, viewModel::deleteAllLocalData, back) }
+                            page("about") { AboutScreen(onBack = back) }
                         }
                     }
                     // The hairline that separated the bar from the page, now on whichever edge the suite sits.
@@ -465,6 +489,10 @@ fun SpartanRoot(
         }
     }
 }
+
+/** A destination that stays below the status bar: every one but Today. */
+private fun NavGraphBuilder.page(route: String, deepLinks: List<NavDeepLink> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
+    composable(route, deepLinks = deepLinks) { entry -> Box(Modifier.fillMaxSize().statusBarsPadding()) { content(entry) } }
 
 /**
  * A tab label on one line whose text follows the font scale up to [NAV_LABEL_MAX_FONT_SCALE], then

@@ -1,6 +1,5 @@
 package com.spartan.ui
 
-import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.BedtimePlan
@@ -24,14 +23,11 @@ import com.spartan.ui.screens.RECOVERY_CATEGORIES
 import com.spartan.ui.screens.TRAINING_CATEGORIES
 import com.spartan.ui.screens.TodayNextStep
 import com.spartan.ui.screens.firstActionReason
-import com.spartan.ui.screens.heroRingBeside
-import com.spartan.ui.screens.heroRingSize
-import com.spartan.ui.screens.planRowTitle
+import com.spartan.ui.screens.offersWindDown
 import com.spartan.ui.screens.planFinished
 import com.spartan.ui.screens.servesGoal
 import com.spartan.ui.screens.todayNextStep
 import com.spartan.ui.screens.tonightNoTargetBody
-import com.spartan.ui.screens.tonightShowsWindDown
 import com.spartan.ui.screens.tonightWindDown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,21 +36,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Today's pure decisions: the one primary action (the next open action only — no button at all once
- * every action is resolved, so it never repeats the Tonight card's bedtime or wind-down; never a
- * button that only scrolls, never a time already gone, never an invented plan for tomorrow), when
- * the Tonight card offers its wind-down, the hero ring's size and whether the verdict text fits
- * beside it at large font sizes, and the bedtime card's copy.
+ * Today's pure decisions: the one step to do now (it follows the clock, bed comes first once
+ * lights-out has passed, and there is none once everything is resolved, so nothing is ever invented
+ * for tomorrow), its one-line reason, when the night offers its wind-down, and what the night says
+ * without a target.
  */
 class TodayNextStepTest {
-    @Test
-    fun condenseOnlyMinutesThatAreAlsoInTheSubtitle() {
-        assertEquals("Strength session", planRowTitle("35-minute strength session", 35))
-        assertEquals("Morning daylight", planRowTitle("10 minutes of morning daylight", 10))
-        assertEquals("35-minute strength session", planRowTitle("35-minute strength session", 20))
-        assertEquals("In bed by 9 PM", planRowTitle("In bed by 9 PM", 1))
-    }
-
     private fun activity(id: String, status: ActivityStatus = ActivityStatus.PLANNED) = DailyActivity(
         id = id,
         title = "Action $id",
@@ -76,16 +63,27 @@ class TodayNextStepTest {
     // --- The primary action ---
 
     @Test
-    fun theSleepAnchor_pastLightsOut_neverShowsItsGoneTime() {
-        val anchor = activity("bed").copy(title = "In bed by 10:40 PM", ruleId = RuleIds.SLEEP_ANCHOR)
-        val plan = listOf(activity("a", ActivityStatus.DONE), anchor)
-        val before = todayNextStep(plan, bedtime, 22 * 60)!!
-        assertFalse(before.lightsOutPassed)
-        val after = todayNextStep(plan, bedtime, 22 * 60 + 58)!!
-        assertTrue("past 10:40 PM the highlighted row says lights out soon", after.lightsOutPassed)
-        // Any other action keeps its own title, whatever the hour.
-        val other = todayNextStep(listOf(activity("x")), bedtime, 23 * 60)!!
-        assertFalse(other.lightsOutPassed)
+    fun theNextStepFollowsTheClock() {
+        val day = listOf(
+            activity("morning"),
+            activity("afternoon").copy(bestTimeOfDay = TimeOfDay.AFTERNOON),
+            activity("evening").copy(bestTimeOfDay = TimeOfDay.EVENING),
+        )
+        assertEquals("morning", todayNextStep(day, bedtime, 8 * 60)?.activityId)
+        assertEquals("afternoon", todayNextStep(day, bedtime, 15 * 60)?.activityId)
+        assertEquals("evening", todayNextStep(day, bedtime, 19 * 60)?.activityId)
+    }
+
+    @Test
+    fun pastLightsOut_goingToBedComesBeforeAnythingLeftOver() {
+        val anchor = activity("bed").copy(title = "In bed by 10:40 PM", ruleId = RuleIds.SLEEP_ANCHOR, bestTimeOfDay = TimeOfDay.EVENING)
+        val day = listOf(activity("a", ActivityStatus.DONE), activity("b"), anchor)
+        val late = 22 * 60 + 58
+        assertEquals("b", todayNextStep(day, bedtime, 22 * 60)?.activityId)
+        assertEquals("bed", todayNextStep(day, bedtime, late)?.activityId)
+        // Ticked off, or without a bedtime to be late for, the day's own steps come back.
+        assertEquals("b", todayNextStep(day.map { if (it.id == "bed") it.copy(status = ActivityStatus.DONE) else it }, bedtime, late)?.activityId)
+        assertEquals("b", todayNextStep(day, bedtime = null, nowMinuteOfDay = late)?.activityId)
     }
 
     @Test
@@ -121,7 +119,7 @@ class TodayNextStepTest {
         val resolved = listOf(activity("a", ActivityStatus.DONE), activity("b", ActivityStatus.SKIPPED))
         val added = ActionPlaybook.toActivity(tonightWindDown(), MetricType.SLEEP_DEBT, dayEpoch = 20_000)
 
-        // The Tonight card owns the night: no second "Set your usual bedtime" or "Add the wind-down".
+        // The night owns bedtime: no second "Set your usual bedtime" or "Add the wind-down".
         assertNull(todayNextStep(resolved, bedtime = null, nowMinuteOfDay = noon))
         for (minute in listOf(7 * 60, noon, 22 * 60 + 40, 23 * 60 + 30, 1 * 60)) {
             assertNull("at minute $minute", todayNextStep(resolved, bedtime, minute))
@@ -131,10 +129,10 @@ class TodayNextStepTest {
         assertNull(todayNextStep(resolved + added.copy(status = ActivityStatus.SKIPPED), bedtime, noon))
     }
 
-    // --- The Tonight card's wind-down ---
+    // --- The night's wind-down ---
 
     @Test
-    fun tonightsWindDown_isTheSleepDebtPlaybookAction_theTonightCardOffers() {
+    fun tonightsWindDown_isTheSleepDebtPlaybookAction() {
         assertEquals(ActionPlaybook.forMetric(MetricType.SLEEP_DEBT).first(), tonightWindDown())
     }
 
@@ -142,20 +140,19 @@ class TodayNextStepTest {
     fun tonightsWindDown_isOfferedWithoutATarget_andUntilLightsOutPasses() {
         // No target: no lights-out to pass, so the wind-down is always one tap away.
         for (minute in listOf(7 * 60, noon, 23 * 60 + 30, 1 * 60)) {
-            assertTrue("no target, minute $minute", tonightShowsWindDown(plan = null, nowMinuteOfDay = minute, planned = false))
+            assertTrue("no target, minute $minute", offersWindDown(plan = null, nowMinuteOfDay = minute, planned = false))
         }
-        // With a target, through wind-down time and up to lights-out itself.
-        assertTrue(tonightShowsWindDown(bedtime, noon, planned = false))
-        assertTrue(tonightShowsWindDown(bedtime, 22 * 60 + 10, planned = false))
-        assertTrue(tonightShowsWindDown(bedtime, 22 * 60 + 40, planned = false))
-        // Past lights-out nothing offers a time already gone: "keep the wind-down short" says the card.
-        assertFalse(tonightShowsWindDown(bedtime, 22 * 60 + 41, planned = false))
-        assertFalse(tonightShowsWindDown(bedtime, 23 * 60 + 30, planned = false))
-        assertFalse(tonightShowsWindDown(bedtime, 1 * 60, planned = false))
-        // Already in the plan, it may still say so ("In today's plan").
-        assertTrue(tonightShowsWindDown(bedtime, 23 * 60 + 30, planned = true))
-        // The next morning it is this evening's wind-down again.
-        assertTrue(tonightShowsWindDown(bedtime, 7 * 60, planned = false))
+        // With a target, through wind-down time and up to lights-out itself, then again next morning.
+        for (minute in listOf(7 * 60, noon, 22 * 60 + 10, 22 * 60 + 40)) {
+            assertTrue("minute $minute", offersWindDown(bedtime, minute, planned = false))
+        }
+        // Past lights-out nothing offers a time already gone.
+        for (minute in listOf(22 * 60 + 41, 23 * 60 + 30, 1 * 60)) {
+            assertFalse("minute $minute", offersWindDown(bedtime, minute, planned = false))
+        }
+        // Once it is a stop on the day's line, the night does not repeat it.
+        assertFalse(offersWindDown(bedtime, noon, planned = true))
+        assertFalse(offersWindDown(plan = null, nowMinuteOfDay = noon, planned = true))
     }
 
     @Test
@@ -179,29 +176,6 @@ class TodayNextStepTest {
         assertTrue(planFinished(MainUiState(todayActivities = listOf(activity("a", ActivityStatus.DONE), activity("b", ActivityStatus.SKIPPED)))))
         assertFalse(planFinished(MainUiState(todayActivities = listOf(activity("a", ActivityStatus.DONE), activity("b")))))
         assertFalse(planFinished(MainUiState()))
-    }
-
-    // --- The hero ring at large font sizes ---
-
-    @Test
-    fun heroRing_growsWithTheFont_neverShrinks() {
-        assertEquals(96.dp, heroRingSize(1f))
-        assertEquals(96.dp, heroRingSize(0.85f))
-        assertEquals(144.dp, heroRingSize(1.5f))
-        // Capped: at 200% the ring is 1.8× its default.
-        assertEquals(heroRingSize(1.8f), heroRingSize(2f))
-    }
-
-    @Test
-    fun heroText_sitsBesideTheRingWhenItFits_elseDropsBelow() {
-        // A 360dp phone: 360 − 2×16 gutter − 2×20 hero padding = 288dp inside the hero.
-        assertTrue(heroRingBeside(288.dp, heroRingSize(1f), 1f))
-        assertFalse(heroRingBeside(288.dp, heroRingSize(1.3f), 1.3f))
-        assertFalse(heroRingBeside(288.dp, heroRingSize(2f), 2f))
-        // A narrow 320dp phone stacks even at the default size.
-        assertFalse(heroRingBeside(248.dp, heroRingSize(1f), 1f))
-        // The 600dp reading column keeps the ring beside the text at 200%.
-        assertTrue(heroRingBeside(528.dp, heroRingSize(2f), 2f))
     }
 
     // --- Copy ---

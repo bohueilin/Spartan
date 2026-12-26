@@ -95,7 +95,7 @@ class MetricGlossaryTest {
         assertFalse(hrv.hasPopulationGrade)
         assertFalse(Regex("""\d""").containsMatchIn(hrv.sentence))
         assertEquals(
-            "How much the gaps between your heartbeats vary — a pattern close to your usual is the goal.",
+            "How much the gaps between your heartbeats vary. Staying close to your usual is the goal.",
             hrv.sentence,
         )
         assertTrue(hrv.showAlongside.contains("never a population grade"))

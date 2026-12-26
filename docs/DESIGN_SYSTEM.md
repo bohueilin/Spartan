@@ -1,96 +1,111 @@
 # Spartan Android design system
 
-The [Android v2 contract](SPARTAN_ANDROID_V2_SPEC.md) governs this interface. Use
-`ui/theme/Theme.kt`, `Tokens.kt`, `Typography.kt` and `ui/components/` for the
-implementation. The private design package stays outside the repository.
+The [Android v2 contract](SPARTAN_ANDROID_V2_SPEC.md) governs this interface. This page is what is built; the
+[next design](DESIGN_PLAN_NEXT.md) is a proposal. The code is in `ui/theme/` and
+`ui/components/`. The private design package stays outside the repository.
 
-## What each screen should answer
+## The idea: the screen is the day
 
-Keep one headline and one main task per screen. The four root destinations retain visible
-labels. Details and settings use the existing navigation graph and a labelled Back control.
+Spartan turns a morning reading into one day of movement and rest, so the app looks like a day. Today opens on
+the landscape from the launcher mark, the plan runs down one line from morning to night, and the night ends the
+page. Three marks mean the same thing on every screen:
 
-| Destination | User question | Presentation |
+| Mark | Meaning | Where |
 |---|---|---|
-| Today | What fits today? | Plain date pill, greeting, one verdict, a button naming the next action, a checkable plan, a short reason, tonight’s plan and recent history. A completed action keeps its full text and gains a filled teal check. |
-| Insights | What has changed? | Time and metric filters, a counted signal pager, one chart at a time, a quiet value and trend line, an optional plan action and recorded lab results. Distinguish an empty filter from a complete absence of readings. |
-| Progress | How is my goal going? | One goal or a setup invitation, defined statistics for the last seven days, forgiving consistency and a weekly review when recent sessions exist. Hide progress judgments without supporting observations. Keep projections off screen. |
-| You | What can I control? | Circular photo or initials, name, goal and grouped Plan, Data, Display, Privacy and About settings. The user can change or remove the private photo here. |
+| Sun-colored dot | Your latest reading, or today | The recovery sun, scales, charts, the week |
+| Pale band | The person's own usual. A place to be inside or outside of, never a grade | Today's picture, `UsualRows`, `TrendChart`, recovery history |
+| Teal | Something to press, or something done | Buttons, links, checks |
 
-### Data and copy
+One exception: "Import a newer export" is a sun-colored button (`TodayButton`) with 20sp words, because it is what brings
+today in.
 
-- Tell the user whether a value comes from an import, a signed-in refresh or an example.
-  A file alone cannot establish an active account connection. Sign-in appears only in a
-  separately configured personal debug build. Default and release builds offer local imports.
-- Reserve the sample label for visible sample values. Keep sample readings out of personal
-  baselines and journal comparisons. A missing night has no measured value. Give an
-  appropriate next step without a zero, warning colour or fabricated status.
-- Compare each daily signal with the middle half of the user's prior observations.
-  `SignalEngine` needs at least five prior days. Show a learning state before that.
-  Explain observed differences without inferring causes from a journal entry.
-- Label both axes in text, including the metric, units and actual dates. Put the latest
-  point label outside the plotted line and label the personal band. Provide a single
-  TalkBack summary with the date span, value, unit, direction and usual range when known.
-- Show recorded lab values and personal history only. Keep clinical ranges and
-  classifications out of the interface. Use the general healthcare-professional prompt and
-  the complete disclaimer in the [wellness contract](SPARTAN_ANDROID_V2_SPEC.md).
-- Clearly identify optional external videos, their creators and the destination before
-  opening YouTube. Keep the action instructions usable offline without video playback.
+The landscape is the signature. It appears on Today, the first screen, the goal choices, the week and an empty
+Insights, and nowhere as decoration behind a list.
+
+## What each screen answers
+
+| Screen | Question | What answers it |
+|---|---|---|
+| Today | What fits today? | The sun's height against the usual band, a headline of a few words, one reason with "Why?", the day's steps in order with the next one raised, tonight's bedtime |
+| Insights | Which readings are outside my usual, and which way? | A headline that says it in words and one picture with every reading against one shared band. Each row opens its reading |
+| One reading | How far is this from my usual, and what fits today? | The number, its place against the usual, one sentence of meaning, the week or month, at most two suggestions |
+| Progress | What did I do in the last seven days? | Seven marks, one goal, and the weekly review once there is something to review |
+| You | Where do I change my plan, my data or the app? | Three groups of rows whose second line says how each setting stands |
+
+One question a page, one filled button a view. A fact is said once. Settings pages have no pictures.
+
+## Data and copy
+
+- The last import leads Today, Insights and WHOOP data: green when the files reach today, amber when they do not. When
+  files came in and the newest day they hold are two dates, and each is named. The outcome of an import stands above both.
+- Say where a value comes from. "Sample data" shows wherever a sample number shows and opens the WHOOP data
+  page. A file alone never counts as a signed-in account. Sign-in exists only in a separately configured personal
+  debug build; the default and release builds import files.
+- A missing reading is never a zero, a sun or a color. A reading from an earlier day says its day.
+- "Your usual" is where about 8 in 10 of the person's own last 30 days fell, so most days are inside it. `SignalEngine`
+  needs five earlier days; until then the app says how many it has. The planner has its own rules and does not use it.
+- Strain and energy add up all day, so only finished days are compared with the usual.
+- Above and below are directions, never better or worse. Only recovery has a zone, always with its word.
+- Plain words, short lines, sentence case, no dashes in anything seen or heard, no streaks and no shame. A gap in
+  the week costs nothing.
+- Recorded lab values and personal history only. Clinical ranges and classes stay out of the interface. Keep the
+  healthcare-professional line and the full disclaimer from the [contract](SPARTAN_ANDROID_V2_SPEC.md).
+- Name a video's maker and say that it opens YouTube before it is pressed. The steps work without it.
 
 ## Tokens
 
-| Role | Default Android value |
-|---|---|
-| Canvas, ink, secondary text | `#FFFFFF`, `#222222`, `#484848` |
-| Primary and hero tint | `#0B5D4E`, `#E7F3F0` |
-| Green, Yellow and Red text on the hero | `#15693C`, `#875200`, `#B3261E` |
-| Spacing | 4, 8, 12, 16, 20 and 24dp. Use 16dp side gutters and 24–32dp between sections. |
-| Corners | 14dp tiles, 20dp cards, 28dp heroes and fully rounded pill selectors |
-| Touch targets | At least 48 × 48dp for every action, including chips and icon buttons. Primary and secondary buttons have a 52dp minimum height. |
+| Role | Light | Dark |
+|---|---|---|
+| Page, text, quiet text | `#F7FAF8`, `#12241F`, `#47574F` | `#0C1312`, `#EAF1EF`, `#A3B6B0` |
+| Press or done | `#0B5D4E` | `#84D5C4` |
+| Blocks of rows | `#EBF2EE` | `#182220` |
+| Your usual | `#D3E8DF` | `primaryContainer` |
+| Today | `#C65210` | `#F6A862` |
+| Sun by zone: Green, Yellow, Red | `#C98500`, `#C65210`, `#B5341F`, each in a white glow | `#F0C24B`, `#F6A862`, `#FF9478` |
 
-Use the Material 3 roles from `SpartanTheme` for dark mode, Calmer and optional wallpaper
-colours. `heroColors()` keeps the recovery zone readable on the hero. Every scored zone
-has a word, a number and a visual mark. Colour alone never conveys the verdict.
-`TokenContrastTest` checks built-in text pairs at 4.5∶1 and meaningful non-text marks
-at 3∶1. Check device-generated wallpaper palettes separately.
+`Scene.kt` holds the skies, hills and night. `SpartanTheme` also offers Calmer, which quiets the landscape, and
+wallpaper colors on Android 12 and later. `TokenContrastTest` holds text at 4.5:1 and marks at 3:1 in every
+theme and zone; check wallpaper palettes by eye.
+
+- Space: 4, 8, 12, 16, 20, 24 and 32dp. Everything on the left starts at the 20dp gutter. 12dp between items, 32dp
+  above a section. Content stops at 600dp wide.
+- Corners: 20dp blocks, 24dp for Today's next step, 28dp sheets, full pills for buttons and chips.
+- Targets are at least 48dp. Rows are at least 64dp, buttons 56dp.
 
 ### Type
 
-Use [Inter under the SIL Open Font License](licenses/Inter-OFL.txt) through the Compose
-typography roles. Allow text to grow and wrap. A date, a status pill or an action must
-be able to move to another line when space runs out.
+[Inter](licenses/Inter-OFL.txt), through the Compose roles only. Text grows and wraps; nothing is under 13sp.
 
-| Role | Size / line height in sp | Weight |
-|---|---|---|
-| Display small | 34 / 40 | 800 |
-| Headline large, medium, small | 30 / 36, 26 / 32, 22 / 28 | 700 |
-| Title large, medium, small | 20 / 26, 17 / 24, 15 / 20 | 600 |
-| Body large, medium, small | 16 / 24, 15 / 22, 14 / 20 | 400 |
-| Label large, medium, small | 15 / 20, 14 / 20, 12 / 18 | 600 |
+| Role | Size / line in sp |
+|---|---|
+| Display large, small | 48 / 52, 36 / 40 |
+| Headline large, medium, small | 30 / 36, 26 / 32, 22 / 28 |
+| Title large, medium, small | 20 / 26, 17 / 24, 15 / 22 |
+| Body large, medium, small | 16 / 24, 15 / 22, 14 / 20 |
+| Label large, medium, small | 16 / 20, 14 / 20, 13 / 18 |
 
-## Reusable behavior
+## Parts
 
-- Use `ScreenTitle` and `SectionHeader` for hierarchy, `SpartanCard` for outlined content,
-  `HeroCard` for the main decision, and `DetailPage` or `DetailScaffold` for secondary pages.
-  An interactive tile should name the destination both visually and in its accessibility action.
-- Give the signal and step pagers previous and next controls with a position and total.
-  Keep pills that look selectable interactive. The Today date label has no menu affordance.
-- Keep the plan actions and numbered steps together. Show immediate confirmation and offer
-  Undo for reversible changes. Regenerating a plan preserves completed and user-added items.
-- Use `Motion.measure()` for measured fills and `Motion.settle()` for state changes.
-  Draw the ring to the actual score on reveal. Use `CompletionCheck` for a new check-off
-  only. A restored completion or a recomposition must stay still.
-- `rememberReducedMotion()` observes Android’s animator duration and Calmer.
-  Show the final state immediately when motion is disabled, including mid-animation.
-- The photo picker accepts a single image. The in-app square crop previews the circle,
-  labels each slider and disables movement where no extra image area exists.
-  Cancel keeps the previous file. Remove restores initials without affecting the gallery.
+- `TabHeader` opens a tab with its answer. `DetailScaffold` is every pushed page: title, one sentence, a bottom bar
+  for the page's one action. `SpartanSheet` is every sheet; its actions stay in reach.
+- `RowGroup` with `GroupRow`, `SwitchRow` or `DisclosureRow` is every list. A row that opens a page has no arrow; its
+  second line says what is there.
+- `Horizon` draws a measurement: the sun's height is the score on a true 0 to 100 scale, and the band is the usual on
+  the same scale. `Landscape` is the same place with nothing to read in it.
+- `UsualRows` puts several readings on one band. `TrendChart` puts one reading's days on it.
+- `ImportLabel` is the last import at the top of a tab. `ImportStatusCard` is the same on WHOOP data, with the date large.
+- White with a shadow marks Today's next step and nothing else.
+- `ClockDialog` picks a time with Android's own clock.
+
+## Motion
+
+Motion explains a change and ends within about 300ms. The sun rises once, on the first sight of a day's score. A
+check plays once, when it is made. `rememberReducedMotion()` follows Android's animation setting and Calmer and
+shows the final state at once. Nothing loops, and numbers never count.
 
 ## Acceptance
 
-Exercise small phones, tablets, rotation and 200% font scale, including open dialogs.
-Verify keyboard and TalkBack traversal, selected states, chart summaries, the check-off
-announcement, grayscale interpretation and reduced motion. Test missing readings,
-offline startup, permission denial, disconnection and deletion across a restart.
-Record the exact build and device for each check. An automated semantics assertion cannot
-establish the quality of spoken output. See the [device record](V2_DEVICE_ACCEPTANCE.md)
-and [store gates](V2_STORE_READINESS.md) for historical evidence and remaining checks.
+Look at every screen in light and dark, on a 320dp phone, a 411dp phone and a tablet, at 200% text, and with no
+data, old data, sample data and a gentle plan. Check TalkBack order, grayscale and reduced motion. Record the
+exact build and device. A passing semantics test does not prove that speech sounds right. See the
+[device record](V2_DEVICE_ACCEPTANCE.md) and the [store gates](V2_STORE_READINESS.md).

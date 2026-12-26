@@ -84,8 +84,6 @@ import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.ReflectionMood
 import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.TargetValue
-import com.spartan.domain.engine.MetricProjection
-import com.spartan.domain.engine.ProjectionEngine
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.WeeklyPlan
 import com.spartan.domain.model.WeeklyReviewSummary
@@ -97,11 +95,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -176,16 +174,8 @@ data class MainUiState(
     val consistencyDays7: Int = 0,
     /** True when the in-app review prompt should be shown (rate-limited; positive moments only). */
     val requestReview: Boolean = false,
-    /** Expected-improvement ranges at the current consistency (typical ranges, never guarantees). */
-    val projections: List<MetricProjection> = emptyList(),
     /** Oldest→today: which of the trailing 7 days had a completed activity (consistency strip). */
     val consistencyFlags: List<Boolean> = emptyList(),
-    /**
-     * Oldest→today: the same flags over the trailing [STREAK_WINDOW_DAYS] (two weeks), for the
-     * streak summary — so a run or a gap that began last week gives this week's figures context.
-     * Its last seven entries are [consistencyFlags].
-     */
-    val streakFlags: List<Boolean> = emptyList(),
     /** True while a user-initiated refresh (pull-to-refresh) is in flight. */
     val isRefreshing: Boolean = false,
     /** State of an in-flight or finished WHOOP CSV import (null when none this session). */
@@ -262,9 +252,6 @@ data class MainUiState(
     /** Sample numbers are on screen (a sample verdict or sample signals): never label an empty state. */
     val showsSampleData: Boolean get() = whoopIsMock && (verdict is MorningVerdict.Ready || signals.isNotEmpty())
 }
-
-/** Days of check-off history behind [MainUiState.streakFlags]: two weeks of runs; the strip shows the last 7. */
-internal const val STREAK_WINDOW_DAYS = 14
 
 internal val MetricReading.isSampleReading: Boolean
     get() = note == HealthRepository.SAMPLE_WHOOP_NOTE || note == "Seed demo data"
@@ -694,7 +681,6 @@ private data class CheckInBundle(
     val calendarConnected: Boolean,
     val consistencyDays7: Int,
     val consistencyFlags: List<Boolean>,
-    val streakFlags: List<Boolean>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class) // flatMapLatest: day-scoped flows re-subscribe at midnight
@@ -738,7 +724,6 @@ class MainViewModel @Inject constructor(
 
     /** Day-scoped activity flow that re-subscribes when the date rolls over. */
     private val dailyActivitiesFlow = todayFlow.flatMapLatest { repository.dailyActivities(it) }
-    private val projectionEngine = ProjectionEngine()
 
     /**
      * What the last sync delivered, held as one value so Today never renders a half-applied sync (a
@@ -988,11 +973,11 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** The week's active-day count and the two weeks of flags behind the strip and the streaks. */
+    /** The week's active-day count, and which days they were. */
     private val consistencyFlow = todayFlow.flatMapLatest { day ->
         repository.dailyActivities(day).map {
             repository.consistencyDays(CONSISTENCY_WINDOW_DAYS, day) to
-                repository.consistencyFlags(STREAK_WINDOW_DAYS, day)
+                repository.consistencyFlags(CONSISTENCY_WINDOW_DAYS, day)
         }
     }
 
@@ -1002,7 +987,7 @@ class MainViewModel @Inject constructor(
         synced,
         consistencyFlow,
         combine(whoopAuthManager.connected, whoopAuthManager.connecting) { connected, busy -> connected to busy },
-    ) { entities, connections, syncedDay, (consistencyCount, streakBits), (signedIn, busy) ->
+    ) { entities, connections, syncedDay, (consistencyCount, activeDays), (signedIn, busy) ->
         val whoop = connections.firstOrNull { it.provider == IntegrationProvider.WHOOP }
         CheckInBundle(
             activities = entities.map { it.toDomain() },
@@ -1021,9 +1006,7 @@ class MainViewModel @Inject constructor(
                 it.provider == IntegrationProvider.GOOGLE_CALENDAR && it.status == ConnectionStatus.CONNECTED
             },
             consistencyDays7 = consistencyCount,
-            // The strip's week is the last seven of the same two weeks: one read, so they never disagree.
-            consistencyFlags = streakBits.takeLast(CONSISTENCY_WINDOW_DAYS),
-            streakFlags = streakBits,
+            consistencyFlags = activeDays,
         )
     }
 
@@ -1163,7 +1146,6 @@ class MainViewModel @Inject constructor(
             consistencyDays7 = checkIn.consistencyDays7,
             requestReview = reviewWanted,
             consistencyFlags = checkIn.consistencyFlags,
-            streakFlags = checkIn.streakFlags,
             isRefreshing = refreshBusy,
             whoopImport = whoopImport,
             whoopImportInfo = health.whoopImportInfo,
@@ -1179,14 +1161,6 @@ class MainViewModel @Inject constructor(
                 "MALE" -> SexAtBirth.MALE
                 else -> SexAtBirth.UNSPECIFIED
             },
-            projections = projectionEngine.project(
-                restingHeartRate = checkIn.readiness?.restingHeartRate
-                    ?: latestValue(trendReadings, MetricType.RESTING_HEART_RATE),
-                hrvMs = checkIn.readiness?.hrvMs ?: latestValue(trendReadings, MetricType.HRV_RMSSD),
-                recoveryScore = checkIn.readiness?.recoveryScore
-                    ?: latestValue(trendReadings, MetricType.RECOVERY_SCORE)?.toInt(),
-                consistencyDays7 = checkIn.consistencyDays7,
-            ),
             verdict = verdict,
             whyToday = verdict?.let {
                 WhyTodayEngine.explain(
@@ -1220,9 +1194,6 @@ class MainViewModel @Inject constructor(
             profilePhoto = photo,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState(initializing = true))
-
-    private fun latestValue(readings: List<MetricReading>, type: MetricType): Double? =
-        readings.filter { it.type == type && it.value != null }.maxByOrNull { it.recordedAt }?.value
 
     init {
         openLocalData()

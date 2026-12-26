@@ -34,16 +34,16 @@ your plan. Complete it, move it or skip it. The default calendar is a simulation
 
 ## What the Android app does
 
-Daybreak is the Android interface. On first launch, choose a WHOOP CSV export,
-explore a labeled sample day or continue without data. Set a goal from Progress.
-Name, height and age are optional in **You → Edit profile**.
+The app looks like the day it plans. On first launch, import a WHOOP export, explore a
+labeled sample day or continue without data. Set a goal from Progress. Name, height and
+age are optional under **You → Edit**.
 
 | Destination | What to expect |
 | --- | --- |
-| Today | A recovery verdict or a pending state, a short checkable plan, a reason for the day and optional activity steps |
-| Insights | One signal at a time, date filters, recorded values, trends and a comparison with your own history |
-| Progress | A goal, a seven-day summary with definitions, a review and a consistency strip |
-| You | An optional private photo, plan settings, source controls, reminders, display and privacy choices |
+| Today | This morning’s recovery as a sun over your own usual range, one reason with “Why?”, the steps in the order of the day with the next one raised, and tonight’s bedtime |
+| Insights | Every reading against your own usual, in words and in one picture. Open one for its week or month |
+| Progress | What you did in the last seven days, one goal, a weekly review and the weekly plan |
+| You | Plan settings, reminders, WHOOP data, privacy, display and an optional private photo |
 
 ## Privacy
 
@@ -55,7 +55,7 @@ with local configuration, and a live connection still needs consent.
 
 Removing an import deletes its raw records and turns sample data off; saved readings
 stay until a new import replaces them or you delete local data.
-**You → Privacy → Delete local data** removes
+**You → Privacy → Delete my data** removes
 local records, the private photo, stored tokens and scheduled work. Provider data,
 gallery originals and copies already shared remain outside Spartan’s control.
 See the [privacy policy draft](docs/PRIVACY_POLICY.md) and [store readiness checklist](docs/V2_STORE_READINESS.md).
@@ -64,7 +64,7 @@ See the [privacy policy draft](docs/PRIVACY_POLICY.md) and [store readiness chec
 
 | Surface | Status |
 |---|---|
-| Android app (Kotlin · Compose · Hilt · Room) | See the [Daybreak build report](docs/DAYBREAK_BUILD.md) for this UI and the [Android build report](docs/ANDROID_BUILD_REPORT.md) for earlier sync and reminder validation. |
+| Android app (Kotlin · Compose · Hilt · Room) | The unit tests, lint and builds below cover the current interface. The [Daybreak build report](docs/DAYBREAK_BUILD.md) and the [Android build report](docs/ANDROID_BUILD_REPORT.md) record earlier builds. |
 | iOS core (`ios/SpartanKit`) | Run `swift run SpartanChecks` from `ios/SpartanKit` for separate iOS evidence. Android presentation and integration changes do not establish iOS parity. |
 | Coaching quality | Scenario tests exercise plan invariants and edge cases. Check each platform’s results separately. |
 | Domain metrics & rewards | A **[CoachingGym](docs/COACH_GYM.md)** grades every plan on readiness alignment, hard-gated safety, and coaching quality (0.35/0.25/0.40 weighted reward) across 600+ scripted scenarios. It is scenario-driven invariant/regression testing of safety and consistency, not evidence of health outcomes — and the eval/RL seam any future AI recommendation source is measured against |
@@ -99,7 +99,7 @@ Full walkthrough — emulator or device, CLI or Studio, plus a tour of what to i
 ## Status
 
 Android 1.1.0 is a local test build. Play submission remains blocked.
-After first launch, use **You → Data → Import WHOOP export** to update your readings.
+After first launch, use **You → WHOOP data → Import a newer export** to update your readings.
 [Personal WHOOP sign-in](docs/ANDROID_PERSONAL_SYNC.md) requires a separately configured debug build.
 WHOOP automatic sync is disabled in release. The iOS shell has a separate validation path.
 
@@ -112,4 +112,4 @@ WHOOP automatic sync is disabled in release. The iOS shell has a separate valida
 - [Visual & Video Guide](docs/VISUAL_AND_VIDEO_GUIDE.md) — palette, screenshot shot list,
   app-preview storyboard, AI video-generation prompts, and the ffmpeg pipeline.
 - [Landing page](docs/brand/landing.html) — self-contained; its colors and type predate the
-  October 26 redesign, so it does not match the app yet.
+  December redesign, so it does not match the app yet.

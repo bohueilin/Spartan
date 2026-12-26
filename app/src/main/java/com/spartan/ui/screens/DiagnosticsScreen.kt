@@ -2,10 +2,12 @@ package com.spartan.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import com.spartan.R
@@ -23,12 +25,11 @@ import com.spartan.ui.theme.Spacing
 @Composable
 fun DiagnosticsScreen(onBack: () -> Unit, state: MainUiState? = null) {
     val entries = DebugLog.entries()
-    DetailScaffold(stringResource(R.string.diagnostics_title), onBack) {
-        item { Text(stringResource(R.string.diagnostics_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    DetailScaffold(stringResource(R.string.diagnostics_title), onBack, intro = stringResource(R.string.diagnostics_subtitle)) {
         if (state != null) {
             item(key = "import") {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    SectionHeader(stringResource(R.string.more_diagnostics_import_header))
+                SectionHeader(stringResource(R.string.more_diagnostics_import_header))
+                Column(Modifier.padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Text(
                         whoopFreshnessStamp(state) ?: stringResource(R.string.more_diagnostics_no_import),
                         style = MaterialTheme.typography.bodyMedium,

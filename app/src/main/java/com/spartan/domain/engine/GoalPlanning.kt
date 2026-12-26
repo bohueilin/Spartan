@@ -82,10 +82,10 @@ data class GoalDraft(
     val smartSentence: String,
 )
 
-/** One line of the week-one preview: "Wind-down routine · 5× this week · 20 min". */
+/** One line of the week-one preview, such as "Wind down for sleep", 5 times, 20 minutes each. */
 data class PreviewItem(val title: String, val timesThisWeek: Int, val minutes: Int)
 
-/** Week one only — "This week: about 3 actions a day, ~20 min a day." */
+/** Week one only: "This week: about 3 actions a day, about 20 min a day." */
 data class WeekPreview(
     val items: List<PreviewItem>,
     val actionsPerDay: Int,
@@ -171,7 +171,7 @@ object GoalPlanning {
                 minSuggested = 2, maxSessions = GoalEngine.MAX_TRAINING_SESSIONS_PER_WEEK, defaultWeeks = 4,
                 targetOverride = target, weeksOverride = weeks,
             ) { n, usual, w ->
-                "Do $n Zone 2 or strength ${if (n == 1) "session" else "sessions"} a week" +
+                "Do $n cardio or strength ${if (n == 1) "session" else "sessions"} a week" +
                     "${versusUsual(n, usual)} and review in $w weeks."
             }
             GoalPreset.FEEL_STEADIER -> sessionsDraft(
@@ -243,11 +243,11 @@ object GoalPlanning {
         } else if (minutes <= budget) {
             " Trimmed to fit your ${minutesLabel(budget)} a day."
         } else {
-            " Trimmed to the main action — it still takes more than your ${minutesLabel(budget)} a day, " +
+            " Trimmed to the main action. It still takes more than your ${minutesLabel(budget)} a day, " +
                 "so a smaller target may fit better."
         }
         val conflictNote = if (conflicts(draft.preset, constraints)) {
-            " This goal counts breathing sessions, which you'd rather skip — the walks won't count " +
+            " This goal counts breathing sessions, which you'd rather skip. The walks won't count " +
                 "toward it, so a different goal may fit better."
         } else {
             ""
@@ -257,7 +257,7 @@ object GoalPlanning {
             actionsPerDay = actions,
             minutesPerDay = minutes,
             summary = "This week: about $actions ${if (actions == 1) "action" else "actions"} a day, " +
-                "~$minutes min a day. Review in a week.$trimNote$conflictNote",
+                "about $minutes min a day. Review in a week.$trimNote$conflictNote",
         )
     }
 
@@ -302,8 +302,8 @@ object GoalPlanning {
             "Aim for sleep performance about ${gain.roundToInt()}% above your starting average. Review in $weeks weeks."
         } else {
             val change = if (target.roundToInt() > known.roundToInt()) "up from" else "keeping up"
-            "Get ${target.roundToInt()}% of the sleep you need on most nights — " +
-                "$change your usual ${known.roundToInt()}% — and review in $weeks weeks."
+            "Get ${target.roundToInt()}% of the sleep you need on most nights, " +
+                "$change your usual ${known.roundToInt()}%, and review in $weeks weeks."
         }
         return GoalDraft(
             preset = GoalPreset.SLEEP_BETTER,
@@ -352,13 +352,13 @@ object GoalPlanning {
         )
     }
 
-    /** " — one more than your usual 2 —", or nothing while the usual is still unknown. */
+    /** ", one more than your usual 2,", or nothing while the usual is still unknown. */
     private fun versusUsual(target: Int, usual: Int?): String = when {
         usual == null -> ""
-        usual == 0 -> " — a gentle start —"
-        target > usual -> " — ${inWords(target - usual)} more than your usual $usual —"
-        target < usual -> " — ${inWords(usual - target)} fewer than your usual $usual, leaving room for rest —"
-        else -> " — the same as your usual $usual —"
+        usual == 0 -> ", a gentle start,"
+        target > usual -> ", ${inWords(target - usual)} more than your usual $usual,"
+        target < usual -> ", ${inWords(usual - target)} fewer than your usual $usual to leave room for rest,"
+        else -> ", the same as your usual $usual,"
     }
 
     private fun inWords(n: Int): String =
@@ -378,7 +378,7 @@ object GoalPlanning {
         return PreviewItem(title = action.title, timesThisWeek = times, minutes = action.minutes)
     }
 
-    /** Average planned minutes a day, to the nearest five ("~20 min" reads as a plan), at least five. */
+    /** Average planned minutes a day, to the nearest five ("about 20 min" reads as a plan), at least five. */
     private fun minutesPerDay(items: List<PreviewItem>): Int =
         ((items.sumOf { it.timesThisWeek * it.minutes } / 7.0 / 5.0).roundToInt() * 5).coerceAtLeast(5)
 

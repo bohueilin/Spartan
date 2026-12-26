@@ -2,7 +2,6 @@ package com.spartan.ui
 
 import com.spartan.ui.components.OneShot
 import com.spartan.ui.components.oneShotPlayback
-import com.spartan.ui.components.ringFraction
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,20 +32,5 @@ class OneShotPlaybackTest {
         assertEquals(OneShot.SHOW_FINAL, oneShotPlayback(endState = true, changedWhileShown = true, reducedMotion = true))
         assertEquals(OneShot.SHOW_FINAL, oneShotPlayback(endState = true, changedWhileShown = false, reducedMotion = false))
         assertEquals(OneShot.SHOW_FINAL, oneShotPlayback(endState = true, changedWhileShown = false, reducedMotion = true))
-    }
-
-    // --- ringFraction: the verdict ring follows the real score ---
-
-    @Test
-    fun theRingFillsToExactlyTheScore() {
-        assertEquals(0.64f, ringFraction(64), 0f)
-        assertEquals(0f, ringFraction(0), 0f)
-        assertEquals(1f, ringFraction(100), 0f)
-    }
-
-    @Test
-    fun theRingClampsToAPercentage() {
-        assertEquals(1f, ringFraction(150), 0f)
-        assertEquals(0f, ringFraction(-5), 0f)
     }
 }

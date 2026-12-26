@@ -31,7 +31,6 @@ class MetricExplainersTest {
         add(explainer.title)
         add(explainer.whatItIs)
         addAll(explainer.whatMovesIt)
-        add(explainer.whatGoodLooksLike)
         add(explainer.howSpartanUsesIt)
     }
 
@@ -91,6 +90,20 @@ class MetricExplainersTest {
     }
 
     @Test
+    fun everyLine_saysYourUsual_inPlainWords() {
+        // "Your usual" is the page's one name for it; a dash or a jargon word is a slip.
+        val slips = Regex("""baseline|universal|optimi[sz]e|maximi[sz]e|emphasi[sz]e|[–—]|\d-\d""", RegexOption.IGNORE_CASE)
+        MetricExplainers.all.forEach { explainer ->
+            allStrings(explainer).forEach { copy -> assertFalse("${explainer.metric}: \"$copy\"", slips.containsMatchIn(copy)) }
+        }
+    }
+
+    @Test
+    fun hrv_isSpelledOut() {
+        assertTrue(MetricExplainers.forMetric(MetricType.HRV_RMSSD)!!.whatItIs.contains("heart rate variability"))
+    }
+
+    @Test
     fun noExplainer_claimsToSpotIllnessBeforeYouFeelIt() {
         val predictive = Regex("""before you (feel|notice|know)|early warning|predict|days? before""", RegexOption.IGNORE_CASE)
         MetricExplainers.all.forEach { explainer ->
@@ -98,7 +111,7 @@ class MetricExplainersTest {
                 assertFalse("predictive illness copy on ${explainer.metric}: \"$copy\"", predictive.containsMatchIn(copy))
             }
         }
-        assertTrue(MetricExplainers.forMetric(MetricType.RECOVERY_SCORE)!!.whatMovesIt.contains("Feeling unwell — rest comes first on those days."))
+        assertTrue(MetricExplainers.forMetric(MetricType.RECOVERY_SCORE)!!.whatMovesIt.contains("Feeling unwell. Rest comes first on those days."))
     }
 
     @Test

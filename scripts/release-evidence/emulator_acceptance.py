@@ -113,10 +113,10 @@ SHARE_SHEET_PKGS = ("com.android.intentresolver", "android")
 # Everything the photo picker shows besides its media items when it lists only the driver's pictures.
 PICKER_TEXTS = {"This app can only access the photos you select", "Recent", "Photos", "Albums",
                 "Cancel", "More options"}
-SAMPLE_CHIP = "SAMPLE DATA"  # the sample-data chip's visible text (SampleDataChip)
+SAMPLE_LABEL = "Sample data"  # what the app writes beside sample readings (SampleLabel)
 REFLECTION_TITLE = "How did today feel?"  # the evening reflection sheet
 REFLECTION_HOUR = 18  # the app offers the reflection from this local hour on
-DEFAULT_FREQUENCY = "Daily"  # a reminder's frequency until the user changes it; the driver never does
+DEFAULT_FREQUENCY = "every day"  # a reminder's frequency until the user changes it; the driver never does
 SYNTH = "spartan-synthetic"
 EXIF_MARKER = "SPARTAN-SYNTHETIC-EXIF"
 FIXTURE_MARKER = "not real health data"
@@ -127,15 +127,17 @@ LEGACY_REMOTE = ("/sdcard/acc-ui.xml",)  # left by earlier versions of this driv
 RESTORE_RETRY_WAIT = 30  # seconds before a restore that left errors runs once more
 WHOOP_FILES = ("physiological_cycles.csv", "sleeps.csv", "workouts.csv", "journal_entries.csv")
 REMINDER_TITLES = ("Exercise", "Health logging")
-FREQUENCIES = ("Daily", "Weekdays", "Weekends", "Custom")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 # Zone-dependent scenarios set this zone themselves, so their expectations do not depend on the
 # host. The other scenarios keep the emulator's own zone (see "Time zones" above).
 TEST_ZONE = "America/Los_Angeles"
 WORK_STATES = {0: "ENQUEUED", 1: "RUNNING", 2: "SUCCEEDED", 3: "FAILED", 4: "BLOCKED", 5: "CANCELLED"}
 LIVE_WORK = (0, 1)
-DURATION_LINE = re.compile(r"^\d+ min · (Morning|Afternoon|Evening|Night|Anytime)$")
+# Today's own date line, in this build ("Thursday, Dec 24") or an earlier one ("Today · Dec 24").
+HEADER = re.compile(r"^(?:%s|Today ·) ((?:%s) \d+)$" % ("|".join(d + "," for d in WEEKDAYS), "|".join(MONTHS)))
+# The line under a plan step: "10 min", "10 min · Completed", "10 min · Morning".
+DURATION_LINE = re.compile(r"^(\d+ min)( · .+)?$")
 SYSTEM_TABLES = {"android_metadata", "room_master_table", "sqlite_sequence"}
 ERASED_PREF_KEYS = {"sample_data_enabled", "demo_seed_completed"}
 TOKEN_KEYSETS = {"__androidx_security_crypto_encrypted_prefs_key_keyset__",
@@ -280,11 +282,11 @@ def local(ms, zone):
 
 
 def today_header(day):
-    return "Today \u00b7 %s %d" % (MONTHS[day.month - 1], day.day)
+    return "%s, %s %d" % (WEEKDAYS[day.weekday()], MONTHS[day.month - 1], day.day)
 
 
 def short_date(day):
-    return "%s, %s %d" % (WEEKDAYS[day.weekday()], MONTHS[day.month - 1], day.day)
+    return "%s, %s %d" % (WEEKDAYS[day.weekday()][:3], MONTHS[day.month - 1], day.day)
 
 
 def picker_label(epoch_s, zone):
@@ -979,11 +981,6 @@ class Device:
         self.sh("input keyevent KEYCODE_HOME")
         time.sleep(1)
 
-    def hide_keyboard(self):
-        if "mInputShown=true" in self.sh("dumpsys input_method | grep mInputShown", check=False):
-            self.sh("input keyevent KEYCODE_BACK")
-            time.sleep(0.8)
-
     def write(self, name, data):
         """Write the whole file or leave an earlier one as it was: summary.json is rewritten as the run goes."""
         path = self.out / name
@@ -1479,116 +1476,98 @@ def finish_onboarding(d, timeout=40):
 
 
 def open_reminders(d):
-    """You > Plan > Reminders; a no-op when the editor is open. The Plan group starts collapsed
-    and remembers its state, so it is tapped only when its Reminders row is not there."""
+    """You > Reminders; a no-op when that page is open."""
     nodes = d.dump()
     if d.find("Plan reminders", nodes, text_only=True) and not d.nav(nodes):
         return
     d.tab("You")
     d.to_top(3)
-    try:
-        row = d.scroll_to("Reminders", max_swipes=6, text_only=True)
-    except Fail:
-        d.to_top(3)
-        d.tap_node(d.scroll_to("Plan", text_only=True), 1.5)
-        row = d.scroll_to("Reminders", text_only=True)
-    d.tap_node(row, 2)
+    d.tap_node(d.scroll_to("Reminders", text_only=True), 2)
     d.wait_for("Plan reminders", 10, text_only=True)
 
 
 def open_privacy(d):
-    if d.find("Local export preview", text_only=True):
+    if d.find("Export my data", text_only=True):
         return
     d.tab("You")
     d.to_top(3)
     d.tap_node(d.scroll_to("Privacy", text_only=True), 2)
-    d.wait_for("Local export preview", 10, text_only=True)
+    d.wait_for("Export my data", 10, text_only=True)
 
 
-def reminder_card(nodes, title):
-    """Nodes of one reminder card in the editor: title, saved time, switch, fields, chips, save."""
-    head = next((n for n in nodes if n["pkg"] == PKG and n["text"] == title and "TextView" in n["cls"]), None)
-    if not head:
+def saved_time(line):
+    """("07:35", "every day") from a reminder's second line, "7:35 AM, every day" or "07:35, every day"."""
+    m = re.fullmatch(r"(\d{1,2}):(\d\d)(?: ([AP]M))?, (.+)", plain_spaces(line))
+    if not m:
         return None
-    top = head["bounds"][1]
-    below = [n["bounds"][1] for n in nodes if n["pkg"] == PKG and n["text"] in REMINDER_TITLES
-             and n["text"] != title and n["bounds"][1] > top]
-    bottom = min(below, default=10 ** 9)
-    inside = [n for n in nodes if n["pkg"] == PKG and top - 60 <= n["bounds"][1] < bottom]
-    return {
-        "time": next((n for n in inside if re.fullmatch(r"\d\d:\d\d", n["text"])), None),
-        "switch": next((n for n in nodes if n["pkg"] == PKG and n["desc"] == title and n["checkable"]), None),
-        "edits": [n for n in inside if "EditText" in n["cls"]],
-        "chips": [n for n in inside if n["checkable"] and not n["desc"]],
-        "labels": [n for n in inside if n["text"] in FREQUENCIES],
-        "save": next((n for n in inside if n["text"] == "Save reminder"), None),
-    }
+    hour = int(m.group(1))
+    if m.group(3):
+        hour = hour % 12 + (12 if m.group(3) == "PM" else 0)
+    return "%02d:%s" % (hour, m.group(2)), m.group(4)
+
+
+def reminder_row(nodes, title):
+    """One reminder's switch row: the checkable node around its title, and what its second line says is saved."""
+    head = next((n for n in nodes if n["pkg"] == PKG and n["text"] == title and "TextView" in n["cls"]), None)
+    row = head and next((n for n in nodes if n["pkg"] == PKG and n["checkable"] and contains(n, head)), None)
+    if not row:
+        return None
+    saved = next((t for t in (saved_time(n["text"]) for n in nodes if contains(row, n)) if t), None)
+    return {"switch": row, "saved": saved}
 
 
 def reminder_state(d, title):
-    """What the editor shows as saved for one reminder: time, switch and frequency."""
+    """What the page shows as saved for one reminder: time, switch and days."""
     d.scroll_to(title, text_only=True)
-    card = None
-    for _ in range(5):
-        card = reminder_card(d.dump(), title)
-        if card and card["time"] and card["switch"] and card["save"]:
-            break
-        if card is None:
-            d.swipe_down(0.2)  # the title went off the top
-        else:
-            d.swipe_up(0.25)  # the end of the card is below the fold
-    else:
-        raise Fail("could not read the %r reminder card" % title)
-    chip = next((c for c in card["chips"] if c["checked"]), None)
-    freq = next((l["text"] for l in card["labels"] if chip and contains(chip, l)), None)
-    return {"time": card["time"]["text"], "on": card["switch"]["checked"], "frequency": freq}
+    row = reminder_row(d.dump(), title)
+    if not row or not row["saved"]:
+        raise Fail("could not read the %r reminder row" % title)
+    return {"time": row["saved"][0], "on": row["switch"]["checked"], "frequency": row["saved"][1]}
 
 
 def reminders_snapshot(d):
     open_reminders(d)
     d.to_top(3)
-    plan = next((n for n in d.dump() if n["desc"] == "Plan reminders" and n["checkable"]), None)
+    nodes = d.dump()
+    head = d.find("Plan reminders", nodes, text_only=True)
+    plan = next((n for n in nodes if n["checkable"] and head and contains(n, head)), None)
     snap = {"Plan reminders": plan["checked"] if plan else None}
     for title in REMINDER_TITLES:
         snap[title] = reminder_state(d, title)
     return snap
 
 
-def type_into(d, field, value):
-    d.tap_node(field, 0.6)
-    d.sh("input keyevent KEYCODE_MOVE_END")
-    d.sh("input keyevent KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL")
-    d.sh("input text " + shlex.quote(value))
-    time.sleep(0.5)
+def turn_clock(d, hour, minute):
+    """Press the hour, then the minute, on the 12-hour dial, which names every number for TalkBack."""
+    for label in ("%d o'clock" % (hour % 12 or 12), "%d minutes" % minute):
+        # The box above the dial carries the same words beside its digits.
+        number = next((n for n in d.dump() if n["pkg"] == PKG and n["desc"] == label and not n["text"]), None)
+        if not number:
+            raise Fail("%r is not on the dial" % label)
+        d.tap_node(number, 1)
+    d.tap("PM" if hour >= 12 else "AM", 0.6, text_only=True)
 
 
 def set_reminder(d, title, hour, minute):
-    """Turn one reminder on at hour:minute, then prove the editor saved exactly that, with the
-    frequency left at the default (Daily)."""
+    """Turn one reminder on, set its clock to hour:minute, then prove the page saved exactly that, with
+    the days left at the default. The dial holds every fifth minute, so [minute] must be one."""
     open_reminders(d)
     d.to_top(3)
     d.scroll_to(title, text_only=True)
-    for index, value in ((0, str(hour)), (1, str(minute))):
-        for _ in range(2):
-            card = reminder_card(d.dump(), title)
-            if not card or len(card["edits"]) < 2:
-                raise Fail("hour and minute fields not found under %r" % title)
-            type_into(d, card["edits"][index], value)
-            card = reminder_card(d.dump(), title)
-            if card and len(card["edits"]) >= 2 and card["edits"][index]["text"] == value:
-                break
-        else:
-            raise Fail("typing %s into the %s field of %r did not land" % (value, ("hour", "minute")[index], title))
-    d.hide_keyboard()
-    card = reminder_card(d.dump(), title)
-    if not card or not card["switch"]:
-        raise Fail("the switch described as %r was not found" % title)
-    if not card["switch"]["checked"]:
-        d.tap_node(card["switch"], 1.5)  # turning it on saves the typed time
-    else:
-        if not card["save"]:
-            raise Fail("Save reminder not found under %r" % title)
-        d.tap_node(card["save"], 1.5)
+    row = reminder_row(d.dump(), title)
+    if not row:
+        raise Fail("the %r reminder row was not found" % title)
+    if not row["switch"]["checked"]:
+        d.tap_node(row["switch"], 1.5)
+    nodes = d.dump()
+    top = reminder_row(nodes, title)["switch"]["bounds"][3]
+    change = [n for n in nodes if n["text"] == "Time" and n["bounds"][1] >= top]
+    if not change:
+        raise Fail("no Time row under %r" % title)
+    d.tap_node(min(change, key=lambda n: n["bounds"][1]), 1.5)
+    d.wait_for("Remind me at", 5, text_only=True)
+    turn_clock(d, hour, minute)
+    d.tap("Save", 1.5, text_only=True)
     want, state = "%02d:%02d" % (hour, minute), None
     for _ in range(5):
         state = reminder_state(d, title)
@@ -1596,32 +1575,39 @@ def set_reminder(d, title, hour, minute):
             break
         time.sleep(1)
     else:
-        raise Fail("the editor did not save %s at %s, on, %s; it shows %s" % (title, want, DEFAULT_FREQUENCY, state))
+        raise Fail("the page did not save %s at %s, on, %s; it shows %s" % (title, want, DEFAULT_FREQUENCY, state))
     d.write("reminder-%s-saved.json" % title.lower().replace(" ", "-"), state)
     return state
 
 
 def today_signature(d, name):
-    """The sample day as Today shows it: header, recovery, plan summary and each plan item."""
+    """The sample day's facts on Today: date, recovery, plan summary and each step with its minutes, in
+    title order. The wording and order around them may change between builds; these may not."""
     d.tab("Today")
     d.to_top()
-    sig, prev = {"header": None, "recovery": None, "plan_summary": None, "items": []}, None
+    sig, prev = {"date": None, "recovery": None, "plan_summary": None, "items": []}, None
     for i in range(16):
         d.require_spartan()
         nodes = d.dump()
         d.shot("%s-%02d" % (name, i))
         tv = [n["text"] for n in nodes if n["pkg"] == PKG and n["text"]]
-        sig["header"] = sig["header"] or next((t for t in tv if t.startswith("Today \u00b7")), None)
+        sig["date"] = sig["date"] or next((m.group(1) for m in map(HEADER.match, tv) if m), None)
         sig["recovery"] = sig["recovery"] or next((t for t in tv if re.fullmatch(r"\d{1,3}%", t)), None)
         sig["plan_summary"] = sig["plan_summary"] or next(
-            (t for t in tv if re.fullmatch(r"\d+ of \d+ \u00b7 \d+ min", t)), None)
+            (t.replace(" done", "") for t in tv if re.fullmatch(r"\d+ of \d+( done)? \u00b7 \d+ min", t)), None)
         for k in range(1, len(tv)):
-            if DURATION_LINE.match(tv[k]) and [tv[k - 1], tv[k]] not in sig["items"]:
-                sig["items"].append([tv[k - 1], tv[k]])
+            m = DURATION_LINE.match(tv[k])
+            if m and [tv[k - 1], m.group(1)] not in sig["items"]:
+                sig["items"].append([tv[k - 1], m.group(1)])
+        more = next((n for n in nodes if n["pkg"] == PKG and re.fullmatch(r"Show \d+ more", n["text"])), None)
+        if more:
+            d.tap_node(more, 1.2)
+            continue
         if tv == prev:
             break
         prev = tv
         d.swipe_up(0.5)
+    sig["items"].sort()
     d.write(name + ".json", sig)
     return sig
 
@@ -1723,23 +1709,31 @@ def stored_photo_ok(s):
     return s["entries"] == ["profile.jpg"] and s["mode"] == "600" and s["jpeg"] and not s["exif"] and not s["marker"]
 
 
+def open_about_you(d):
+    """The sheet behind the first row of You, where the name and photo are."""
+    d.tab("You")
+    d.to_top(3)
+    d.tap("Add your name", wait=2, text_only=True)
+
+
 def add_photo(d, photo, name, zone, pushed_so_far, change=False):
     """Push [photo], pick it in the picker and save the crop. [pushed_so_far] holds this
     scenario's earlier pushes (the picker must list exactly those plus this one)."""
     pushed = push_picture(d, photo)
     pushed_so_far.append(pushed)
-    d.tab("You")
-    d.to_top(3)
+    open_about_you(d)
     d.tap("Change photo" if change else "Add photo", wait=3, text_only=True)
     picked = pick_picture(d, pushed_so_far, zone, "picker-" + name)
     crop_and_save(d, name)
+    d.sh("input keyevent KEYCODE_BACK")  # the sheet stays open after a photo is saved
+    time.sleep(1.2)
     return pushed, picked
 
 
 def create_export(d):
-    """Share local export writes cache/exports; leave the share sheet without sharing."""
+    """Export my data writes cache/exports; leave the share sheet without sharing."""
     open_privacy(d)
-    d.tap_node(d.scroll_to("Share local export", text_only=True), 2.5)
+    d.tap_node(d.scroll_to("Export my data", text_only=True), 2.5)
     d.wait_focus(SHARE_SHEET_PKGS, 10)
     d.sh("input keyevent KEYCODE_BACK")
     d.wait_focus((PKG,), 10)
@@ -1795,9 +1789,8 @@ def docs_pick(d, *names):
 
 
 def visit_all(d, prefix):
-    """Capture the Reminders editor, then every tab. Returns pages and any capture failure."""
+    """Capture the Reminders page, then every tab. Returns pages and any capture failure."""
     seen, errors = {}, []
-    # Reminders first: reaching it opens the You tab's Plan group, which stays open, so its rows are captured too.
     try:
         open_reminders(d)
         seen["Reminders"] = len(d.capture_scrolled(prefix + "-reminders"))
@@ -1819,8 +1812,14 @@ def captured(d, seen, errors, note):
 
 
 def reminder_due_soon(d, zone, minutes=3):
-    """A whole minute at least [minutes] from now on the emulator's clock, in [zone]."""
-    return datetime.fromtimestamp(d.epoch() + minutes * 60 + 59, zone).replace(second=0, microsecond=0)
+    """The first fifth minute at least [minutes] from now on the emulator's clock, in [zone]: the dial has no others."""
+    return next_fifth_minute(datetime.fromtimestamp(d.epoch() + minutes * 60, zone))
+
+
+def next_fifth_minute(t):
+    whole = t.replace(second=0, microsecond=0)
+    whole += timedelta(minutes=1) if whole < t else timedelta(0)
+    return whole + timedelta(minutes=-whole.minute % 5)
 
 
 def exercise_posts(d, since_epoch):
@@ -1904,7 +1903,7 @@ def sc_clean_install(d, a):
 
 @scenario("sample-tabs")
 def sc_sample_tabs(d, a):
-    """Sample mode offline: each tab can be selected and captured; Today shows the SAMPLE DATA chip and the disclaimer."""
+    """Sample mode offline: each tab can be selected and captured; Today shows the "Sample data" label and the disclaimer."""
     d.airplane(True)
     d.fresh_install(a.apk)
     onboard_sample(d)
@@ -1914,8 +1913,8 @@ def sc_sample_tabs(d, a):
         pages[t] = d.capture_scrolled("tab-" + t.lower())
     network = d.network_state()
     res = verdict({"all_tabs_selected_and_captured": all(pages.get(t) for t in TABS),
-                   # The chip's own text, exactly: other Today texts also mention sample data.
-                   "sample_data_chip_on_today": SAMPLE_CHIP in pages["Today"],
+                   # The label's own text, exactly: other Today texts also mention sample data.
+                   "sample_data_label_on_today": SAMPLE_LABEL in pages["Today"],
                    "disclaimer_on_today": any("not medical advice" in x for x in pages["Today"]),
                    "offline": offline(network)}, d.crashes())
     res.update({"texts_per_tab": {k: len(v) for k, v in pages.items()}, "network": network})
@@ -2221,7 +2220,7 @@ def erase_checks(after):
 
 @scenario("erase")
 def sc_erase(d, a):
-    """Delete local data removes the photo, the export, reminders and their jobs, every row and the settings."""
+    """Delete my data removes the photo, the export, reminders and their jobs, every row and the settings."""
     d.airplane(True)
     d.cleanup_driver_files()
     require_only_driver_pictures(d)
@@ -2242,8 +2241,8 @@ def sc_erase(d, a):
     if not all(setup.values()):
         raise Fail("setup did not create everything erase must delete: %s" % setup)
     open_privacy(d)
-    d.tap_node(d.scroll_to("Delete local data", text_only=True), 1.5)
-    d.wait_for("Delete local data?", 5, text_only=True)
+    d.tap_node(d.scroll_to("Delete my data", text_only=True), 1.5)
+    d.wait_for("Delete my data?", 5, text_only=True)
     d.shot("erase-dialog")
     d.tap("Delete", wait=2, text_only=True)
     try:
@@ -2325,7 +2324,7 @@ def sc_import(d, a):
     finish_onboarding(d)
     today_s = today_texts(d, "import-S-today")
     network = d.network_state()
-    holding_want = "Waiting on newer WHOOP data \u00b7 newest from " + short_date(info["s_end"])
+    holding_want = "Waiting on newer WHOOP data. The latest is from %s." % short_date(info["s_end"])
     res.update(verdict({
         "bad_file_message": bad_message,
         "set_A_recovery_shown": expected_text in today_a,
@@ -2356,9 +2355,8 @@ def sc_photo(d, a):
     first = stored_photo(d, "1")
     _, picked2 = add_photo(d, photos[1], "2", zone, pushed, change=True)
     second = stored_photo(d, "2")
-    d.tab("You")
-    d.to_top(3)
-    d.tap("Remove", wait=3, text_only=True)
+    open_about_you(d)
+    d.tap("Remove photo", wait=3, text_only=True)
     try:
         d.wait_for("Add photo", 10, text_only=True)
         removed_ui = True
@@ -2387,7 +2385,7 @@ def sc_photo(d, a):
 
 def today_header_now(d, nodes=None):
     nodes = d.dump() if nodes is None else nodes
-    return next((n["text"] for n in nodes if n["pkg"] == PKG and n["text"].startswith("Today \u00b7")), None)
+    return next((n["text"] for n in nodes if n["pkg"] == PKG and HEADER.match(n["text"])), None)
 
 
 def settled(d, label, pause=0.6, tries=6):
@@ -2653,7 +2651,7 @@ def sc_reminder_zone(d, a):
 
 @scenario("notif-revoke")
 def sc_notif_revoke(d, a):
-    """Notifications revoked in system settings: Reminders says so and the saved 07:35 Daily Exercise reminder stays on."""
+    """Notifications revoked in system settings: Reminders says so and the saved 07:35 every-day Exercise reminder stays on."""
     d.airplane(True)
     d.fresh_install(a.apk)
     d.grant_notifications(True)
@@ -2894,7 +2892,8 @@ def self_test():
           nav and nav["layout"] == "rail" and nav["selected"] == "Today" and nav["items"]["You"]["bounds"][1] == 740)
     check("nav_state is None on a pushed page", nav_state(parse_nodes(
         '<hierarchy><node text="Reminders" package="com.spartan" bounds="[0,0][300,80]" /></hierarchy>')) is None)
-    check("today_header and short_date", today_header(date(2026, 12, 16)) == "Today \u00b7 Dec 16"
+    check("today_header and short_date", today_header(date(2026, 12, 16)) == "Wednesday, Dec 16"
+          and HEADER.match("Wednesday, Dec 16").group(1) == HEADER.match("Today \u00b7 Dec 16").group(1) == "Dec 16"
           and short_date(date(2026, 12, 13)) == "Sun, Dec 13")
     check("picker_label", picker_label(datetime(2026, 12, 16, 0, 24, 5, tzinfo=la).timestamp(), la)
           == "Photo taken on Dec 16, 2026, 12:24:05 AM")
@@ -3191,6 +3190,23 @@ def self_test():
     banner = '<node text="Photos from someone@example.com" package="com.google.android.providers.media.module" bounds="[0,1000][1080,1050]" />'
     check("photo picker: an unknown text (an account banner) is counted, so no screenshot",
           picker(chrome + shown + banner, mine)["unknown_texts"] == 1)
+
+    at = datetime(2026, 12, 25, 23, 57, 1, tzinfo=timezone.utc)
+    check("reminder time: rounded up to the dial's next fifth minute, across midnight",
+          next_fifth_minute(at) == datetime(2026, 12, 26, 0, 0, tzinfo=timezone.utc)
+          and next_fifth_minute(at.replace(minute=35, second=0)) == at.replace(minute=35, second=0)
+          and next_fifth_minute(at.replace(minute=35)) == at.replace(minute=40, second=0))
+    row = ('<node text="" package="com.spartan" class="android.view.View" checkable="true" checked="true" bounds="[53,825][1027,993]" />'
+           '<node text="Exercise" package="com.spartan" class="android.widget.TextView" bounds="[106,860][286,914]" />'
+           '<node text="%s" package="com.spartan" class="android.widget.TextView" bounds="[106,914][439,959]" />')
+
+    def saved(line):
+        found = reminder_row(parse_nodes("<hierarchy>%s</hierarchy>" % (row % line)), "Exercise")
+        return found["saved"], found["switch"]["checked"]
+    check("reminder row: a 12-hour time, with its narrow space, is read as 24-hour",
+          saved("7:35\u202fPM, every day") == (("19:35", "every day"), True) and saved("12:05 AM, weekdays")[0] == ("00:05", "weekdays"))
+    check("reminder row: a 24-hour time is read as it stands", saved("07:35, every day")[0] == ("07:35", "every day"))
+    check("reminder row: a line without a time is not a saved time", saved("Time for your planned movement.")[0] is None)
 
     def sheet(at, by="Not tonight"):
         return {"at": at, "closed_by": by}

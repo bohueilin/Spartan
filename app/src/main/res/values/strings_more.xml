@@ -2,24 +2,17 @@
 <!-- You, Connections, Diagnostics, Progress and the reflection sheet. Calm, honest, never shaming. -->
 <resources>
     <!-- You: display preferences -->
-    <string name="more_section_display">Display</string>
     <string name="more_calmer_theme">Calmer theme</string>
-    <string name="more_calmer_theme_body">Quieter colours and no celebration motion</string>
+    <string name="more_calmer_theme_body">Quieter colors, less motion</string>
     <!-- With Wallpaper colours on, the wallpaper palette wins: only the motion half of the calmer theme applies. -->
-    <string name="more_calmer_theme_body_wallpaper">No celebration motion · colours come from your wallpaper</string>
-    <string name="more_wallpaper_colours">Wallpaper colours</string>
-    <string name="more_wallpaper_colours_body">Colours from your wallpaper</string>
+    <string name="more_calmer_theme_body_wallpaper">Less motion, colors from your wallpaper</string>
+    <string name="more_wallpaper_colours">Wallpaper colors</string>
 
     <!-- Connections + Diagnostics: the WHOOP export contract, in plain language (research §2.2, §6.2) -->
-    <string name="more_export_title">How a WHOOP export works</string>
-    <string name="more_export_step_request">In the WHOOP app, go to More → Data Export and request an export.</string>
-    <string name="more_export_step_email">WHOOP emails you a download link, usually within 24 hours. The link expires after 7 days.</string>
-    <string name="more_export_step_limit">You can request one export every 24 hours.</string>
-    <string name="more_export_step_reads">Unzip the download, then pick its CSV files here. Spartan reads cycles, sleeps, workouts and journal entries only, and keeps them on this device.</string>
     <string name="more_export_missing_title">What a WHOOP export doesn\'t include</string>
-    <string name="more_export_missing_hr">No live heart-rate timeline, only daily and per-workout summaries</string>
-    <string name="more_export_missing_strength">No Strength Trainer workouts</string>
-    <string name="more_export_missing_steps">No steps — Spartan doesn\'t read steps from a WHOOP export</string>
+    <string name="more_export_missing_hr">A live heart rate timeline, though each day and workout has a summary</string>
+    <string name="more_export_missing_strength">Strength Trainer workouts</string>
+    <string name="more_export_missing_steps">Steps, which Spartan doesn\'t read from a WHOOP export</string>
     <!-- Freshness stamp: only a CSV import stamps a time, so it always reads "Imported". -->
     <string name="more_fresh_imported">Imported %1$s, %2$s</string>
     <string name="more_fresh_imported_through">Imported %1$s, %2$s · data through %3$s</string>
@@ -28,21 +21,7 @@
 
     <!-- Progress: weekly rings and forgiving consistency (research §4.4). Never a big 0, never "streak lost".
          Runs are read over the last two weeks, so their copy never says "this week" or "first". -->
-    <string name="more_active_days_starting">None recorded</string>
-    <string name="more_consistency_title">Consistency</string>
-    <plurals name="more_longest_run">
-        <item quantity="one">Longest recent streak · %1$d active day</item>
-        <item quantity="other">Longest recent streak · %1$d active days</item>
-    </plurals>
-    <plurals name="more_current_run">
-        <item quantity="one">Current streak · %1$d active day</item>
-        <item quantity="other">Current streak · %1$d active days</item>
-    </plurals>
-    <string name="more_back_on_track">Back on track — no reset</string>
-    <string name="more_back_on_track_body">Today picks up where you left off. Your earlier days still count.</string>
-    <string name="more_grace_used">Your streak allows one missed day in any 7 days.</string>
-    <string name="more_consistency_empty">Check off an action on Today to build your activity streak.</string>
 
     <!-- Reflection: pre-filled from the last answer, so it takes one tap -->
-    <string name="more_reflection_prefilled">Pre-selected from your last answer. Change it if today felt different.</string>
+    <string name="more_reflection_prefilled">Your last answer. Change it if today was different.</string>
 </resources>

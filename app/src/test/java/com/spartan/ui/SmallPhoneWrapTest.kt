@@ -15,13 +15,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import com.spartan.data.local.ReminderEntity
 import com.spartan.data.local.UserProfileEntity
+import com.spartan.domain.engine.PressureWindow
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.screens.InsightsScreen
 import com.spartan.ui.screens.MainUiState
+import com.spartan.ui.screens.PressureWindowsScreen
 import com.spartan.ui.screens.ProgressScreen
+import com.spartan.ui.screens.ReminderSettingsScreen
 import com.spartan.ui.screens.YouScreen
 import com.spartan.ui.theme.SpartanTheme
 import java.time.LocalDate
@@ -39,8 +43,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * On a 720x1552 phone at density 360 (320dp wide) and 200% text, every line on Insights, Progress
- * and You ends at a space or a hyphen, never inside a word. Native graphics, so glyphs are really
- * measured; the window is taller than the phone so the whole list composes.
+ * and You, and on the pages You opens, ends at a space or a hyphen, never inside a word. Native
+ * graphics, so glyphs are really measured; the window is taller than the phone so the whole list
+ * composes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w320dp-h6000dp-360dpi")
@@ -91,32 +96,43 @@ class SmallPhoneWrapTest {
 
     @Test
     fun insights_labResultsHeading_wrapsBetweenWords() {
-        showAtDoubleText { InsightsScreen(MainUiState(), onOpenMetric = {}, onAddAction = { _, _ -> }, onAddLabResult = {}) }
+        showAtDoubleText { InsightsScreen(MainUiState(profile = UserProfileEntity(), syncFailed = true), onOpenMetric = {}, onOpenLabs = {}, onOpenConnections = {}) }
 
         assertNoWordIsBroken("Lab results")
     }
 
     @Test
-    fun progress_sleepPerformanceRow_wrapsBetweenWords() {
-        val week = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
-        val sleep = Signal(MetricType.SLEEP_PERFORMANCE, 63.0, listOf(78.0, 80.0, 77.0, 79.0, 76.0, 70.0, 63.0), 75.0, 82.0, SignalPosition.BELOW, week)
+    fun you_everyRow_wrapsBetweenWords() {
         showAtDoubleText {
-            ProgressScreen(MainUiState(profile = UserProfileEntity(), signals = listOf(sleep)), onSaveGoal = { _, _, _ -> }, onAbandonGoal = {},
-                onDismissGoalNotice = {}, onOpenMetric = {}, onOpenTrainingWeek = {})
-        }
-
-        assertNoWordIsBroken("Sleep performance")
-    }
-
-    @Test
-    fun you_highPressureWindowsRow_wrapsBetweenWords() {
-        showAtDoubleText {
-            YouScreen(MainUiState(), onSaveDemographics = { _, _ -> }, onSaveGoal = { _, _, _ -> }, onOpenProgress = {},
+            YouScreen(MainUiState(profile = UserProfileEntity(displayName = "Christopher Rivera"), planRemindersEnabled = true, notificationDenied = true),
+                onSaveDemographics = { _, _ -> }, onSaveGoal = { _, _, _ -> }, onOpenProgress = {},
                 onOpenTraining = {}, onOpenWindows = {}, onOpenRanges = {}, onOpenConnections = {}, onOpenReminders = {},
                 onOpenPrivacy = {}, onOpenDiagnostics = {}, onOpenAbout = {})
         }
-        composeRule.onNodeWithText("Plan").performClick()
 
-        assertNoWordIsBroken("High-pressure windows", "breathing-reset nudge")
+        assertNoWordIsBroken("Christopher Rivera", "High-pressure windows", "Notifications are off in system settings")
+    }
+
+    @Test
+    fun reminders_everyRow_wrapsBetweenWords() {
+        val exercise = ReminderEntity("exercise", "", "", 8, 0, enabled = true)
+        showAtDoubleText {
+            ReminderSettingsScreen({}, MainUiState(notificationDenied = true, reminders = listOf(exercise, exercise.copy(id = "logging"))), {}, {})
+        }
+
+        assertNoWordIsBroken("Notifications are currently denied", "Health logging", "Weekdays")
+    }
+
+    @Test
+    fun pressureWindows_everyRow_wrapsBetweenWords() {
+        val window = PressureWindow("a", daysOfWeekMask = 0b0001010, startMinuteOfDay = 11 * 60, endMinuteOfDay = 12 * 60, label = "Presentations")
+        showAtDoubleText {
+            PressureWindowsScreen(MainUiState(pressureWindows = listOf(window, window.copy(id = "b", label = ""))), { _, _, _, _ -> }, {}, {})
+        }
+
+        assertNoWordIsBroken("Presentations", "Tue, Thu", "Remove")
+        // The sheet is a window of its own, so its text is at the usual size here.
+        composeRule.onNodeWithText("Add a window").performClick()
+        assertNoWordIsBroken("Name (optional)", "Starts", "Add window")
     }
 }

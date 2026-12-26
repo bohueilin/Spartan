@@ -6,9 +6,9 @@
   days the readings actually cover, and "yesterday" is said only when the reading really is.
 -->
 <resources>
-    <!-- Number line: "Your usual 62–78 ms · rising over 7 days" -->
+    <!-- Number line: "Your usual 62 to 78 ms · rising over 7 days" -->
     <string name="glossary_usual">Your usual %1$s</string>
-    <string name="glossary_range">%1$s–%2$s</string>
+    <string name="glossary_range">%1$s to %2$s</string>
     <!-- Quantity: %2$d, the days needed to learn a usual -->
     <plurals name="glossary_usual_learning">
         <item quantity="one">Spartan is still learning your usual (%1$d of %2$d day)</item>
@@ -42,7 +42,7 @@
     <string name="glossary_recovery_same">Unchanged from %1$s</string>
     <string name="glossary_sleep_got_of_need">%1$s of about %2$s needed</string>
     <string name="glossary_debt_payback">Pay it back over a few nights, not one.</string>
-    <string name="glossary_strain_target">Today\'s target: %1$s %2$d–%3$d</string>
+    <string name="glossary_strain_target">Today\'s target: %2$d to %3$d, %1$s</string>
 
     <!-- TalkBack: one sentence for the numbers, after the spoken value ("HRV 58 ms"); the marks stay silent -->
     <string name="glossary_a11y_above">above your usual of %1$s</string>

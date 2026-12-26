@@ -4,16 +4,17 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.BuildConfig
-import com.spartan.R
 import com.spartan.ui.screens.AboutScreen
 import com.spartan.ui.theme.SpartanTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +28,7 @@ import org.robolectric.annotation.Config
 /**
  * You → About: the one place the version, the full wellness disclaimer and the font licence appear.
  * It never says less than Today's in-context line (not medical advice; stop and seek care), it says
- * where the data lives, there is no badge or claim, and Back leaves.
+ * where the data lives, nothing else is claimed, and Back leaves.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h2000dp")
@@ -49,29 +50,39 @@ class AboutScreenTest {
         }
     }).around(composeRule)
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val disclaimer = "Spartan is a general-wellness planner. It is not a medical device and does not diagnose, treat, cure, or prevent " +
+        "any medical condition. Consult a healthcare professional for medical advice, diagnosis, or treatment. Do not use Spartan to make " +
+        "medical decisions or override professional guidance. Stop any activity that causes pain."
 
     @Test
-    fun showsVersion_fullDisclaimer_inContextLine_privacy_andLicence() {
+    fun theVersionComesFirst_thenWhatSpartanIs_andTheFullDisclaimerWordForWord() {
         composeRule.setContent { SpartanTheme { AboutScreen(onBack = {}) } }
 
-        composeRule.onNodeWithText("About Spartan").assertExists()
-        composeRule.onNodeWithText("Version ${BuildConfig.VERSION_NAME}").assertExists()
-        // The full disclaimer, word for word.
-        composeRule.onNodeWithText(context.getString(R.string.wellness_disclaimer)).assertExists()
-        composeRule.onNodeWithText("Spartan is a general-wellness planner", substring = true).assertExists()
-        composeRule.onNodeWithText("It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition", substring = true).assertExists()
-        composeRule.onNodeWithText("Consult a healthcare professional for medical advice, diagnosis, or treatment", substring = true).assertExists()
-        composeRule.onNodeWithText("Stop any activity that causes pain", substring = true).assertExists()
-        // At least as much as Today says in context (spec §5).
-        composeRule.onNodeWithText(
-            "Wellness and fitness guidance, not medical advice. Stop and seek care for pain, illness, or unusual symptoms.",
-        ).assertExists()
-        composeRule.onNodeWithText("Your data stays on this device. See Privacy for export and deletion.").assertExists()
-        composeRule.onNodeWithText("Licences").assertExists()
-        composeRule.onNodeWithText("Set in Inter, used under the SIL Open Font License.").assertExists()
-        assertTrue(composeRule.onAllNodesWithText("Premium", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Award", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+        val texts = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+            .fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+        assertEquals(
+            listOf(
+                "About",
+                "Version ${BuildConfig.VERSION_NAME}",
+                "Spartan turns your WHOOP data into a daily plan for movement and rest.",
+                disclaimer,
+                // At least as much as Today says in context (spec §5).
+                "Wellness and fitness guidance, not medical advice. Stop and seek care for pain, illness, or unusual symptoms.",
+                "Your data stays on this device. See Privacy for export and deletion.",
+                "Licenses",
+            ),
+            texts,
+        )
+    }
+
+    @Test
+    fun licences_waitInAClosedRow() {
+        composeRule.setContent { SpartanTheme { AboutScreen(onBack = {}) } }
+        val licence = "Set in Inter, used under the SIL Open Font License."
+
+        composeRule.onNodeWithText(licence).assertDoesNotExist()
+        composeRule.onNodeWithText("Licenses").performClick()
+        composeRule.onNodeWithText(licence).assertExists()
     }
 
     @Test

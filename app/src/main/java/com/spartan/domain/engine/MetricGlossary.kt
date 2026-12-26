@@ -62,14 +62,14 @@ object MetricGlossary {
         GlossaryEntry(
             metric = MetricType.HRV_RMSSD,
             name = "HRV",
-            sentence = "How much the gaps between your heartbeats vary — a pattern close to your usual is the goal.",
+            sentence = "How much the gaps between your heartbeats vary. Staying close to your usual is the goal.",
             showAlongside = "ms + vs your usual + 7-day trend — never a population grade",
             populationNote = null,
         ),
         GlossaryEntry(
             metric = MetricType.RESTING_HEART_RATE,
             name = "Resting heart rate",
-            sentence = "How fast your heart beats when you're fully at rest — usually lower when " +
+            sentence = "How fast your heart beats when you're fully at rest. It is usually lower when " +
                 "you're fitter and well-rested.",
             showAlongside = "bpm + vs your usual — the population range comes second",
             populationNote = "For most adults, resting heart rate is 60–100 bpm — your own usual matters more.",
@@ -91,7 +91,7 @@ object MetricGlossary {
         GlossaryEntry(
             metric = MetricType.DAY_STRAIN,
             name = "Strain",
-            sentence = "How much total load your body took on today — workouts plus stress, heat and busy days.",
+            sentence = "How much load your body took on today, from workouts plus stress, heat and busy days.",
             showAlongside = "0–21 + zone word + today's target zone",
             populationNote = "Light 0–9 · Moderate 10–13 · High 14–17 · All out 18–21. " +
                 "There's no universally good strain.",
@@ -99,7 +99,7 @@ object MetricGlossary {
         GlossaryEntry(
             metric = MetricType.RESPIRATORY_RATE,
             name = "Respiratory rate",
-            sentence = "How many breaths you took per minute overnight — it usually stays steady, " +
+            sentence = "How many breaths you took per minute overnight. It usually stays steady, " +
                 "so a jump stands out.",
             showAlongside = "breaths per minute + vs your usual",
             populationNote = "Most adults breathe 12–20 times a minute at rest — your own steady " +

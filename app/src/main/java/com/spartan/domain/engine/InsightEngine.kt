@@ -58,7 +58,7 @@ class InsightEngine(
         explanation = "TG/HDL ratio is a metabolic risk signal, not a diagnosis.",
         whyItMatters = "It can reflect patterns in triglycerides and HDL-C that are worth tracking alongside waist, activity, sleep, and repeat labs.",
         safeActions = listOf(
-            "Build toward regular Zone 2 cardio and two strength sessions weekly.",
+            "Build toward regular steady cardio and two strength sessions weekly.",
             "Track alcohol, refined carbohydrates, and late meals as possible contributors.",
         ),
         clinicianTriggers = listOf("Discuss persistent elevation or family history with a clinician."),
@@ -98,7 +98,7 @@ class InsightEngine(
         },
         whyItMatters = "Resting heart rate trends can reflect fitness, stress, sleep, illness, and recovery.",
         safeActions = listOf(
-            "Progress Zone 2 volume gradually.",
+            "Add steady cardio gradually.",
             "Use higher resting heart rate days as a cue to keep training easier.",
         ),
         clinicianTriggers = listOf("Seek care for new symptoms, unusual palpitations, chest pain, or fainting."),

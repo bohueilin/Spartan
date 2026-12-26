@@ -38,7 +38,6 @@ import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.domain.model.WhoopSnapshot
 import com.spartan.ui.screens.CONSISTENCY_WINDOW_DAYS
-import com.spartan.ui.screens.STREAK_WINDOW_DAYS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -417,16 +416,16 @@ class ErasureWindowTest {
     )
 
     @Test
-    fun streakFlags_spanTwoWeeksOldestFirst_andEndInTheWeekStrip() = runBlocking<Unit> {
+    fun activeDayFlags_spanTwoWeeksOldestFirst_andEndInTheWeekStrip() = runBlocking<Unit> {
         // Active today, two days ago, last week, and the window's first day — and one day before it.
         val active = setOf(today, today - 2, today - 8, today - 13)
         (active + (today - 14)).forEach { dao.upsertActivity(done(it)) }
 
-        val twoWeeks = repository.consistencyFlags(STREAK_WINDOW_DAYS, today)
+        val twoWeeks = repository.consistencyFlags(14, today)
 
         assertEquals(14, twoWeeks.size)
         assertEquals((13L downTo 0L).map { back -> (today - back) in active }, twoWeeks)
-        // The week strip is the last seven of the same flags, so Today and Progress agree.
+        // The week strip is the last seven of the same flags, so both lengths agree.
         assertEquals(repository.consistencyFlags(CONSISTENCY_WINDOW_DAYS, today), twoWeeks.takeLast(CONSISTENCY_WINDOW_DAYS))
     }
 }

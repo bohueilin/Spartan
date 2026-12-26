@@ -1,10 +1,9 @@
 package com.spartan.domain.engine
 
-import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.Intensity
-import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.TimeOfDay
 
 /** A score on its own must never overrule the plan's existing gentle guidance. */
 internal val DailyActivity.isGentleGuidance: Boolean
@@ -27,46 +26,39 @@ internal fun List<DailyActivity>.forPlanPrompts(): List<DailyActivity> {
     }
 }
 
-/** How overdue an incomplete plan item has become as the day passes. */
-enum class PlanUrgency { NONE, DUE, OVERDUE }
+/** The parts of a day in the order they come. "Anytime" sits before the evening, while there is still time for it. */
+private val DAY_PARTS = listOf(TimeOfDay.MORNING, TimeOfDay.MIDDAY, TimeOfDay.AFTERNOON, TimeOfDay.ANYTIME, TimeOfDay.EVENING)
 
 /**
- * Time-of-day escalation for the daily plan. An incomplete, non-optional activity turns amber at
- * midday and red in the evening, so a plan the user meant to do doesn't quietly slip past. Pure
- * and time-injected so it is fully unit-testable; the UI feeds it the device-local minute of day
- * (which is Pacific for a PST user) and the background nudge reuses the same thresholds.
+ * The plan in the order the day is lived: pain and check-in guidance first, then morning to evening,
+ * and lights-out last. Today and the home-screen widget share it, so they name the same next step.
  */
-object PlanClock {
-    /** 12:00 local — by midday an untouched plan should be underway (amber). */
-    const val DUE_MINUTE_OF_DAY = 12 * 60
+internal fun List<DailyActivity>.inDayOrder(): List<DailyActivity> = sortedWith(
+    compareBy({ !it.isGentleGuidance }, { it.ruleId == RuleIds.SLEEP_ANCHOR }, { DAY_PARTS.indexOf(it.bestTimeOfDay) }, { it.priority.ordinal }),
+)
 
-    /** 18:00 local — after 6pm an untouched plan is overdue (red + a local nudge). */
-    const val OVERDUE_MINUTE_OF_DAY = 18 * 60
-
-    fun urgencyFor(priority: ActivityPriority, status: ActivityStatus, minuteOfDay: Int): PlanUrgency {
-        val open = status != ActivityStatus.DONE && status != ActivityStatus.SKIPPED
-        // Finished work and low-stakes optional items (e.g. hydration) never nag.
-        if (!open || priority == ActivityPriority.OPTIONAL) return PlanUrgency.NONE
-        return when {
-            minuteOfDay >= OVERDUE_MINUTE_OF_DAY -> PlanUrgency.OVERDUE
-            minuteOfDay >= DUE_MINUTE_OF_DAY -> PlanUrgency.DUE
-            else -> PlanUrgency.NONE
+/**
+ * The open step to do at [minuteOfDay], from a plan already [inDayOrder]: one that suits this part of
+ * the day, then one missed earlier, then one still to come, and lights-out last. So an evening never
+ * points back at "this morning" while something fits now, and a late start is still a start.
+ */
+internal fun List<DailyActivity>.nextOpen(minuteOfDay: Int): DailyActivity? {
+    val now = DAY_PARTS.indexOf(
+        when {
+            minuteOfDay < 12 * 60 -> TimeOfDay.MORNING
+            minuteOfDay < 14 * 60 -> TimeOfDay.MIDDAY
+            minuteOfDay < 18 * 60 -> TimeOfDay.AFTERNOON
+            else -> TimeOfDay.EVENING
+        },
+    )
+    return filter { it.status != ActivityStatus.DONE && it.status != ActivityStatus.SKIPPED }.minByOrNull {
+        val part = DAY_PARTS.indexOf(it.bestTimeOfDay)
+        when {
+            it.isGentleGuidance -> 0
+            it.ruleId == RuleIds.SLEEP_ANCHOR -> 4
+            part == now || it.bestTimeOfDay == TimeOfDay.ANYTIME -> 1
+            part < now -> 2
+            else -> 3
         }
     }
-}
-
-/** One plain-language definition for each metric linked from plan steps. */
-object MetricBenefits {
-    private val phrases = mapOf(
-        MetricType.RECOVERY_SCORE to "WHOOP’s estimate of your readiness for the day",
-        MetricType.HRV_RMSSD to "how much the time between heartbeats varies",
-        MetricType.RESTING_HEART_RATE to "your heart rate while resting",
-        MetricType.SLEEP_PERFORMANCE to "how much of your estimated sleep need you met",
-        MetricType.SLEEP_DURATION to "how long you slept",
-        MetricType.SLEEP_DEBT to "the gap between your estimated sleep need and recorded sleep",
-        MetricType.DAY_STRAIN to "WHOOP’s estimate of your effort over the day",
-        MetricType.RESPIRATORY_RATE to "your average breaths per minute while asleep",
-    )
-
-    fun forMetric(type: MetricType): String? = phrases[type]
 }

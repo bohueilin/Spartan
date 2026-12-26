@@ -79,10 +79,10 @@ internal fun ProfilePhotoCropDialog(
             ) {
                 Text(stringResource(R.string.profile_photo_crop_title), style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.fillMaxWidth().semantics { heading() })
-                Text(stringResource(R.string.profile_photo_crop_body), style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(R.string.profile_photo_crop_body), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Canvas(
-                    Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f)
+                    Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .semantics { contentDescription = previewDescription },
                 ) {
@@ -105,7 +105,7 @@ internal fun ProfilePhotoCropDialog(
                     stringResource(R.string.profile_photo_zoom_to_move_vertical)) { vertical = it }
                 // Stack action labels naturally at larger font scales; each owns a 48dp target.
                 Button(onClick = { onSave(crop) }, enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)) {
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm).heightIn(min = MinTouchTarget)) {
                     Text(stringResource(R.string.profile_photo_save))
                 }
                 TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)) {
@@ -126,7 +126,7 @@ private fun CropControl(
     disabledHint: String? = null,
     onChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { invisibleToUser() })
         SpartanSlider(
             value = value, onValueChange = onChange, valueRange = range, enabled = enabled,

@@ -43,7 +43,7 @@ class CheckInScreenTest {
     private fun awaitEntryScreen() {
         composeRule.waitUntil(20_000) {
             runCatching {
-                composeRule.onAllNodes(hasText("Explore a sample day") or hasText("SAMPLE DATA")).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodes(hasText("Explore a sample day") or hasText("Sample data")).fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
     }
@@ -88,7 +88,7 @@ class CheckInScreenTest {
         // Honesty requirement: mock mode must be visibly labeled. The chip trails Today's title, the
         // list's first item, so check it before scrolling to the plan (which can dispose the title).
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithText("SAMPLE DATA").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Sample data").fetchSemanticsNodes().isNotEmpty()
         }
         awaitTodaysPlan()
         // The plan is non-empty: at least one activity checkbox exists.

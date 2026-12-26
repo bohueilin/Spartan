@@ -2,6 +2,9 @@
 
 Local build review • December 12, 2026 • Baseline `0daeb83` • Android 1.1.0 (2)
 
+This report covers the interface up to December 22, 2026. The [design system](DESIGN_SYSTEM.md)
+describes the one that replaced it.
+
 Daybreak keeps the existing four destinations, data model and daily planning rules.
 The artwork is original. No personal design references, example health records or
 profile photos are included as app resources. Live WHOOP sign-in stays disabled in

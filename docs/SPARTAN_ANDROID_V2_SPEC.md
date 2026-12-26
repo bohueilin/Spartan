@@ -17,27 +17,26 @@ analytics or medical interpretation is added by this presentation change.
 
 ## Design system and screens
 
-- White light canvas; ink `#222222`; secondary `#484848`; primary `#0B5D4E`;
-  teal tint `#E7F3F0`. Open Inter typeface, 16dp side gutters, 24–32dp section
-  spacing; hero/card/small radii 28/20/14dp. Interactive targets are at least 48dp.
-- One headline per screen. Use date/filter pills, rounded metric cards,
-  chart-first presentation with quiet value/trend text, horizontal plan-step and
-  signal browsing, and descriptive Spartan copy.
-- Today: runtime recovery verdict with color, word, number and ring shape;
-  checkable actions with filled teal checks and full-strength text. No fading or
-  strikethrough after completion.
-- Insights: Today/Week/Month and All/Sleep/Recovery/Strain selectors; one signal
-  at a time; personal usual band, day labels, labeled latest point, titled axes,
-  units, textual date ranges and one useful TalkBack chart summary.
-- Progress: goal hero, week statistics with definitions and actual sample
-  counts, existing weekly review and forgiving consistency. No invented status,
-  reset punishment or false-precision projections.
-- You: circular photo or initials, name, goal line, then Plan/Data/Display/
-  Privacy/About groups. Exactly Add photo when absent; Change photo and Remove
-  when saved. No unlabelled health dashboard on this screen.
-- Reuse general interaction patterns only. Do not copy Airbnb logos, wordmarks,
-  proprietary fonts, accent colors, listing photos, screenshots, copy, ratings
-  or award badges.
+[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) holds the idea, the tokens and the parts. The contract for each screen:
+
+- One headline per screen, and it is the answer. One filled button per view. Open Inter
+  typeface, 20dp side gutters, interactive targets of at least 48dp.
+- Today: the runtime recovery verdict as a sun whose height is the actual score on a
+  0 to 100 scale, against the person's own usual, always with its zone word and number.
+  No score means no sun. Checkable steps in the order of the day, with filled teal checks and
+  full-strength text. No fading or strikethrough after completion.
+- Insights: every signal at once against one band that is the person's usual, a headline
+  that says in words which are outside it, and each row opening its reading. A reading's own
+  page has the week and month chart with the usual band, the latest point labeled, units,
+  gaps left as gaps and one useful TalkBack summary, and explains how the usual is worked out.
+- Progress: the last seven days as done or not, one goal, the check-in when it is due and the
+  weekly review when one exists. No invented status, reset punishment or false-precision
+  projections.
+- You: circular photo or initials, name, then Plan, Your data and App groups whose rows say
+  how each setting stands. Exactly Add photo when absent; Change photo and Remove photo when
+  saved. No unlabeled health dashboard on this screen.
+- Reuse general interaction patterns only. Do not copy another product's logos, wordmarks,
+  proprietary fonts, accent colors, photos, screenshots, copy, ratings or award badges.
 
 ## Private profile photo
 
@@ -72,10 +71,9 @@ does not establish store readiness.
 
 ## Motion and acceptance
 
-Use spring motion on state changes. Reduced Motion shows final states
-immediately, including when changed while a screen is visible. Check-off Lottie
-plays once on check-off only; recovery ring plays once on reveal and uses the
-actual score. Charts draw oldest to newest and personal bands fade in. No loops.
+Motion explains a state change. Reduced Motion shows final states immediately, including when
+changed while a screen is visible. The check-off animation plays once, on check-off only. The sun
+rises once, on the first sight of a day's score, to the actual score. No loops.
 
 Verify parsing and rendered output, contrast, 48dp targets, 200% text, TalkBack,
 grayscale meaning, reduced motion, photo cancel/replace/remove/large/rotated

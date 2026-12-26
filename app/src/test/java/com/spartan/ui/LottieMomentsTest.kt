@@ -8,13 +8,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -29,14 +26,8 @@ import com.airbnb.lottie.model.KeyPath
 import com.airbnb.lottie.value.LottieValueCallback
 import com.spartan.R
 import com.spartan.ui.components.CompletionCheck
-import com.spartan.ui.components.CompletionMorph
-import com.spartan.ui.components.MorphCardLayer
-import com.spartan.ui.components.MorphCheckStroke
-import com.spartan.ui.components.MorphCircleFill
 import com.spartan.ui.components.OneShot
 import com.spartan.ui.components.OneShotKey
-import com.spartan.ui.components.completionContainer
-import com.spartan.ui.components.rememberCompletionMorph
 import com.spartan.ui.theme.SpartanTheme
 import com.spartan.ui.theme.LocalCalmMode
 import org.junit.After
@@ -57,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
  * The one-shot Lottie moments on the JVM: shipped files parse with their documented timelines,
  * the runtime v2 adaptations draw real values and recoloured pixels (native graphics), and
  * the check plays once only on a change the user saw — never on a screen visit or with
- * reduce-motion on. (Ring playback is also covered by RecoveryRingTest.) A plain Application keeps
+ * reduce-motion on. A plain Application keeps
  * app start-up (Hilt, WorkManager) out of UI tests.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -101,9 +92,6 @@ class LottieMomentsTest {
         return requireNotNull(result.value) { "res/raw failed to parse: ${result.exception}" }
     }
 
-    private fun LottieComposition.markerFrame(name: String): Float =
-        requireNotNull(getMarker(name)) { "missing marker $name" }.startFrame
-
     private fun assertPlayback(expected: OneShot) {
         composeRule.onNode(SemanticsMatcher.keyIsDefined(OneShotKey), useUnmergedTree = true)
             .assert(SemanticsMatcher.expectValue(OneShotKey, expected))
@@ -131,43 +119,8 @@ class LottieMomentsTest {
     // --- The shipped files ---
 
     @Test
-    fun rawAnimations_parseWithTheDocumentedTimeline() {
-        // Lottie ends a composition 0.01 frame before its out point, hence the small delta.
-        val morph = load(R.raw.completion_morph)
-        assertEquals(60f, morph.frameRate, 0f)
-        assertEquals(72f, morph.durationFrames, 0.02f)
-        assertEquals(0f, morph.markerFrame("unchecked"), 0f)
-        assertEquals(36f, morph.markerFrame("morphed"), 0f)
-        assertEquals(48f, morph.markerFrame("checked"), 0f)
-    }
-
-    @Test
-    fun suppliedV2AnimationsParseWithRealLottie() {
+    fun suppliedCheckoffParsesWithRealLottie() {
         assertEquals(72f, load(R.raw.spartan_checkoff_v2).durationFrames, 0.02f)
-        assertEquals(90f, load(R.raw.spartan_ring_v2).durationFrames, 0.02f)
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun runtimeRingDrawsTheRealFraction_notTheExample64Percent() {
-        val source = context.resources.openRawResource(R.raw.spartan_ring_v2).bufferedReader().use { it.readText() }
-        fun redPixels(score: Int): Int {
-            val json = com.spartan.ui.components.recoveryRingJson(source, score)
-            val composition = requireNotNull(LottieCompositionFactory.fromJsonStringSync(json, null).value)
-            val bitmap = render(composition, 1f) {
-                addValueCallback(KeyPath("ring", "track", "**"), LottieProperty.STROKE_COLOR, LottieValueCallback(Color.GRAY))
-                addValueCallback(KeyPath("ring", "fill", "**"), LottieProperty.STROKE_COLOR, LottieValueCallback(Color.RED))
-            }
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            bitmap.recycle()
-            return pixels.count { it == Color.RED }
-        }
-        val full = redPixels(100)
-        assertTrue(full > 0)
-        assertEquals(0, redPixels(0))
-        assertEquals(0.25, redPixels(25).toDouble() / full, 0.03)
-        assertEquals(0.87, redPixels(87).toDouble() / full, 0.03)
     }
 
     @Test
@@ -182,37 +135,6 @@ class LottieMomentsTest {
         assertEquals("circle fill", Color.RED, bitmap.unitPixel(120f, 50f, 240f))
         assertEquals("check stroke", Color.BLUE, bitmap.unitPixel(114f, 98f, 240f))
         bitmap.recycle()
-    }
-
-    @Test
-    fun recolourKeyPaths_matchTheShippedLayerNames() {
-        mapOf(
-            R.raw.completion_morph to listOf(MorphCardLayer, MorphCircleFill, MorphCheckStroke),
-        ).forEach { (rawRes, keyPaths) ->
-            val drawable = LottieDrawable()
-            drawable.setComposition(load(rawRes))
-            keyPaths.forEach { path ->
-                assertTrue(path.joinToString(" > "), drawable.resolveKeyPath(KeyPath(*path)).isNotEmpty())
-            }
-        }
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels; the default legacy canvas draws nothing
-    fun completionMorph_drawsTheRecolouredCheck_onlyOnceItHasPlayed() {
-        val morph = load(R.raw.completion_morph)
-        fun frame(progress: Float) = render(morph, progress) {
-            addValueCallback(KeyPath(*MorphCardLayer), LottieProperty.TRANSFORM_OPACITY, LottieValueCallback(0))
-            addValueCallback(KeyPath(*MorphCircleFill), LottieProperty.COLOR, LottieValueCallback(Color.RED))
-            addValueCallback(KeyPath(*MorphCheckStroke), LottieProperty.STROKE_COLOR, LottieValueCallback(Color.BLUE))
-        }
-        val start = frame(0f)
-        val end = frame(1f)
-        // Composition units (240 wide): circle centred at (52, 80), radius 22; the check's corner at (49, 88).
-        assertEquals("circle fill", Color.RED, end.unitPixel(52f, 66f, 240f))
-        assertEquals("check stroke, above the circle", Color.BLUE, end.unitPixel(49f, 88f, 240f))
-        assertEquals("card layer hidden", 0, Color.alpha(end.unitPixel(200f, 80f, 240f)))
-        assertEquals("nothing has popped in at frame 0", 0, Color.alpha(start.unitPixel(52f, 66f, 240f)))
     }
 
     // --- CompletionCheck ---
@@ -263,60 +185,4 @@ class LottieMomentsTest {
     }
 
     // --- rememberCompletionMorph ---
-
-    @Test
-    fun completionMorph_animatesOnlyACheckTheUserSaw() {
-        var done by mutableStateOf(false)
-        lateinit var colors: ColorScheme
-        var doneContainer = androidx.compose.ui.graphics.Color.Unspecified
-        lateinit var morph: CompletionMorph
-        lateinit var visited: CompletionMorph
-        composeRule.setContent {
-            SpartanTheme {
-                colors = MaterialTheme.colorScheme
-                doneContainer = completionContainer()
-                morph = rememberCompletionMorph(done)
-                visited = rememberCompletionMorph(true)
-            }
-        }
-        assertEquals(CompletionMorph(20.dp, colors.surface), morph)
-        // A done row is a faint green, not the brand mint that read as disabled.
-        assertNotEquals(colors.primaryContainer, doneContainer)
-        // Already done on a screen visit: the final shape from the first frame, no replay.
-        assertEquals(CompletionMorph(28.dp, doneContainer), visited)
-
-        composeRule.mainClock.autoAdvance = false
-        done = true
-        Snapshot.sendApplyNotifications()
-        composeRule.mainClock.advanceTimeBy(300)
-        assertTrue("mid-morph radius ${morph.cornerRadius}", morph.cornerRadius > 20.dp && morph.cornerRadius < 28.dp)
-        // A critically damped spring settles by its threshold, not a fixed tween duration.
-        composeRule.mainClock.advanceTimeBy(1500)
-        assertEquals(CompletionMorph(28.dp, doneContainer), morph)
-
-        done = false // un-checking snaps straight back
-        Snapshot.sendApplyNotifications()
-        composeRule.mainClock.advanceTimeBy(100)
-        assertEquals(CompletionMorph(20.dp, colors.surface), morph)
-    }
-
-    @Test
-    fun completionMorph_reducedMotion_snapsTheCheck() {
-        setAnimatorScale(0f)
-        var done by mutableStateOf(false)
-        var doneContainer = androidx.compose.ui.graphics.Color.Unspecified
-        lateinit var morph: CompletionMorph
-        composeRule.setContent {
-            SpartanTheme {
-                doneContainer = completionContainer()
-                morph = rememberCompletionMorph(done)
-            }
-        }
-
-        composeRule.mainClock.autoAdvance = false
-        done = true
-        Snapshot.sendApplyNotifications()
-        composeRule.mainClock.advanceTimeBy(100) // a tween would still be near 20dp here
-        assertEquals(CompletionMorph(28.dp, doneContainer), morph)
-    }
 }

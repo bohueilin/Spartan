@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Progress, the weekly plan and logging a session (ProgressScreen.kt, WeeklyPlanScreens.kt). -->
+<resources>
+    <!-- Progress: the headline counts the days with a completed action. Words that belong together share a line. -->
+    <string name="progress_week_loading">Your last 7&#160;days</string>
+    <string name="progress_week_none">Your week starts with one&#160;action</string>
+    <string name="progress_week_none_line">Check off one thing on Today and it shows&#160;up&#160;here.</string>
+    <string name="progress_week_some">An action on %1$d of the&#160;last&#160;7&#160;days</string>
+    <string name="progress_week_some_line">Missed days don\'t undo the rest.</string>
+    <string name="progress_week_all">An action on each of the&#160;last&#160;7&#160;days</string>
+    <string name="progress_week_all_line">Rest days belong in a week too.</string>
+    <string name="progress_open_today">Open today\'s plan</string>
+
+    <!-- Weekly check-in: %1$s is the goal's name in small letters, "get fitter". -->
+    <string name="progress_checkin_title">How should next week go?</string>
+    <string name="progress_checkin_body">Your goal is to %1$s. A quiet week means it needs adjusting, not you.</string>
+
+    <!-- The goal card: what each goal asks for. It also ends the goal's one-line title, so it starts small. -->
+    <string name="progress_goal_title">%1$s · %2$s</string>
+    <string name="progress_goal_target_weight">%1$d lb to lose</string>
+    <string name="progress_goal_target_sleep">%1$d%% of your sleep need</string>
+    <string name="progress_goal_target_sleep_gain">about %1$d%% above your starting average</string>
+    <plurals name="progress_goal_target_calm">
+        <item quantity="one">%1$d calm session a&#160;week</item>
+        <item quantity="other">%1$d calm sessions a&#160;week</item>
+    </plurals>
+    <plurals name="progress_goal_target_training">
+        <item quantity="one">%1$d training session a&#160;week</item>
+        <item quantity="other">%1$d training sessions a&#160;week</item>
+    </plurals>
+    <plurals name="progress_goal_target_recovery">
+        <item quantity="one">%1$d recovery session a&#160;week</item>
+        <item quantity="other">%1$d recovery sessions a&#160;week</item>
+    </plurals>
+    <plurals name="progress_goal_sleep_average">
+        <item quantity="one">Averaging %1$d%% over %2$d&#160;night</item>
+        <item quantity="other">Averaging %1$d%% over %2$d&#160;nights</item>
+    </plurals>
+    <!-- Under the share in the ring: "50%" "there". -->
+    <string name="progress_goal_ring_there">there</string>
+    <string name="progress_goal_paused">Paused. %1$s</string>
+    <string name="progress_goal_none">Pick one goal</string>
+    <string name="progress_goal_none_line">Your plan leans toward it, one week at a time.</string>
+    <string name="progress_goal_choose">Choose a goal</string>
+    <string name="progress_retire_title">Retire this goal?</string>
+    <string name="progress_retire_body">Your plan stops leaning toward it. Everything you\'ve done and logged stays.</string>
+    <string name="progress_notice_dismiss">Got it</string>
+
+    <!-- Weekly review rows. -->
+    <string name="progress_review_next">For next week</string>
+    <string name="progress_review_look">Worth a look</string>
+
+    <!-- The weekly plan. A day with two sessions leaves out the comma inside each: "Recovery 20 min, weekly review 15 min". -->
+    <string name="progress_session">%1$s, %2$d&#160;min</string>
+    <string name="progress_session_of_two">%1$s %2$d&#160;min</string>
+    <string name="progress_plan_today">Today: %1$s</string>
+    <string name="progress_plan_gentle">Today stays gentle</string>
+    <string name="progress_plan_note">Today\'s plan is built from your recovery, so&#160;it&#160;can&#160;differ.</string>
+    <string name="progress_plan_note_gentle">Today stays gentle, so today\'s session can wait.</string>
+    <string name="progress_plan_log">Log as done today</string>
+    <string name="progress_plan_log_a11y">Log as done today, %1$s</string>
+
+    <!-- Logging a session: "Log steady cardio". -->
+    <string name="progress_log_title">Log %1$s</string>
+    <string name="progress_log_effort">Effort</string>
+    <string name="progress_log_effort_value">%1$d of 10</string>
+    <string name="progress_log_effort_low">Very easy</string>
+    <string name="progress_log_effort_high">Very hard</string>
+</resources>

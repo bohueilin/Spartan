@@ -47,21 +47,21 @@ class SignalsTest {
     }
 
     @Test
-    fun normalRangeIsTheMiddleHalfOfPriorDays() {
-        // Prior days 60..68 (step 2): 25th pct = 62, 75th = 66.
-        val s = SignalEngine.signal(MetricType.HRV_RMSSD, series(MetricType.HRV_RMSSD, 60.0, 62.0, 64.0, 66.0, 68.0, 64.0))!!
-        assertEquals(62.0, s.normalLow!!, 1e-9)
-        assertEquals(66.0, s.normalHigh!!, 1e-9)
+    fun yourUsualHolds8In10OfPriorDays() {
+        // A month of 1..30: only the three lowest and the three highest days fall outside.
+        val month = (1..30).map { it.toDouble() }
+        val s = SignalEngine.signal(MetricType.HRV_RMSSD, series(MetricType.HRV_RMSSD, *month.toDoubleArray(), 15.0))!!
+        assertEquals(24, month.count { it in s.normalLow!!..s.normalHigh!! })
         assertEquals(SignalPosition.WITHIN, s.position)
-        assertEquals(64.0, s.latest, 1e-9)
+        assertEquals(15.0, s.latest, 1e-9)
     }
 
     @Test
     fun percentilesInterpolateBetweenDays() {
-        // Prior: 10, 20, 30, 40, 50, 60 → 25th pct at rank 1.25 = 22.5, 75th at rank 3.75 = 47.5.
+        // Prior: 10, 20, 30, 40, 50, 60 → 10th pct at rank 0.5 = 15, 90th at rank 4.5 = 55.
         val s = SignalEngine.signal(MetricType.RECOVERY_SCORE, series(MetricType.RECOVERY_SCORE, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 35.0))!!
-        assertEquals(22.5, s.normalLow!!, 1e-9)
-        assertEquals(47.5, s.normalHigh!!, 1e-9)
+        assertEquals(15.0, s.normalLow!!, 1e-9)
+        assertEquals(55.0, s.normalHigh!!, 1e-9)
     }
 
     @Test
@@ -205,7 +205,7 @@ class SignalsTest {
             "why", estimatedMinutes = 5, intensity = Intensity.REST, bestTimeOfDay = TimeOfDay.EVENING, ruleId = "R")
         assertTrue(ActionPlaybook.isPlanned(action, listOf(item("1:winddown", action.title.uppercase()))))
         assertTrue(ActionPlaybook.isPlanned(action, listOf(item("1:add:${action.key}", "renamed"))))
-        assertFalse(ActionPlaybook.isPlanned(action, listOf(item("1:hydration", "Hydration reminder"))))
+        assertFalse(ActionPlaybook.isPlanned(action, listOf(item("1:hydration", "Drink a glass of water"))))
     }
 
     // --- SleepNeed ---------------------------------------------------------------------------

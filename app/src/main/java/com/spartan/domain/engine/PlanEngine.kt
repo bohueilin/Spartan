@@ -26,10 +26,10 @@ class PlanEngine(
         val strengthMinutes = if (painReported || highRpeReported) 25 else 35
         val focus = when {
             painReported -> "Keep training gentle and pain-free while you recover."
-            highRpeReported -> "Hold intensity steady and prioritize recovery before progressing."
-            adherence < 60 -> "Repeat a manageable week and build consistency."
-            adherence >= 85 -> "Add only a small progression if recovery feels good."
-            else -> "Hold steady and confirm improvement with trends."
+            highRpeReported -> "Keep the effort steady and put recovery first."
+            adherence < 60 -> "Repeat a week you can manage."
+            adherence >= 85 -> "Add a little, if you feel recovered."
+            else -> "Keep this week steady, much like the last."
         }
 
         val plan = WeeklyPlan(

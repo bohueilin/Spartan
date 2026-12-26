@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Goal wizard, step 1 -->
+    <string name="wizard_pick_a11y">Choose this goal</string>
+    <string name="wizard_goal_now">Your goal now</string>
+
+    <!-- Goal wizard, step 4: "3 times this week, about 20 min" -->
+    <plurals name="wizard_times_this_week">
+        <item quantity="one">Once this week</item>
+        <item quantity="other">%1$d times this week</item>
+    </plurals>
+    <string name="wizard_times_and_length">%1$s, about %2$d min</string>
+
+    <!-- Custom goal: a number and its unit, such as "Weight to lose, 10 lb" -->
+    <string name="wizard_custom_weight">Weight to lose</string>
+    <string name="wizard_custom_weight_unit">lb</string>
+    <string name="wizard_custom_sleep">Sleep improvement</string>
+    <string name="wizard_custom_sleep_unit" formatted="false">%</string>
+    <string name="wizard_custom_calm">Calm sessions</string>
+    <string name="wizard_custom_calm_unit">a week</string>
+    <string name="wizard_custom_time">Time</string>
+    <string name="wizard_custom_time_unit">weeks</string>
+    <string name="wizard_custom_limit">Enter a number up to %1$d</string>
+    <string name="wizard_custom_safer">If that pace is too fast to be safe, Spartan saves the nearest safer one and tells you why.</string>
+
+    <!-- How did today feel?: the prompt inside the empty note -->
+    <string name="reflection_note_prompt">Anything worth remembering?</string>
+
+    <!-- After a session: the two ends of the effort slider -->
+    <string name="debrief_effort_easy">Very easy</string>
+    <string name="debrief_effort_hard">Very hard</string>
+    <string name="debrief_effort_ends_a11y">1 is very easy, 10 is very hard</string>
+</resources>

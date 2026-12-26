@@ -65,7 +65,7 @@ class ReviewEngine(
             if (strongNights.size >= 2 && strongNights.all { it >= 7.0 }) {
                 add("In the past 14 days, the ${strongNights.size} strong days with sleep records each came after at least 7 hours of sleep.")
             }
-            if (isEmpty() && recentReflections.isNotEmpty()) add("Keep reflecting — patterns need a few more nights to show.")
+            if (isEmpty() && recentReflections.isNotEmpty()) add("Keep reflecting. Patterns need a few more nights to show.")
         }
 
         return WeeklyReviewSummary(

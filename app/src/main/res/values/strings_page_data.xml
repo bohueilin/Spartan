@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WHOOP data and Privacy. -->
+<resources>
+    <!-- WHOOP data: the first line says whose readings are in use. -->
+    <string name="whoop_in_use_sample">You\'re looking at sample data.</string>
+    <string name="whoop_in_use_files">Your WHOOP files, through %1$s.</string>
+    <string name="whoop_in_use_signed_in">Signed in to WHOOP. New readings arrive by themselves.</string>
+    <string name="whoop_in_use_nothing">No readings yet.</string>
+
+    <!-- The last import, at the top of Today, Insights and WHOOP data. The day it came in and the newest
+         day it holds are two dates, so each is named. -->
+    <string name="import_last">Last import</string>
+    <string name="import_last_at">Last import %1$s</string>
+    <string name="import_when">%1$s, %2$s</string>
+    <string name="import_open">Open WHOOP data</string>
+    <string name="import_reaches_today">Up to date, with readings through %1$s.</string>
+    <string name="import_reaches">No readings after %1$s.</string>
+
+    <string name="whoop_import">Import my WHOOP export</string>
+    <string name="whoop_import_newer">Import a newer export</string>
+    <string name="whoop_get_files">How to get your files</string>
+    <string name="whoop_get_files_request">In the WHOOP app, open More, then Data Export.</string>
+    <string name="whoop_get_files_email">Open the email link within 7 days and unzip it.</string>
+    <string name="whoop_get_files_choose">Choose the CSV files here.</string>
+
+    <string name="whoop_reads">What Spartan reads and why</string>
+    <string name="whoop_reads_files">From your files Spartan reads recovery, heart rate, HRV, respiratory rate, sleep, strain, energy burned, workouts and journal entries. They build your plan, stay on this device and are never sold or used for ads.</string>
+    <string name="whoop_reads_no_sign_in">Live WHOOP sign-in is not available in this version.</string>
+    <string name="whoop_export_gaps">What an export leaves out</string>
+    <string name="whoop_export_often">How often you can export</string>
+    <string name="whoop_export_often_body">Once every 24 hours. WHOOP emails the link, usually within 24 hours.</string>
+
+    <!-- The way out of whatever is in use, in the word for exactly what it does. -->
+    <string name="whoop_stop_sample">Stop using sample data</string>
+    <string name="whoop_remove_files">Remove my imported files</string>
+    <string name="whoop_sign_out">Sign out of WHOOP</string>
+    <string name="whoop_sign_out_confirm">Sign out</string>
+
+    <string name="whoop_sample_calendar">Sample calendar</string>
+    <string name="whoop_sample_calendar_body">Adds made-up busy times to plan around. It does not read your calendar.</string>
+    <string name="whoop_to_privacy">Export or delete your data</string>
+    <string name="whoop_open_privacy">Open Privacy</string>
+
+    <!-- Privacy: what is true, then what the exported file holds, one line for each kind of record. -->
+    <string name="privacy_fact_here">Stays on this device</string>
+    <string name="privacy_fact_unwatched">No Spartan account, ads or tracking</string>
+    <string name="privacy_fact_sharing">You choose when to share</string>
+    <string name="privacy_in_and_out">What comes in and goes out</string>
+    <string name="privacy_comes_in">Plans use the WHOOP files you import, or clearly labeled sample data. A live connection, where offered, needs your consent.</string>
+    <string name="privacy_goes_out">Spartan has no servers and sends no usage data or crash reports. Sharing an export or opening an external link involves the destination app. Google Play handles any rating or review you choose to submit.</string>
+    <string name="privacy_open_policy">Open in your browser</string>
+    <string name="privacy_sample_apart">Sample readings are never mixed with your own.</string>
+    <string name="privacy_file_empty">No records yet.</string>
+    <string name="privacy_file_start">How the file starts</string>
+    <string name="privacy_file_sample">%1$s (sample)</string>
+    <plurals name="privacy_file_readings">
+        <item quantity="one">%1$d recovery, heart rate, sleep or strain reading</item>
+        <item quantity="other">%1$d recovery, heart rate, sleep and strain readings</item>
+    </plurals>
+    <plurals name="privacy_file_blood_pressure">
+        <item quantity="one">%1$d blood pressure value</item>
+        <item quantity="other">%1$d blood pressure values</item>
+    </plurals>
+    <plurals name="privacy_file_labs">
+        <item quantity="one">%1$d lab result</item>
+        <item quantity="other">%1$d lab results</item>
+    </plurals>
+    <plurals name="privacy_file_body">
+        <item quantity="one">%1$d body measurement</item>
+        <item quantity="other">%1$d body measurements</item>
+    </plurals>
+    <plurals name="privacy_file_other">
+        <item quantity="one">%1$d other record</item>
+        <item quantity="other">%1$d other records</item>
+    </plurals>
+    <plurals name="privacy_file_workouts">
+        <item quantity="one">%1$d workout</item>
+        <item quantity="other">%1$d workouts</item>
+    </plurals>
+    <plurals name="privacy_file_reflections">
+        <item quantity="one">%1$d evening reflection</item>
+        <item quantity="other">%1$d evening reflections</item>
+    </plurals>
+    <plurals name="privacy_file_profile">
+        <item quantity="one">Your profile</item>
+        <item quantity="other">Your profile</item>
+    </plurals>
+    <plurals name="privacy_file_goals">
+        <item quantity="one">%1$d goal</item>
+        <item quantity="other">%1$d goals</item>
+    </plurals>
+    <plurals name="privacy_file_targets">
+        <item quantity="one">%1$d personal target</item>
+        <item quantity="other">%1$d personal targets</item>
+    </plurals>
+    <plurals name="privacy_file_plan_settings">
+        <item quantity="one">Your plan settings</item>
+        <item quantity="other">Your plan settings</item>
+    </plurals>
+    <plurals name="privacy_file_windows">
+        <item quantity="one">%1$d high-pressure window</item>
+        <item quantity="other">%1$d high-pressure windows</item>
+    </plurals>
+    <plurals name="privacy_file_plan_changes">
+        <item quantity="one">%1$d change to your weekly plan</item>
+        <item quantity="other">%1$d changes to your weekly plan</item>
+    </plurals>
+    <plurals name="privacy_file_check_in">
+        <item quantity="one">Your last weekly check-in</item>
+        <item quantity="other">Your last weekly check-in</item>
+    </plurals>
+    <plurals name="privacy_file_reminders">
+        <item quantity="one">%1$d reminder</item>
+        <item quantity="other">%1$d reminders</item>
+    </plurals>
+</resources>

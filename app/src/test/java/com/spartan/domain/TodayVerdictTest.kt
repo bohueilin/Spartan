@@ -226,6 +226,8 @@ class TodayVerdictTest {
             ),
             why.reasons,
         )
+        // The one reason with no usual to compare it with, on its own for the panel's closing line.
+        assertEquals("Yesterday's strain was 15.1 (High).", why.strain)
         assertEquals("So today leans into training, with bedtime held to protect tomorrow.", why.conclusion)
         assertSafe(why)
     }
@@ -317,7 +319,7 @@ class TodayVerdictTest {
         assertEquals("So today leans into training, with bedtime held to protect tomorrow.", explainReady(plan = planWith(StrainZone.HIGH)).conclusion)
         assertEquals("So today leans into training, with bedtime held to protect tomorrow.", explainReady(plan = planWith(StrainZone.ALL_OUT)).conclusion)
         assertEquals("So today holds steady: moderate effort and a protected bedtime.", explainReady(plan = planWith(StrainZone.MODERATE)).conclusion)
-        assertEquals("So today is lighter so tomorrow can be bigger — rest is part of the plan.", explainReady(plan = planWith(StrainZone.LIGHT)).conclusion)
+        assertEquals("So today is lighter. Rest is part of the plan.", explainReady(plan = planWith(StrainZone.LIGHT)).conclusion)
         assertEquals("So today keeps things steady.", explainReady(plan = planWith(null)).conclusion)
         assertEquals("So today keeps things steady.", explainReady(plan = null).conclusion)
     }
@@ -327,7 +329,7 @@ class TodayVerdictTest {
         val readiness = ReadinessSnapshot(dateEpochDay = day, recoveryScore = 80, band = ReadinessBand.PRIMED)
         val plan = engine.buildPlan(readiness, CoachingOptions(painFlag = true))
         val why = explainReady(readiness = readiness, plan = plan, verdict = VerdictEngine.verdict(readiness, plan.strainTarget))
-        assertEquals("You flagged pain recently, so today stays gentle — stop anything that hurts.", why.conclusion)
+        assertEquals("You flagged pain recently, so today stays gentle. Stop anything that hurts.", why.conclusion)
         assertSafe(why)
     }
 
@@ -344,7 +346,7 @@ class TodayVerdictTest {
             readiness, VerdictEngine.verdict(readiness, plan.strainTarget), plan,
             listOf(signal(MetricType.RESPIRATORY_RATE, SignalPosition.ABOVE)), null, null,
         )
-        val checkIn = "One of today's readings is outside your usual range, so today stays easy — notice how you feel. " +
+        val checkIn = "One of today's readings is outside your usual range, so today stays easy. Notice how you feel. " +
             "One reading is not a diagnosis."
         assertEquals(listOf("Respiratory rate is above your usual."), why.reasons)
         assertEquals(checkIn, why.conclusion)
@@ -426,7 +428,7 @@ class TodayVerdictTest {
         // The offline version only offers actions that are available on the device.
         val why = WhyTodayEngine.explain(null, VerdictEngine.verdict(null, null), null, emptyList(), null, null)
         assertEquals("No WHOOP data yet.", why.summary)
-        assertEquals(listOf("Import your WHOOP export to get a morning verdict."), why.reasons)
+        assertEquals(listOf("Import your WHOOP export to see your recovery each morning."), why.reasons)
         assertFalse(why.conclusion.contains("holding plan"))
         assertSafe(why)
     }

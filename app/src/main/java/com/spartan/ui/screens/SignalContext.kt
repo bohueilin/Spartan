@@ -47,16 +47,9 @@ internal fun sleepGotVsNeeded(performance: Signal, state: MainUiState, today: Lo
     return logged to estimated
 }
 
-/**
- * Today's plan target beside a Day Strain reading, only when that reading is [today]'s and the
- * state that carries the target was built for [today]. The reading's own zone is not affected.
- */
+/** Today's own target beside a Day Strain reading, only while the state that carries it was built for [today]. */
 internal fun strainTargetForReading(signal: Signal, state: MainUiState, today: LocalDate): StrainZone? =
-    state.strainTarget?.takeIf {
-        signal.metric == MetricType.DAY_STRAIN &&
-            readingDay(signal, today) == today &&
-            state.isBuiltFor(today)
-    }
+    state.strainTarget?.takeIf { signal.metric == MetricType.DAY_STRAIN && state.isBuiltFor(today) }
 
 /**
  * Today's "Last night" figures — hours slept and hours needed — only while the state is still

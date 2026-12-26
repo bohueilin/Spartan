@@ -11,23 +11,7 @@
     <string name="glossary_a11y_value">%1$s %2$s</string>
 
     <!-- The line under a card's value, starting with the trend: "Rising over 7 days · 7h 40m of about 8h 10m needed" -->
-    <plurals name="insights_trend_rising">
-        <item quantity="one">Rising over %1$d day</item>
-        <item quantity="other">Rising over %1$d days</item>
-    </plurals>
-    <plurals name="insights_trend_falling">
-        <item quantity="one">Falling over %1$d day</item>
-        <item quantity="other">Falling over %1$d days</item>
-    </plurals>
-    <plurals name="insights_trend_steady">
-        <item quantity="one">Steady over %1$d day</item>
-        <item quantity="other">Steady over %1$d days</item>
-    </plurals>
     <!-- A learning card's line under the value, beside the "Learning your usual" pill. Quantity: %2$d, the days needed -->
-    <plurals name="insights_learning_days">
-        <item quantity="one">%1$d of %2$d day so far</item>
-        <item quantity="other">%1$d of %2$d days so far</item>
-    </plurals>
 
     <!-- A card's plain-language line: what today's reading means, then any metric tip ("Pay it back…") -->
     <string name="insights_sentences">%1$s %2$s</string>

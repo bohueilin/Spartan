@@ -7,30 +7,44 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
-import com.spartan.R
 import com.spartan.data.local.UserProfileEntity
 import com.spartan.domain.engine.Goal
 import com.spartan.domain.engine.GoalEngine
+import com.spartan.domain.engine.GoalPreset
+import com.spartan.domain.engine.GoalProgress
 import com.spartan.domain.engine.GoalType
-import com.spartan.domain.engine.ProjectionEngine
+import com.spartan.domain.engine.PlanConstraints
+import com.spartan.domain.engine.PlanEngine
+import com.spartan.domain.engine.ReviewEngine
+import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalPosition
-import com.spartan.domain.model.MetricType
+import com.spartan.domain.engine.WeeklyDecision
+import com.spartan.domain.model.ActivityCategory
+import com.spartan.domain.model.ActivityPriority
+import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricReading
+import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.TimeOfDay
 import com.spartan.domain.model.WeeklyReviewSummary
 import com.spartan.ui.screens.DAY_CHECK_MILLIS
 import com.spartan.ui.screens.MainUiState
@@ -39,6 +53,7 @@ import com.spartan.ui.screens.habitSessionsThisWeek
 import com.spartan.ui.screens.rememberCurrentDay
 import com.spartan.ui.theme.SpartanTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,12 +69,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The whole Progress screen with spec §1's real week: with no goal the goal hero comes first and
- * its setup is the action, the week stats follow as context under a header that does not repeat
- * the rolling dates, projections stay off the screen, and a trend row opens its metric and tells TalkBack where
- * it goes; with a habit goal its weekly count is said once, in the hero, and the active days once,
- * on their tile; and the day the week is read from follows the clock past midnight. A tall window
- * composes every item of the list at once.
+ * Progress answers one question, what the person did on the last seven days: the headline counts the
+ * days, the week shows which ones, and until the first action there is one button, into today's plan.
+ * Readings stay on Insights, so the sample label shows only when the goal itself carries one. The
+ * weekly check-in, the goal's notice, the review and the way into the weekly plan each do what they
+ * say, and the day the week is read from follows the clock past midnight.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h3200dp")
@@ -81,47 +95,43 @@ class ProgressScreenTest {
         }
     }).around(composeRule)
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val today: LocalDate = LocalDate.now()
+    private val epoch = today.toEpochDay()
 
-    /** Seven daily readings ending two days ago, as when the newest WHOOP data is from Friday. */
-    private fun signal(metric: MetricType, low: Double, high: Double, vararg values: Double): Signal {
-        val newest = LocalDate.now().minusDays(2)
-        val dates = values.indices.map { newest.minusDays((values.size - 1 - it).toLong()) }
-        return Signal(metric, values.last(), values.toList(), low, high, SignalPosition.WITHIN, dates)
-    }
+    /** Everything the page asked for, in order. */
+    private val asked = mutableListOf<String>()
 
-    private val state = MainUiState(
+    private val fitness = Goal("fit", GoalType.FITNESS, targetValue = 3.0, baselineValue = 62.0, startEpochDay = epoch - 7, targetEpochDay = epoch + 21)
+
+    private fun week(vararg daysAgo: Int) = MainUiState(
         profile = UserProfileEntity(),
-        whoopIsMock = false,
-        consistencyDays7 = 1,
-        consistencyFlags = listOf(false, false, false, false, false, false, true),
-        signals = listOf(
-            signal(MetricType.RECOVERY_SCORE, 49.0, 78.0, 52.0, 58.0, 61.0, 81.0, 59.0, 63.0, 64.0),
-            signal(MetricType.HRV_RMSSD, 28.0, 38.0, 29.0, 30.0, 31.0, 30.0, 32.0, 31.0, 33.0),
-            signal(MetricType.SLEEP_PERFORMANCE, 73.0, 83.0, 78.0, 80.0, 77.0, 79.0, 76.0, 78.0, 77.0),
-        ),
-        projections = ProjectionEngine().project(66.0, 33.0, 64, 1),
-        review = WeeklyReviewSummary(
-            adherencePercent = 0, zone2Minutes = 0, strengthSessions = 0,
-            latestWeight = null, sevenDayWeightAverage = null, latestRhr = null, sevenDayRhrAverage = null,
-            latestBp = null, latestFastingGlucose = null,
-            improved = listOf("You collected data to make next week more informed."),
-            needsAttention = listOf("No changes suggested for your activity plan."),
-            nextWeekFocus = "Keep the parts of your routine that fit your week.",
-        ),
+        weeklyPlan = PlanEngine().defaultPlan(emptyList()),
+        consistencyDays7 = daysAgo.size,
+        consistencyFlags = List(7) { 6 - it in daysAgo },
     )
 
-    private fun show(onOpenMetric: (MetricType) -> Unit = {}, state: MainUiState = this.state, fontScale: Float = 1f) {
+    /** Daily readings, the newest [newestDaysAgo] days old. */
+    private fun signal(metric: MetricType, newestDaysAgo: Long, vararg values: Double): Signal {
+        val dates = values.indices.map { today.minusDays(newestDaysAgo + values.lastIndex - it) }
+        return Signal(metric, values.last(), values.toList(), null, null, SignalPosition.LEARNING, dates)
+    }
+
+    private fun MainUiState.withGoal(goal: Goal, progress: GoalProgress) = copy(activeGoal = goal, goalProgress = progress)
+
+    private fun show(state: MainUiState, fontScale: Float = 1f) {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 SpartanTheme {
                     ProgressScreen(
                         state = state,
                         onSaveGoal = { _, _, _ -> },
-                        onAbandonGoal = {},
-                        onDismissGoalNotice = {},
-                        onOpenMetric = onOpenMetric,
-                        onOpenTrainingWeek = {},
+                        onAbandonGoal = { asked += "retire $it" },
+                        onDismissGoalNotice = { asked += "dismiss notice" },
+                        onOpenTrainingWeek = { asked += "weekly plan" },
+                        onStartGoalPlan = { preset, target, weeks, constraints -> asked += "start $preset $target $weeks $constraints" },
+                        onWeeklyDecision = { asked += "decide $it" },
+                        onOpenToday = { asked += "today" },
+                        onOpenConnections = { asked += "connections" },
                     )
                 }
             }
@@ -130,170 +140,272 @@ class ProgressScreenTest {
 
     private fun top(text: String) = composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
 
-    @Test
-    fun noGoal_theGoalHeroComesFirst_andTheWeekIsContextBelowIt() {
-        show()
+    /** Every text and spoken description on the page, as TalkBack hears them. */
+    private fun spoken(): List<String> =
+        composeRule.onAllNodes(SemanticsMatcher("any node") { true }).fetchSemanticsNodes().flatMap { node ->
+            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } +
+                node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+        }.map { it.replace('\u00a0', ' ') }
 
-        composeRule.onNodeWithText("Progress").assertExists()
-        composeRule.onNodeWithText("Set one focused goal").assertExists()
-        assertTrue(top("One focused goal shapes your week") < top("At a glance"))
-        assertTrue(top("At a glance") < top("Consistency"))
-        composeRule.onAllNodesWithText("Last 7 days", substring = true).assertCountEquals(1)
-        composeRule.onNodeWithText("This week", substring = true).assertDoesNotExist()
-        assertTrue(top("Consistency") < top("Weekly review"))
-        composeRule.onNodeWithText("Avg sleep performance").assertExists()
-        composeRule.onNodeWithText("Strength sessions").assertExists()
+    private fun assertOnPage(text: String) = assertEquals(spoken().toString(), 1, spoken().count { it == text })
+
+    // --- The week ---
+
+    @Test
+    fun nothingDoneYet_theWeekStartsWithTodaysPlan_onOneScreen() {
+        show(week())
+
+        assertOnPage("Your week starts with one action")
+        assertOnPage("Check off one thing on Today and it shows up here.")
+        composeRule.onNodeWithText("Open today's plan").performClick()
+        assertEquals(listOf("today"), asked)
+        // A 891dp phone less its status bar, tab bar and gesture area leaves about 750dp.
+        val end = composeRule.onNodeWithText("Weekly plan").fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("the page ends at $end", with(composeRule.density) { end.toDp().value } <= 750f)
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w320dp-h1000dp")
-    fun atDoubleText_theSevenDayRangeStaysTogether() {
-        show(fontScale = 2f)
+    fun threeDays_theHeadlineCounts_andTheWeekNamesThem() {
+        show(week(0, 2, 5))
 
-        val node = composeRule.onNodeWithText("Last 7 days", substring = true).fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
-        val layout = results.single()
-        val text = layout.layoutInput.text.text.replace('\u00a0', ' ')
-        val today = LocalDate.now()
-        val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
-        val dates = "${today.minusDays(6).format(fmt)} – ${today.format(fmt)}"
-        assertTrue(text, text.endsWith(dates))
-        assertEquals(text, layout.getLineForOffset(text.indexOf(dates)), layout.getLineForOffset(text.lastIndex))
-        assertTrue(text, !layout.hasVisualOverflow)
+        assertOnPage("An action on 3 of the last 7 days")
+        assertOnPage("Missed days don't undo the rest.")
+        composeRule.onNodeWithText("Open today's plan").assertDoesNotExist()
+        val fmt = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault())
+        val days = (6L downTo 0L).joinToString(". ") { ago ->
+            "${today.minusDays(ago).format(fmt)}, ${if (ago in listOf(0L, 2L, 5L)) "action completed" else "no action logged"}"
+        }
+        composeRule.onNodeWithContentDescription(days).assertExists()
     }
 
     @Test
-    fun unusableWearableHistory_showsNoSampleBadgeOrTrend() {
-        val future = signal(MetricType.RECOVERY_SCORE, 40.0, 70.0, 55.0, 60.0)
-            .copy(dates = listOf(LocalDate.now().plusDays(1), LocalDate.now().plusDays(2)))
-        val invalid = signal(MetricType.HRV_RMSSD, 28.0, 38.0, Double.NaN, Double.POSITIVE_INFINITY)
-        show(state = state.copy(whoopIsMock = true, signals = listOf(future, invalid)))
-
-        composeRule.onNodeWithText("Avg recovery").assertDoesNotExist()
-        composeRule.onNodeWithText("Avg HRV").assertDoesNotExist()
-        composeRule.onNodeWithText("Your trends").assertDoesNotExist()
-        composeRule.onNodeWithText("SAMPLE DATA").assertDoesNotExist()
+    fun allSevenDays_theHeadlineSaysSo_andLeavesRoomForRest() {
+        show(week(0, 1, 2, 3, 4, 5, 6))
+        assertOnPage("An action on each of the last 7 days")
+        assertOnPage("Rest days belong in a week too.")
     }
 
     @Test
-    fun mixedHistory_usesTheLatestEligibleReadingInTheTrendAndMean() {
-        val today = LocalDate.now()
-        val recovery = signal(MetricType.RECOVERY_SCORE, 40.0, 70.0, 40.0, 60.0, Double.NaN, 99.0)
-            .copy(dates = listOf(today.minusDays(2), today.minusDays(1), today, today.plusDays(1)))
-        show(state = state.copy(whoopIsMock = true, signals = listOf(recovery)))
+    fun whileThePageLoads_itClaimsNothing() {
+        show(MainUiState())
+        assertOnPage("Your last 7 days")
+        for (words in listOf("Open today's plan", "Pick one goal", "Weekly plan")) composeRule.onNodeWithText(words).assertDoesNotExist()
+    }
 
-        composeRule.onNodeWithText("SAMPLE DATA").assertExists()
-        composeRule.onNodeWithText("50%").assertExists()
-        composeRule.onNode(hasText("60%", substring = true) and hasClickAction()).assertExists()
+    // --- Readings belong to Insights ---
+
+    @Test
+    fun noReadingShows_andNothingIsLabelledSample_untilTheGoalCarriesOne() {
+        val sample = week(0).copy(
+            whoopIsMock = true,
+            signals = listOf(signal(MetricType.RECOVERY_SCORE, 0, 58.0, 61.0, 64.0), signal(MetricType.HRV_RMSSD, 0, 31.0, 33.0)),
+        )
+        show(sample)
+
+        composeRule.onNodeWithText("Sample data").assertDoesNotExist()
+        val readings = spoken().filter { Regex("""%|\bms\b|bpm|HRV|Recovery|recovery|average|trend""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), readings.filterNot { it.startsWith("Today: ") })
+    }
+
+    @Test
+    fun aGoalThatShowsASampleReading_isLabelled_andTheLabelOpensConnections() {
+        val restingHr = (0..6).map { MetricReading(MetricType.RESTING_HEART_RATE, 60.5, today.minusDays(it.toLong())) }
+        show(week(0).copy(whoopIsMock = true).withGoal(fitness, GoalEngine.progress(fitness, restingHr, epoch, trainingSessionsThisWeek = 2)))
+
+        composeRule.onNodeWithText("Resting HR down 1.5 bpm since your goal started", substring = true).assertExists()
+        composeRule.onNodeWithText("Sample data").performClick()
+        assertEquals(listOf("connections"), asked)
+    }
+
+    @Test
+    fun aSleepGoal_averagesOnlyTheNightsRecordedThisWeek() {
+        val sleepGoal = Goal("sleep", GoalType.SLEEP_RECOVERY, 5.0, 80.0, epoch - 8, epoch + 20)
+        // The third reading is not a number and the last is dated tomorrow: neither is a night this week.
+        val nights = signal(MetricType.SLEEP_PERFORMANCE, -1, 81.0, 83.0, Double.NaN, 99.0)
+        val readings = nights.dates.zip(nights.history).take(2).map { (date, value) -> MetricReading(nights.metric, value, date) }
+        show(week(0).copy(signals = listOf(nights)).withGoal(sleepGoal, GoalEngine.progress(sleepGoal, readings, epoch)))
+
+        composeRule.onNodeWithText("84% of your sleep need").assertExists()
+        assertTrue(spoken().toString(), spoken().any { it.endsWith("Averaging 82% over 2 nights") })
         composeRule.onNodeWithText("99%", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun theReviewKeepsItsRealCopy_withoutPredictiveProjections() {
-        show()
+    fun afterAFailedSync_onlyAGoalThatShowsAReadingSaysSo() {
+        val failed = week(0).copy(syncFailed = true)
+        val sleepGoal = Goal("sleep", GoalType.SLEEP_RECOVERY, 5.0, 80.0, epoch - 8, epoch + 20)
+        val readings = listOf(81.0, 83.0).mapIndexed { ago, value -> MetricReading(MetricType.SLEEP_PERFORMANCE, value, today.minusDays(ago.toLong())) }
+        show(failed.copy(signals = listOf(signal(MetricType.SLEEP_PERFORMANCE, 0, 83.0, 81.0))).withGoal(sleepGoal, GoalEngine.progress(sleepGoal, readings, epoch)))
 
-        composeRule.onNodeWithText(ProjectionEngine.DISCLAIMER).assertDoesNotExist()
-        composeRule.onNodeWithText("Keep the parts of your routine that fit your week.").assertExists()
-        composeRule.onNodeWithText("Where this can take you").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.wellness_disclaimer)).assertDoesNotExist()
-        // The projections say what their ranges are; no medical line rides along with them.
-        composeRule.onNodeWithText("medical advice", substring = true).assertDoesNotExist()
-        // The training week is the last item, so nothing after it was missed.
-        composeRule.onNodeWithText("Your training week").assertExists()
+        composeRule.onNodeWithText("refresh WHOOP", substring = true).assertExists()
     }
 
     @Test
-    fun sleepGoal_displaysRecordedAverageAndTargetAndCountsOnlyActualDays() {
-        val today = LocalDate.now()
-        val epoch = today.toEpochDay()
-        val goal = Goal("sleep", GoalType.SLEEP_RECOVERY, 5.0, 80.0, epoch - 8, epoch + 20)
-        val sleep = signal(MetricType.SLEEP_PERFORMANCE, 75.0, 85.0, 81.0, 83.0)
-        val strain = signal(MetricType.DAY_STRAIN, 6.0, 10.0, 4.0, 9.0, 11.0)
-        val readings = sleep.dates.zip(sleep.history) { date, value -> MetricReading(sleep.metric, value, date) }
-        show(state = state.copy(
-            activeGoal = goal,
-            goalProgress = GoalEngine.progress(goal, readings, epoch),
-            signals = listOf(sleep, strain),
-        ))
-
-        assertTrue(top("82% average") < top("At a glance"))
-        composeRule.onNodeWithText("Goal 84% · 2 recorded nights").assertExists()
-        composeRule.onNodeWithText("3 recorded days").assertExists()
-        composeRule.onNodeWithText("Avg recovery").assertDoesNotExist()
-        composeRule.onNodeWithText("Days with an action").assertExists()
-        val weekday = today.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
-        composeRule.onNodeWithContentDescription("$weekday, action completed", substring = true).assertExists()
+    fun afterAFailedSync_aPageWithoutReadingsHasNothingToWarnAbout() {
+        show(week(0).copy(profile = null, syncFailed = true))
+        composeRule.onNodeWithText("refresh WHOOP", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Pick one goal").assertExists()
     }
 
-    @Test
-    fun aTrendRow_opensItsMetric() {
-        val opened = mutableListOf<MetricType>()
-        show(onOpenMetric = { opened += it })
-
-        composeRule.onNodeWithText("Your trends").assertExists()
-        composeRule.onNode(hasText("HRV", substring = true) and hasClickAction()).performClick()
-        assertEquals(listOf(MetricType.HRV_RMSSD), opened)
-    }
+    // --- The goal ---
 
     @Test
-    fun aTrendRow_tellsTalkBackWhereItGoes() {
-        show()
-
-        val row = composeRule.onNode(hasText("HRV", substring = true) and hasClickAction()).fetchSemanticsNode()
-        assertEquals(context.getString(R.string.checkin_open_metric, "HRV"), row.config[SemanticsActions.OnClick].label)
-    }
-
-    @Test
-    fun aHabitGoal_isCountedOnceInTheHero_andTheActiveDaysOnceOnTheirTile() {
-        val today = LocalDate.now().toEpochDay()
-        val fitness = Goal("g", GoalType.FITNESS, targetValue = 3.0, baselineValue = 62.0, startEpochDay = today - 7, targetEpochDay = today + 21)
-        show(state = state.copy(activeGoal = fitness, weeklyReviewDue = true, goalProgress = GoalEngine.progress(fitness, emptyList(), today, trainingSessionsThisWeek = 2)))
-
-        val spoken = composeRule.onAllNodes(SemanticsMatcher("any node") { true }).fetchSemanticsNodes().flatMap { node ->
-            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } +
-                node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
-        }
-        assertEquals(spoken.toString(), listOf("2 of 3 in the last 7 days"), spoken.filter { Regex("""\b2 of 3\b""").containsMatchIn(it) })
-        // Active on 1 of 7 days: the stat tile says it, and the Consistency card frames the run instead.
-        assertEquals(spoken.toString(), listOf("1 of 7"), spoken.filter { Regex("""\b1 of (the last )?7\b""").containsMatchIn(it) })
-        composeRule.onNodeWithText("Your activity streak has started.").assertExists()
-        composeRule.onNodeWithText("Your weekly check-in").assertExists()
-        composeRule.onNodeWithText("this week", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("goal session", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun aHabitGoal_creditsSessionsOnDifferentDays_whileTheStripStillCountsDaysWithAnAction() {
-        val today = LocalDate.now()
-        val epoch = today.toEpochDay()
-        val fitness = Goal("g", GoalType.FITNESS, targetValue = 3.0, baselineValue = 62.0, startEpochDay = epoch - 7, targetEpochDay = epoch + 21)
-        // GoalCardRingTest's arrangement: a check-off four days ago and a workout logged two days ago.
+    fun aHabitGoal_isCountedOnce_andSoAreTheDays() {
+        // A check-off four days ago and a workout logged two days ago: only the check-off marks a day.
         val sessions = habitSessionsThisWeek(mapOf(epoch - 4 to 1), mapOf(epoch - 2 to 1), epoch)
-        show(state = state.copy(
-            activeGoal = fitness,
-            weeklyReviewDue = true,
-            goalProgress = GoalEngine.progress(fitness, emptyList(), epoch, trainingSessionsThisWeek = sessions),
-            // A logged workout never marks a day: only the check-off's day is active.
-            consistencyDays7 = 1,
-            consistencyFlags = listOf(false, false, true, false, false, false, false),
-        ))
+        show(week(4).copy(weeklyReviewDue = true).withGoal(fitness, GoalEngine.progress(fitness, emptyList(), epoch, trainingSessionsThisWeek = sessions)))
 
-        val spoken = composeRule.onAllNodes(SemanticsMatcher("any node") { true }).fetchSemanticsNodes().flatMap { node ->
-            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } +
-                node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
-        }
-        // The screen states one session count, the ring's, and the active days once, on their tile.
+        val spoken = spoken()
         assertEquals(spoken.toString(), listOf("2 of 3 in the last 7 days"), spoken.filter { Regex("""\b\d+ of 3\b""").containsMatchIn(it) })
-        assertEquals(spoken.toString(), listOf("1 of 7"), spoken.filter { Regex("""\b\d+ of (the last )?7\b""").containsMatchIn(it) })
-        val fmt = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault())
-        composeRule.onNodeWithContentDescription("${today.minusDays(4).format(fmt)}, action completed", substring = true).assertExists()
-        composeRule.onNodeWithContentDescription("${today.minusDays(2).format(fmt)}, no action logged", substring = true).assertExists()
-        composeRule.onNodeWithText("On track").assertExists()
-        composeRule.onNodeWithText("Your weekly check-in").assertExists()
+        assertEquals(spoken.toString(), listOf("An action on 1 of the last 7 days"), spoken.filter { Regex("""\b\d+ of (the last )?7\b""").containsMatchIn(it) })
         composeRule.onNodeWithText("this week", substring = true).assertDoesNotExist()
     }
+
+    @Test
+    fun choosingAGoal_startsItWithWhatTheWizardWasTold_andClosesTheWizard() {
+        show(week(0))
+        composeRule.onNodeWithText("Choose a goal").performClick()
+        composeRule.onNodeWithText("Get fitter").performClick()
+        while (composeRule.onAllNodesWithText("Next").fetchSemanticsNodes().isNotEmpty()) composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Start this plan").performClick()
+
+        val start = asked.single()
+        assertTrue(start, start.startsWith("start ${GoalPreset.GET_FITTER} ") && start.endsWith(" ${PlanConstraints()}"))
+        composeRule.onNodeWithText("Start this plan").assertDoesNotExist()
+    }
+
+    @Test
+    fun theGoalsNotice_isAnnounced_andGoesWhenRead() {
+        show(week(0).copy(goalNotice = "Goal set. The weekly plan now leans toward it."))
+
+        composeRule.onNode(
+            hasText("Goal set. The weekly plan now leans toward it.") and
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+        ).assertExists()
+        composeRule.onNodeWithText("Got it").performClick()
+        assertEquals(listOf("dismiss notice"), asked)
+    }
+
+    // --- Weekly check-in ---
+
+    private fun showCheckIn() = show(week(0).copy(weeklyReviewDue = true).withGoal(fitness, GoalEngine.progress(fitness, emptyList(), epoch, trainingSessionsThisWeek = 2)))
+
+    @Test
+    fun whenTheWeekIsUp_theCheckInComesBeforeTheGoal_andKeepAndPauseAreRecorded() {
+        showCheckIn()
+
+        assertTrue(top("How should next week go?") < top("Change goal"))
+        composeRule.onNodeWithText("Keep it").performClick()
+        composeRule.onNodeWithText("Pause").performClick()
+        assertEquals(listOf("decide ${WeeklyDecision.KEEP}", "decide ${WeeklyDecision.PAUSE}"), asked)
+    }
+
+    @Test
+    fun changeIt_opensTheWizard_andRecordsNothing_soBackingOutLeavesTheCheckIn() {
+        showCheckIn()
+
+        composeRule.onAllNodesWithText("Sleep better").assertCountEquals(0)
+        composeRule.onNodeWithText("Change it").performClick()
+        // The wizard is the only place that names a goal other than the person's own.
+        composeRule.onAllNodesWithText("Sleep better").assertCountEquals(1)
+        assertEquals(emptyList<String>(), asked)
+        composeRule.onNodeWithText("How should next week go?").assertExists()
+    }
+
+    @Test
+    fun beforeTheWeekIsUp_nothingAsks() {
+        show(week(0).withGoal(fitness, GoalEngine.progress(fitness, emptyList(), epoch, trainingSessionsThisWeek = 2)))
+        composeRule.onNodeWithText("How should next week go?").assertDoesNotExist()
+    }
+
+    // --- Weekly review ---
+
+    private fun review(strength: Int = 0, needsAttention: List<String> = listOf(ReviewEngine.NOTHING_NEEDS_ATTENTION), fromReflections: List<String> = emptyList()) =
+        WeeklyReviewSummary(
+            adherencePercent = 0, zone2Minutes = 0, strengthSessions = strength,
+            latestWeight = 80.0, sevenDayWeightAverage = 81.0, latestRhr = 60.0, sevenDayRhrAverage = 61.0,
+            latestBp = "118/76", latestFastingGlucose = 95.0,
+            improved = listOf("You collected data to make next week more informed."), needsAttention = needsAttention,
+            nextWeekFocus = "Keep the parts of your routine that fit your week.", fromReflections = fromReflections,
+        )
+
+    @Test
+    fun theReview_readsOneRowAtATime_withEveryReflectionLine() {
+        show(week(0).copy(review = review(strength = 2, needsAttention = listOf("Pain was reported."), fromReflections = listOf("Tough days came after short nights.", "Strong days came after long ones."))))
+
+        val rows = listOf(
+            listOf("For next week", "Keep the parts of your routine that fit your week."),
+            listOf("What improved", "You collected data to make next week more informed."),
+            listOf("Worth a look", "Pain was reported."),
+            listOf("How your days felt", "Tough days came after short nights.\nStrong days came after long ones."),
+            listOf("Strength sessions", "2"),
+        )
+        for (row in rows) composeRule.onNode(row.map { hasText(it) }.reduce(SemanticsMatcher::and)).assertExists()
+        assertEquals(rows.map { it.first() }, rows.map { it.first() }.sortedBy(::top))
+        // Blood pressure and the averages it carries are not this page's to show.
+        assertEquals(emptyList<String>(), spoken().filter { "118" in it || "81" in it || "95" in it })
+    }
+
+    @Test
+    fun aReviewWithNothingToRaise_leavesThoseRowsOut() {
+        show(week(0).copy(review = review()))
+        composeRule.onNodeWithText("What improved").assertExists()
+        for (row in listOf("Worth a look", "How your days felt", "Strength sessions")) composeRule.onNodeWithText(row).assertDoesNotExist()
+        composeRule.onNodeWithText("0").assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutAReview_thereIsNoEmptySection() {
+        show(week(0))
+        composeRule.onNodeWithText("Weekly review").assertDoesNotExist()
+    }
+
+    // --- Weekly plan ---
+
+    @Test
+    fun theWeeklyPlanRow_saysWhatItHoldsForToday_andOpensIt() {
+        show(week(0))
+        val sessions = PlanEngine().defaultPlan(emptyList()).workouts.filter { it.day.startsWith(today.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH))) }
+        composeRule.onNode(hasText("Weekly plan") and hasClickAction()).performClick()
+        assertEquals(listOf("weekly plan"), asked)
+        val line = spoken().single { it.startsWith("Today: ") }
+        assertTrue("$line for $sessions", sessions.all { "${it.minutes} min" in line })
+    }
+
+    @Test
+    fun onAGentleDay_nothingAsksForMore() {
+        val rest = DailyActivity(
+            id = "rest", title = "Rest", category = ActivityCategory.RECOVERY, priority = ActivityPriority.RECOMMENDED, whyItMatters = "",
+            estimatedMinutes = 10, intensity = Intensity.REST, bestTimeOfDay = TimeOfDay.ANYTIME, ruleId = RuleIds.PAIN_DELOAD,
+        )
+        show(week().copy(todayActivities = listOf(rest)).withGoal(fitness, GoalEngine.progress(fitness, emptyList(), epoch)))
+
+        composeRule.onNodeWithText("Today stays gentle").assertExists()
+        assertEquals(emptyList<String>(), spoken().filter { "to go" in it || "Keep going" in it || it.startsWith("Today: ") })
+    }
+
+    // --- Large text, small phone ---
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // glyphs are really measured
+    @Config(qualifiers = "w320dp-h900dp-xhdpi")
+    fun atDoubleTextOnASmallPhone_wordsWrapWhole_andNothingIsCut() {
+        val reviewed = review(strength = 2, needsAttention = listOf("Pain was reported."))
+        show(
+            week(0, 2).copy(review = reviewed, weeklyReviewDue = true, goalNotice = "Goal set. The weekly plan now leans toward it.")
+                .withGoal(fitness, GoalEngine.progress(fitness, emptyList(), epoch, trainingSessionsThisWeek = 2)),
+            fontScale = 2f,
+        )
+
+        val seen = mutableSetOf<String>()
+        for (landmark in listOf("Progress", "Change it", "Retire goal", "Got it", "Worth a look", "Weekly plan")) {
+            composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(landmark))
+            seen += composeRule.wordsShownWhole()
+        }
+        assertTrue(seen.toString(), seen.containsAll(listOf("How should next week go?", "Retire goal", "Strength sessions", "Weekly plan")))
+    }
+
+    // --- Midnight ---
 
     @Test
     fun theDay_followsTheClockPastMidnight_whileTheScreenStaysOpen() {
@@ -310,3 +422,16 @@ class ProgressScreenTest {
         composeRule.onNodeWithText("2026-10-25").assertDoesNotExist()
     }
 }
+
+/** Every text on screen, once none of them is cut off or breaks inside a word. Needs real glyphs ([GraphicsMode.Mode.NATIVE]). */
+internal fun SemanticsNodeInteractionsProvider.wordsShownWhole(): List<String> =
+    onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().map { node ->
+        val layout = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+        val text = layout.layoutInput.text.text
+        assertFalse("cut off: $text", layout.didOverflowHeight || layout.multiParagraph.didExceedMaxLines)
+        for (line in 0 until layout.lineCount - 1) {
+            val end = layout.getLineEnd(line)
+            assertTrue("\"$text\" breaks inside a word after \"${text.take(end)}\"", text[end - 1].isWhitespace() || text[end].isWhitespace())
+        }
+        text
+    }

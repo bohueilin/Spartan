@@ -151,34 +151,21 @@ class SignalContextTest {
         assertEquals(8.0 to 8.0, sleepGotVsNeeded(perf(tue to 100.0), cached(tue, slept = 8.0, need = 8.0), tue))
     }
 
-    // --- B · today's strain target stays with today's reading ---
+    // --- B · the strain target is today's own, whichever finished day it stands beside ---
 
     @Test
-    fun b1_todaysStrain_withTodaysState_keepsTheTarget() {
+    fun b1_theTarget_isTodaysPlans_besideYesterdaysStrain() {
         val state = MainUiState(strainTarget = StrainZone.HIGH, contextEpochDay = tue.toEpochDay())
-        assertEquals(StrainZone.HIGH, strainTargetForReading(strain(tue), state, tue))
+        assertEquals(StrainZone.HIGH, strainTargetForReading(strain(mon), state, tue))
     }
 
     @Test
-    fun b2_yesterdaysReading_orYesterdaysState_dropsTheTarget() {
-        val todayState = MainUiState(strainTarget = StrainZone.HIGH, contextEpochDay = tue.toEpochDay())
-        val yesterdayState = MainUiState(strainTarget = StrainZone.HIGH, contextEpochDay = mon.toEpochDay())
-        assertNull(strainTargetForReading(strain(mon), todayState, tue))
-        assertNull(strainTargetForReading(strain(tue), yesterdayState, tue))
-        // A rollover with the screen open: Monday's reading and Monday's plan, now Tuesday.
-        assertEquals(StrainZone.HIGH, strainTargetForReading(strain(mon), yesterdayState, mon))
-        assertNull(strainTargetForReading(strain(mon), yesterdayState, tue))
-    }
-
-    @Test
-    fun b3_absentMisalignedOrFutureDates_aMissingTarget_orAnotherMetric_dropTheTarget() {
+    fun b2_anotherDaysState_aMissingTarget_orAnotherMetric_dropTheTarget() {
         val state = MainUiState(strainTarget = StrainZone.HIGH, contextEpochDay = tue.toEpochDay())
-        val undated = Signal(MetricType.DAY_STRAIN, 12.0, listOf(12.0), null, null, SignalPosition.LEARNING)
-        val misaligned = Signal(MetricType.DAY_STRAIN, 12.0, listOf(10.0, 12.0), null, null, SignalPosition.LEARNING, listOf(tue))
-        val future = Signal(MetricType.DAY_STRAIN, 12.0, listOf(12.0), null, null, SignalPosition.LEARNING, listOf(wed))
-        listOf(undated, misaligned, future).forEach { assertNull(it.toString(), strainTargetForReading(it, state, tue)) }
-        assertNull(strainTargetForReading(strain(tue), state.copy(strainTarget = null), tue))
-        assertNull(strainTargetForReading(strain(tue), state.copy(contextEpochDay = null), tue))
+        // A rollover with the screen open: Monday's plan, now Tuesday.
+        assertNull(strainTargetForReading(strain(mon), state.copy(contextEpochDay = mon.toEpochDay()), tue))
+        assertNull(strainTargetForReading(strain(mon), state.copy(contextEpochDay = null), tue))
+        assertNull(strainTargetForReading(strain(mon), state.copy(strainTarget = null), tue))
         assertNull(strainTargetForReading(perf(tue to 80.0), state, tue))
     }
 

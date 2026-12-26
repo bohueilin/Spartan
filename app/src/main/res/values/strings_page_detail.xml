@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One reading in detail: how far it is from the person's usual, and what fits today. -->
+<resources>
+    <!-- The first words on the page when the reading is not today's: "From yesterday", "From Tuesday, Dec 22". -->
+    <string name="detail_from">From %1$s</string>
+    <string name="detail_yesterday">yesterday</string>
+    <string name="detail_learning">Learning your usual, %1$d of %2$d days</string>
+    <string name="detail_usual">Your usual is %1$s</string>
+    <string name="detail_meaning_old">This is your newest reading, so today may be different.</string>
+    <!-- A lab result or body measure, with its day: "96 mg/dL before (Jun 7)". -->
+    <string name="detail_before">%1$s before (%2$s)</string>
+    <string name="detail_waiting">Not back yet</string>
+    <string name="detail_no_readings">No readings yet</string>
+    <string name="detail_open_data">Open WHOOP data</string>
+
+    <!-- The chart: its band, then the line under it. -->
+    <string name="detail_band">Your usual</string>
+    <string name="detail_average">Average over these %1$d days: %2$s</string>
+    <string name="detail_average_gaps">Average over these %1$d days: %2$s, from %3$d readings</string>
+
+    <string name="detail_fits_today">What fits today</string>
+
+    <!-- The closed rows. -->
+    <string name="detail_usual_how">How your usual is worked out</string>
+    <string name="detail_usual_yours">Yours is %1$s, from %2$d earlier readings.</string>
+    <plurals name="detail_usual_so_far">
+        <item quantity="one">You have %1$d earlier reading so far.</item>
+        <item quantity="other">You have %1$d earlier readings so far.</item>
+    </plurals>
+    <string name="detail_all_readings">All readings</string>
+    <string name="detail_newest_of">Newest %1$d of %2$d</string>
+    <!-- Where readings came from: above the list when it is the same for all, or beside each one. -->
+    <string name="detail_from_whoop">From WHOOP</string>
+    <string name="detail_whoop">WHOOP</string>
+    <string name="detail_videos">Videos</string>
+    <!-- What the listed videos are, joined and set in sentence case: "Breathing and yoga". -->
+    <string name="detail_and">%1$s and %2$s</string>
+    <string name="detail_video_breathing">breathing</string>
+    <string name="detail_video_cardio">cardio</string>
+    <string name="detail_video_pilates">Pilates</string>
+    <string name="detail_video_strength">strength</string>
+    <string name="detail_video_stretching">stretching</string>
+    <string name="detail_video_walking">walking</string>
+    <string name="detail_video_yoga">yoga</string>
+</resources>

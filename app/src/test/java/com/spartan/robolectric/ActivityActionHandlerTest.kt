@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.spartan.R
 import com.spartan.data.local.AppDatabase
 import com.spartan.data.local.DailyActivityEntity
 import com.spartan.data.local.PreferencesStore
@@ -157,6 +158,16 @@ class ActivityActionHandlerTest {
         handler.handle(ActivityActionHandler.ACTION_DONE, row.id)
         assertTrue(workManager.getWorkInfosForUniqueWork(name).get().all { it.state.isFinished })
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun aReminderIsInTheAppsOwnColour_onTheLockScreenToo() {
+        ReminderWorker.postNotification(context, "plan", "Loosen hips and shoulders", "10 min")
+
+        val teal = context.getColor(R.color.ic_launcher_background)
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+        assertEquals(teal, shown.color)
+        assertEquals(teal, shown.publicVersion.color)
     }
 
     @Test

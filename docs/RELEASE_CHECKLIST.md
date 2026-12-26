@@ -330,7 +330,7 @@ callback. A Calendar client ID only affects a debug build (§5.3).
 
 ### 6.3 Physical-device smoke test (run on the release build, every upload)
 
-Use a test device that holds no personal data: step 7 deletes local data, and the QA copy
+Use a test device that holds no personal data: step 7 deletes the app's data, and the QA copy
 installs over a personal debug build (§3).
 
 1. [ ] On a fresh install, select **Explore a sample day**. Confirm that Today shows
@@ -347,7 +347,7 @@ installs over a personal debug build (§3).
 6. [ ] Check that importing a file shows **IMPORTED**. Confirming removal clears the imported
        source and preserves normalized history. A separate personal debug sign-out clears local
        tokens and preserves any imported file. Cancel either action and verify no changes.
-7. [ ] Delete local data and relaunch. Confirm first-run state, no active tokens, photos, health
+7. [ ] Press "Delete my data" and relaunch. Confirm first-run state, no active tokens, photos, health
        records or pending reminders, and no automatic return of samples after onboarding.
 8. [ ] **Dark/light:** toggle system theme; every screen readable in both, no unreadable
        contrast, no clipped layouts.

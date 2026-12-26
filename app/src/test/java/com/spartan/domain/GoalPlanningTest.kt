@@ -148,12 +148,12 @@ class GoalPlanningTest {
         assertEquals(7.0 / 78.0 * 100.0, d.targetValue, 0.0001) // % gained over the usual
         assertEquals(2, d.weeks) // 9% fits in two weeks at <= 5%/week
         assertEquals(
-            "Get 85% of the sleep you need on most nights — up from your usual 78% — and review in 2 weeks.",
+            "Get 85% of the sleep you need on most nights, up from your usual 78%, and review in 2 weeks.",
             d.smartSentence,
         )
         val threeWeeks = GoalPlanning.draft(GoalPreset.SLEEP_BETTER, GoalBaselines(sleepPerformancePercent = 78.0), weeks = 3)
         assertEquals(
-            "Get 85% of the sleep you need on most nights — up from your usual 78% — and review in 3 weeks.",
+            "Get 85% of the sleep you need on most nights, up from your usual 78%, and review in 3 weeks.",
             threeWeeks.smartSentence,
         )
 
@@ -199,7 +199,7 @@ class GoalPlanningTest {
         assertEquals(100.0, high.targetDisplayValue, 0.0)
         assertEquals(6, high.weeks) // 28% needs six weeks; three is never accepted
         assertEquals(
-            "Get 100% of the sleep you need on most nights — up from your usual 78% — and review in 6 weeks.",
+            "Get 100% of the sleep you need on most nights, up from your usual 78%, and review in 6 weeks.",
             high.smartSentence,
         )
         assertEquals(12, GoalPlanning.draft(GoalPreset.SLEEP_BETTER, usual, targetDisplayValue = 100.0, weeks = 20).weeks)
@@ -221,7 +221,7 @@ class GoalPlanningTest {
         assertEquals(0.1, d.targetValue, 0.0)
         assertEquals(100.0, GoalPlanning.sleepTargetPercent(goalFrom(d))!!, 0.0)
         assertEquals(
-            "Get 100% of the sleep you need on most nights — keeping up your usual 100% — and review in 2 weeks.",
+            "Get 100% of the sleep you need on most nights, keeping up your usual 100%, and review in 2 weeks.",
             d.smartSentence,
         )
         // Out-of-range data is held to 0..100 rather than trusted.
@@ -279,20 +279,20 @@ class GoalPlanningTest {
         assertEquals(2.0, d.baselineDisplayValue!!, 0.0)
         assertEquals(4, d.weeks)
         assertEquals("sessions a week", d.displayUnit)
-        assertEquals("Do 3 Zone 2 or strength sessions a week — one more than your usual 2 — and review in 4 weeks.", d.smartSentence)
+        assertEquals("Do 3 cardio or strength sessions a week, one more than your usual 2, and review in 4 weeks.", d.smartSentence)
 
         val unknown = GoalPlanning.draft(GoalPreset.GET_FITTER, GoalBaselines())
         assertNull(unknown.baselineDisplayValue)
         assertEquals(3.0, unknown.targetValue, 0.0)
-        assertEquals("Do 3 Zone 2 or strength sessions a week and review in 4 weeks.", unknown.smartSentence)
+        assertEquals("Do 3 cardio or strength sessions a week and review in 4 weeks.", unknown.smartSentence)
 
         fun sentenceFor(usual: Double, target: Double? = null) =
             GoalPlanning.draft(GoalPreset.GET_FITTER, GoalBaselines(trainingSessionsPerWeek = usual), target).smartSentence
-        assertEquals("Do 2 Zone 2 or strength sessions a week — a gentle start — and review in 4 weeks.", sentenceFor(0.0))
-        assertEquals("Do 6 Zone 2 or strength sessions a week — the same as your usual 6 — and review in 4 weeks.", sentenceFor(6.0))
-        assertTrue(sentenceFor(7.0).contains("Do 6 Zone 2 or strength sessions a week — one fewer than your usual 7, leaving room for rest —"))
-        assertTrue(sentenceFor(4.0, target = 2.0).contains("— two fewer than your usual 4, leaving room for rest —"))
-        assertTrue(sentenceFor(20.0).contains("— 14 fewer than your usual 20, leaving room for rest —"))
+        assertEquals("Do 2 cardio or strength sessions a week, a gentle start, and review in 4 weeks.", sentenceFor(0.0))
+        assertEquals("Do 6 cardio or strength sessions a week, the same as your usual 6, and review in 4 weeks.", sentenceFor(6.0))
+        assertTrue(sentenceFor(7.0).contains("Do 6 cardio or strength sessions a week, one fewer than your usual 7 to leave room for rest,"))
+        assertTrue(sentenceFor(4.0, target = 2.0).contains(", two fewer than your usual 4 to leave room for rest,"))
+        assertTrue(sentenceFor(20.0).contains(", 14 fewer than your usual 20 to leave room for rest,"))
     }
 
     @Test
@@ -300,7 +300,7 @@ class GoalPlanningTest {
         val none = GoalBaselines()
         val one = GoalPlanning.draft(GoalPreset.GET_FITTER, none, targetDisplayValue = 0.4)
         assertEquals(1.0, one.targetValue, 0.0)
-        assertEquals("Do 1 Zone 2 or strength session a week and review in 4 weeks.", one.smartSentence)
+        assertEquals("Do 1 cardio or strength session a week and review in 4 weeks.", one.smartSentence)
         assertEquals(6.0, GoalPlanning.draft(GoalPreset.GET_FITTER, none, targetDisplayValue = 9.0).targetValue, 0.0)
         assertEquals(4.0, GoalPlanning.draft(GoalPreset.GET_FITTER, none, targetDisplayValue = 3.6).targetValue, 0.0)
         assertEquals(2, GoalPlanning.draft(GoalPreset.GET_FITTER, none, weeks = 1).weeks)
@@ -388,12 +388,12 @@ class GoalPlanningTest {
             ),
             p.items.map { it.title },
         )
-        assertEquals("Sleep wind-down routine", p.items[1].title)
+        assertEquals("Wind down for sleep", p.items[1].title)
         assertEquals(listOf(5, 5, 3, 5), p.items.map { it.timesThisWeek })
         assertEquals(listOf(1, 20, 10, 1), p.items.map { it.minutes })
         assertEquals(3, p.actionsPerDay)
         assertEquals(20, p.minutesPerDay) // 140 min over 7 days
-        assertEquals("This week: about 3 actions a day, ~20 min a day. Review in a week.", p.summary)
+        assertEquals("This week: about 3 actions a day, about 20 min a day. Review in a week.", p.summary)
     }
 
     @Test
@@ -438,7 +438,7 @@ class GoalPlanningTest {
         assertEquals(listOf(25, 30, 10), p.items.map { it.minutes })
         assertEquals(1, p.actionsPerDay)
         assertEquals(15, p.minutesPerDay) // 100 min over 7 days ≈ 14 → 15
-        assertEquals("This week: about 1 action a day, ~15 min a day. Review in a week.", p.summary)
+        assertEquals("This week: about 1 action a day, about 15 min a day. Review in a week.", p.summary)
 
         val four = GoalPlanning.preview(GoalPlanning.draft(GoalPreset.GET_FITTER, GoalBaselines(), 4.0), PlanConstraints())
         assertEquals(listOf(2, 2, 2), four.items.map { it.timesThisWeek })
@@ -479,8 +479,8 @@ class GoalPlanningTest {
         assertEquals(25, noBreathing.minutesPerDay)
         // ...but they never count toward a breathing goal, and the preview says so.
         assertEquals(
-            "This week: about 2 actions a day, ~25 min a day. Review in a week. This goal counts breathing " +
-                "sessions, which you'd rather skip — the walks won't count toward it, so a different goal may fit better.",
+            "This week: about 2 actions a day, about 25 min a day. Review in a week. This goal counts breathing " +
+                "sessions, which you'd rather skip. The walks won't count toward it, so a different goal may fit better.",
             noBreathing.summary,
         )
     }
@@ -513,7 +513,7 @@ class GoalPlanningTest {
         assertEquals(listOf(4, 4, 3), p.items.map { it.timesThisWeek })
         assertEquals(2, p.actionsPerDay)
         assertEquals(25, p.minutesPerDay)
-        assertEquals("This week: about 2 actions a day, ~25 min a day. Review in a week.", p.summary)
+        assertEquals("This week: about 2 actions a day, about 25 min a day. Review in a week.", p.summary)
     }
 
     @Test
@@ -526,7 +526,7 @@ class GoalPlanningTest {
         )
         assertEquals(15, p.minutesPerDay)
         assertEquals(
-            "This week: about 2 actions a day, ~15 min a day. Review in a week. Trimmed to fit your 20 minutes a day.",
+            "This week: about 2 actions a day, about 15 min a day. Review in a week. Trimmed to fit your 20 minutes a day.",
             p.summary,
         )
         // Within budget (or exactly on it), and a zero budget, change nothing.
@@ -550,8 +550,8 @@ class GoalPlanningTest {
         assertEquals(6, p.items.single().timesThisWeek)
         assertEquals(20, p.minutesPerDay)
         assertEquals(
-            "This week: about 1 action a day, ~20 min a day. Review in a week. Trimmed to the main action — " +
-                "it still takes more than your 10 minutes a day, so a smaller target may fit better.",
+            "This week: about 1 action a day, about 20 min a day. Review in a week. Trimmed to the main action. " +
+                "It still takes more than your 10 minutes a day, so a smaller target may fit better.",
             p.summary,
         )
         val tiny = GoalPlanning.preview(GoalPlanning.draft(GoalPreset.SLEEP_BETTER, GoalBaselines()), PlanConstraints(minutesPerDay = 1))
@@ -615,7 +615,7 @@ class GoalPlanningTest {
         v as GoalValidation.Adjusted
         assertEquals(6.0, v.adjusted.targetValue, 0.0)
         assertEquals(today + 21, v.adjusted.targetEpochDay)
-        assertEquals("Rest days are where fitness is built — Spartan plans at most 6 sessions a week.", v.why)
+        assertEquals("Rest days are where fitness is built, so Spartan plans at most 6 sessions a week.", v.why)
         assertSafe(v.why)
         assertTrue(GoalEngine.validate(goal(GoalType.FITNESS, 6.0)) is GoalValidation.Ok)
         assertTrue(GoalEngine.validate(goal(GoalType.FITNESS, 0.0)) is GoalValidation.Invalid)
@@ -627,7 +627,7 @@ class GoalPlanningTest {
         assertTrue(v is GoalValidation.Adjusted)
         v as GoalValidation.Adjusted
         assertEquals(7.0, v.adjusted.targetValue, 0.0)
-        assertEquals("One recovery session a day is plenty — Spartan plans at most 7 a week.", v.why)
+        assertEquals("One recovery session a day is plenty, so Spartan plans at most 7 a week.", v.why)
         assertSafe(v.why)
         assertTrue(GoalEngine.validate(goal(GoalType.RECOVERY, 7.0)) is GoalValidation.Ok)
     }
@@ -660,10 +660,10 @@ class GoalPlanningTest {
 
         val withBaseline = noBaseline.copy(baselineValue = 62.0)
         val down = GoalEngine.progress(withBaseline, week(MetricType.RESTING_HEART_RATE, 60.0), today, trainingSessionsThisWeek = 2)
-        assertEquals("2 of 3 training sessions this week · resting HR -2.0 bpm since your goal started", down.summary)
+        assertEquals("2 of 3 training sessions this week · resting HR down 2.0 bpm since your goal started", down.summary)
         assertEquals(plain.fraction, down.fraction, 0.0) // context never moves the score
         val up = GoalEngine.progress(withBaseline, week(MetricType.RESTING_HEART_RATE, 63.5), today, trainingSessionsThisWeek = 2)
-        assertEquals("2 of 3 training sessions this week · resting HR +1.5 bpm since your goal started", up.summary)
+        assertEquals("2 of 3 training sessions this week · resting HR up 1.5 bpm since your goal started", up.summary)
         assertEquals(plain.onTrack, up.onTrack)
         // A baseline without fresh readings: no note rather than a guess.
         assertEquals("2 of 3 training sessions this week", GoalEngine.progress(withBaseline, emptyList(), today, trainingSessionsThisWeek = 2).summary)
@@ -684,7 +684,7 @@ class GoalPlanningTest {
         val p = GoalEngine.progress(g, week(MetricType.RECOVERY_SCORE, 60.0), today, recoverySessionsThisWeek = 3)
         assertEquals(0.75, p.fraction, 0.0001)
         assertEquals(true, p.onTrack)
-        assertEquals("3 of 4 recovery sessions this week · recovery +5.0% since your goal started", p.summary)
+        assertEquals("3 of 4 recovery sessions this week · recovery up 5.0% since your goal started", p.summary)
         assertSafe(p.summary)
         assertEquals(1.0, GoalEngine.progress(g, emptyList(), today, recoverySessionsThisWeek = 6).fraction, 0.0)
         assertEquals(
@@ -698,9 +698,9 @@ class GoalPlanningTest {
         val g = goal(GoalType.STRESS_RESILIENCE, 5.0, baseline = 35.0)
         val p = GoalEngine.progress(g, week(MetricType.HRV_RMSSD, 40.0), today, 3)
         assertEquals(0.6, p.fraction, 0.0001)
-        assertEquals("3 of 5 calm sessions this week · HRV +5.0 ms since your goal started", p.summary)
+        assertEquals("3 of 5 calm sessions this week · HRV up 5.0 ms since your goal started", p.summary)
         // Tenths round rather than truncate: +2.9 stays +2.9, never +2.8.
-        assertEquals("3 of 5 calm sessions this week · HRV +2.9 ms since your goal started", GoalEngine.progress(g, week(MetricType.HRV_RMSSD, 37.9), today, 3).summary)
+        assertEquals("3 of 5 calm sessions this week · HRV up 2.9 ms since your goal started", GoalEngine.progress(g, week(MetricType.HRV_RMSSD, 37.9), today, 3).summary)
         // Outcome goals are untouched by the habit counters.
         val sleep = goal(GoalType.SLEEP_RECOVERY, 10.0, baseline = 70.0, start = today - 7)
         val s = GoalEngine.progress(sleep, week(MetricType.SLEEP_PERFORMANCE, 77.0), today, 3, 3, 3)

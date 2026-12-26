@@ -225,7 +225,7 @@ class PlanReviewReminderTest {
     }
 
     private val reviewDay = LocalDate.of(2026, 5, 11)
-    private val keepReflecting = "Keep reflecting — patterns need a few more nights to show."
+    private val keepReflecting = "Keep reflecting. Patterns need a few more nights to show."
 
     private fun sleep(daysAgo: Long, hours: Double) =
         MetricReading(MetricType.SLEEP_DURATION, hours, reviewDay.minusDays(daysAgo))

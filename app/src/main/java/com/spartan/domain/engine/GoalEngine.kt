@@ -78,7 +78,7 @@ data class GoalProgress(
     val sessionsThisWeek: Int? = null,
     /**
      * Habit goals: the body-signal context that [summary] ends with, without the session count
-     * ("resting HR -1.5 bpm since your goal started"), for a surface that already states the count. Null for
+     * ("resting HR down 1.5 bpm since your goal started"), for a surface that already states the count. Null for
      * outcome goals, and when the baseline or this week's readings are missing.
      */
     val contextNote: String? = null,
@@ -116,7 +116,7 @@ object GoalEngine {
                         adjusted = requested.copy(
                             targetEpochDay = requested.startEpochDay + safeWeeks * 7L,
                         ),
-                        why = "Spartan uses a planning pace of about 1–2 lb per week. " +
+                        why = "Spartan uses a planning pace of about 1 to 2 lb per week. " +
                             "That gives you $safeWeeks weeks for this goal.",
                     )
                 }
@@ -138,12 +138,12 @@ object GoalEngine {
             GoalType.STRESS_RESILIENCE -> GoalValidation.Ok(requested)
             GoalType.FITNESS -> capWeeklySessions(
                 requested, MAX_TRAINING_SESSIONS_PER_WEEK,
-                why = "Rest days are where fitness is built — Spartan plans at most " +
+                why = "Rest days are where fitness is built, so Spartan plans at most " +
                     "$MAX_TRAINING_SESSIONS_PER_WEEK sessions a week.",
             )
             GoalType.RECOVERY -> capWeeklySessions(
                 requested, MAX_RECOVERY_SESSIONS_PER_WEEK,
-                why = "One recovery session a day is plenty — Spartan plans at most " +
+                why = "One recovery session a day is plenty, so Spartan plans at most " +
                     "$MAX_RECOVERY_SESSIONS_PER_WEEK a week.",
             )
         }
@@ -275,7 +275,7 @@ object GoalEngine {
     }
 
     /**
-     * "resting HR -1.5 bpm since your goal started" — context beside a habit goal, against the value
+     * "resting HR down 1.5 bpm since your goal started" — context beside a habit goal, against the value
      * captured when the goal started (never called "baseline" on screen, where "your usual" is the
      * personal range). Null without both numbers.
      */
@@ -288,7 +288,9 @@ object GoalEngine {
             GoalType.RECOVERY -> "recovery" to "%"
             else -> "HRV" to " ms"
         }
-        return "$label ${if (d >= 0) "+" else ""}${roundTo1(d)}$unit since your goal started"
+        val size = roundTo1(abs(d))
+        val change = if (size == "0.0") "unchanged" else "${if (d > 0) "up" else "down"} $size$unit"
+        return "$label $change since your goal started"
     }
 
     /**

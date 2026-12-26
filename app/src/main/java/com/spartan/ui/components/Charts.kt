@@ -1,6 +1,7 @@
 package com.spartan.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,42 +51,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spartan.R
-import com.spartan.domain.engine.RecoveryZone
-import com.spartan.domain.model.MetricType
 import com.spartan.ui.theme.Motion
 import com.spartan.ui.theme.Spacing
 import com.spartan.ui.theme.SpartanTheme
-import com.spartan.ui.theme.heroColors
-import com.spartan.ui.theme.metricAccent
 import com.spartan.ui.theme.rememberReducedMotion
-import com.spartan.ui.theme.zoneOnHeroColor
+import com.spartan.ui.theme.todayColor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-/** The share of the ring the arc covers: exactly the recovery score, clamped to 0–100%. */
-internal fun ringFraction(score: Int): Float = score.coerceIn(0, 100) / 100f
-
-/**
- * The verdict ring: a track and an arc that fills to exactly [score] percent — the real recovery,
- * never an example value ([ringFraction]). It sweeps in once, on the first verdict of the day
- * ([playOnce]), calling [onPlayed] as it starts so leaving mid-way never replays it; a screen
- * visit, reduce-motion and the calmer theme show the final arc straight away (a reduced-motion
- * first sight still calls [onPlayed], so turning motion back on later never replays the day's). Decorative to
- * TalkBack, with [OneShotKey] as the test hook: the caller states colour, word and number in text
- * ([content] is centred inside the ring).
- */
-@Composable
-fun RecoveryRing(
-    score: Int,
-    arcColor: Color,
-    trackColor: Color,
-    playOnce: Boolean,
-    onPlayed: () -> Unit,
-    modifier: Modifier = Modifier,
-    strokeWidth: Dp = 12.dp,
-    content: @Composable BoxScope.() -> Unit = {},
-) = RecoveryLottieRing(score, arcColor, trackColor, playOnce, onPlayed, modifier, strokeWidth, content)
 
 /**
  * A ring whose arc covers exactly [fraction] (clamped to 0–1) of the circle — a recovery score, or a
@@ -196,15 +169,23 @@ internal fun chartPositions(dates: List<LocalDate>, axis: List<LocalDate>, count
     return dates.map { (it.toEpochDay() - axis.first().toEpochDay()).toFloat() / span }
 }
 
+/** Today's dot, the same size as on every other scale. */
+private val TODAY_DOT = 7.dp
+
+/** Half the width of a day before it, and so how far the first one stands in from the edge. */
+private val DAY_DOT = 3.dp
+
 /**
- * A metric's recent days as one chart: the user's usual range as a shaded band labelled with its
- * numbers ([usualLabel], e.g. "Your usual 49–78%"), the line drawn oldest → newest in [color],
- * [dayLabels] under it, and the latest point labelled with its value ([latestLabel]). TalkBack hears
- * the whole chart as [summary] — the value, the usual and the trend in one sentence — never the
- * marks. With [drawKey] the line draws in once per app session (Motion.measure, no overshoot);
- * reduce-motion and the calmer theme show it whole and still use the draw-in up, so it never plays
- * on a later ordinary visit. Fewer than two values draws nothing. Daily signals use [readingDates]
- * to leave gaps, with [axisDates] also including the days on which nothing was recorded.
+ * The days before today as a quiet line in [color], against the pale band of the person's usual, and
+ * the latest reading as today's dot with its value ([latestLabel]) beside it. [dayLabels] go under
+ * the line, one for each of [axisDates]; a day in it without a reading stays a gap, because a line
+ * across it would invent one. Results months apart are joined instead ([joinGaps]) and stand as far
+ * apart as they were taken. [tickLabel] names the lowest, middle and highest value, the highest in
+ * [topTickLabel]'s words, which is where the unit goes; large text needs their room for the line.
+ *
+ * TalkBack hears [summary] and none of the marks. With [drawKey] the line runs up to today's dot once
+ * per app session; reduced motion and the calmer theme show it whole and still use the moment up, so
+ * it never plays on a later ordinary visit. Fewer than two values draw nothing.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -224,6 +205,8 @@ fun TrendChart(
     readingDates: List<LocalDate> = emptyList(),
     axisDates: List<LocalDate> = readingDates,
     tickLabel: ((Double) -> String)? = null,
+    topTickLabel: ((Double) -> String)? = tickLabel,
+    joinGaps: Boolean = false,
 ) {
     if (values.size < 2) return
     val reducedMotion = rememberReducedMotion()
@@ -231,106 +214,83 @@ fun TrendChart(
     val animate = remember(drawKey) { drawKey != null && ChartDrawSession.claim(drawKey) && !reducedMotion }
     val progress = remember(drawKey) { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(drawKey, reducedMotion) {
-        if (reducedMotion) progress.snapTo(1f) else if (animate) progress.animateTo(1f, Motion.measure())
+        if (reducedMotion) progress.snapTo(1f) else if (animate) progress.animateTo(1f, tween(Motion.medium))
     }
 
     val colors = MaterialTheme.colorScheme
-    val shown = if (reducedMotion) 1f else progress.value.coerceIn(0f, 1f)
-    val bandFill = color.copy(alpha = 0.14f * shown)
+    val today = todayColor()
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.onPrimary)
-    val tickStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
+    val density = LocalDensity.current
     val all = values + listOfNotNull(usualLow, usualHigh)
     val min = all.min()
     val max = all.max()
-    val ticks = if (tickLabel == null || LocalDensity.current.fontScale > 1.4f) emptyList() else {
+    val tickStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
+    val ticks = if (tickLabel == null || topTickLabel == null || density.fontScale > 1.4f) emptyList() else {
         // Prefer the endpoints when a midpoint would display the same rounded label.
-        listOf(min, max, (min + max) / 2).distinctBy(tickLabel).map { it to measurer.measure(tickLabel(it), tickStyle) }
+        listOf(max, min, (min + max) / 2).distinctBy(tickLabel)
+            .map { it to measurer.measure(if (it == max) topTickLabel(it) else tickLabel(it), tickStyle) }
     }
-    val tickWidth = with(LocalDensity.current) { ticks.maxOfOrNull { it.second.size.width }?.toDp()?.plus(Spacing.sm) ?: 0.dp }
+    val latest = measurer.measure(latestLabel, MaterialTheme.typography.titleSmall.copy(color = colors.onSurface))
+    // The value scale stands left of the line and the latest value right of it, so neither can cover it.
+    val scale = with(density) { ticks.maxOfOrNull { it.second.size.width }?.toDp()?.plus(Spacing.sm) ?: 0.dp }
+    val beside = with(density) { TODAY_DOT + Spacing.sm + latest.size.width.toDp() }
     val positions = chartPositions(readingDates, axisDates, values.size)
-    val labelPositions = chartPositions(axisDates, axisDates, dayLabels.size)
-    // Larger text gets a taller plot (up to 1.5×), so the label's lane never squashes the line.
-    val plotHeight = chartHeight * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             if (usualLabel != null && usualLow != null && usualHigh != null) {
                 Row(Modifier.padding(end = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(width = 16.dp, height = 10.dp)
-                            .background(bandFill, RoundedCornerShape(2.dp))
-                            .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(2.dp)),
-                    )
+                    val swatch = RoundedCornerShape(4.dp)
+                    Box(Modifier.size(width = 20.dp, height = 12.dp).background(colors.primaryContainer, swatch).border(1.dp, colors.outlineVariant, swatch))
                     Spacer(Modifier.width(Spacing.sm))
-                    Text(usualLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Text(usualLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
             }
             if (tickLabel != null && axisCaptions.size == 2) {
                 Text(axisCaptions.last(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
-        Canvas(Modifier.fillMaxWidth().padding(top = Spacing.sm).height(plotHeight)) {
-            val dot = 6.dp.toPx()
-            val start = tickWidth.toPx()
-            val label = measurer.measure(latestLabel, labelStyle)
-            val pad = 5.dp.toPx()
-            val labelWidth = label.size.width + pad * 2
-            val labelHeight = label.size.height + 2.dp.toPx()
-            val gap = dot + 2.dp.toPx()
-            val padY = 10.dp.toPx()
-            val lane = labelHeight + gap
-            val labelBelow = values.last() < values[values.lastIndex - 1]
-            val padTop = if (labelBelow) padY else lane
-            val plotH = size.height - padY - lane
-            fun y(v: Double) = padTop + plotH * if (max == min) 0.5f else ((max - v) / (max - min)).toFloat()
-            fun x(i: Int) = start + dot + (size.width - start - dot * 2) * positions[i]
+        // Larger text gets a taller plot, up to half as tall again.
+        Canvas(Modifier.fillMaxWidth().padding(top = Spacing.sm).height(chartHeight * density.fontScale.coerceIn(1f, 1.5f))) {
+            val left = scale.toPx()
+            val right = size.width - beside.toPx()
+            val margin = maxOf(10.dp.toPx(), latest.size.height / 2f)
+            fun y(v: Double) = margin + (size.height - margin * 2) * if (max == min) 0.5f else ((max - v) / (max - min)).toFloat()
+            fun x(i: Int) = left + DAY_DOT.toPx() + (right - left - DAY_DOT.toPx()) * positions[i]
+            val points = values.mapIndexed { i, v -> Offset(x(i), y(v)) }
+            val last = points.last()
+            val edge = right + TODAY_DOT.toPx() // the band and the scale end with today's dot
 
             ticks.forEach { (value, text) ->
                 val height = y(value)
-                drawLine(colors.outlineVariant, Offset(start, height), Offset(size.width, height), strokeWidth = 1.dp.toPx())
+                drawLine(colors.outlineVariant, Offset(left, height), Offset(edge, height), 1.dp.toPx())
                 drawText(text, topLeft = Offset(0f, height - text.size.height / 2f))
             }
             if (usualLow != null && usualHigh != null) {
-                val top = y(usualHigh)
-                val bottom = y(usualLow)
-                drawRoundRect(
-                    bandFill, topLeft = Offset(start, top), size = Size(size.width - start, bottom - top),
-                    cornerRadius = CornerRadius(4.dp.toPx()),
-                )
-                if (usualHigh == usualLow) {
-                    drawLine(color.copy(alpha = 0.45f * shown), Offset(start, top), Offset(size.width, top), strokeWidth = 2.dp.toPx())
-                }
+                // A usual that is one value still shows, as a thin band around it.
+                val thick = (y(usualLow) - y(usualHigh)).coerceAtLeast(6.dp.toPx())
+                val top = (y(usualLow) + y(usualHigh) - thick) / 2
+                val corner = CornerRadius(4.dp.toPx())
+                drawRoundRect(colors.primaryContainer, Offset(left, top), Size(edge - left, thick), corner)
+                // The calmer theme's band is nearly the colour of a card; a hairline keeps its shape.
+                drawRoundRect(colors.outlineVariant, Offset(left, top), Size(edge - left, thick), corner, Stroke(1.dp.toPx()))
             }
-
-            // Reveal by x coordinate. Interpolation across missing days would invent observations.
-            val points = values.mapIndexed { i, v -> Offset(x(i), y(v)) }
-            clipRect(right = start + (size.width - start) * shown) {
+            clipRect(right = left + (last.x - left) * progress.value) {
                 points.forEachIndexed { i, point ->
-                    if (i > 0 && (readingDates.size != values.size || readingDates[i - 1].plusDays(1) == readingDates[i])) {
-                        drawLine(color, points[i - 1], point, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                    if (i > 0 && (joinGaps || readingDates.size != values.size || readingDates[i - 1].plusDays(1) == readingDates[i])) {
+                        drawLine(color, points[i - 1], point, 2.dp.toPx(), StrokeCap.Round)
                     }
-                    drawCircle(color, radius = if (points.size > 10) 2.dp.toPx() else 3.dp.toPx(), center = point)
+                    drawCircle(color, if (points.size > 10) 1.5.dp.toPx() else DAY_DOT.toPx(), point)
                 }
             }
-            // The label has its own clear lane. Anchor it to the actual latest point even when
-            // the selected period ends with missing days.
-            val reveal = ((shown - 0.85f) / 0.15f).coerceIn(0f, 1f)
-            if (reveal > 0f) {
-                val last = points.last()
-                drawCircle(colors.surface.copy(alpha = reveal), radius = dot, center = last)
-                drawCircle(color.copy(alpha = reveal), radius = 4.dp.toPx(), center = last)
-                val left = (last.x - labelWidth / 2).coerceIn(start, (size.width - labelWidth).coerceAtLeast(start))
-                // Keep the label close to its point while clearing nearby peaks and dips.
-                val nearby = points.filter { it.x >= left - gap }
-                val top = if (labelBelow) nearby.maxOf { it.y } + gap else nearby.minOf { it.y } - gap - labelHeight
-                drawRoundRect(
-                    colors.primary.copy(alpha = reveal), Offset(left, top), Size(labelWidth, labelHeight),
-                    CornerRadius(labelHeight / 2),
-                )
-                drawText(label, topLeft = Offset(left + pad, top + 1.dp.toPx()), alpha = reveal)
+            if (progress.value == 1f) {
+                drawCircle(today, TODAY_DOT.toPx(), last)
+                drawText(latest, topLeft = Offset(last.x + (TODAY_DOT + Spacing.sm).toPx(), last.y - latest.size.height / 2f))
             }
         }
-        DayLabels(dayLabels, labelPositions, inset = 6.dp, modifier = Modifier.padding(start = tickWidth, top = Spacing.xs))
+        DayLabels(
+            dayLabels, chartPositions(axisDates, axisDates, dayLabels.size), start = scale + DAY_DOT, end = beside,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
         if (tickLabel != null && axisCaptions.size == 2) {
             Text(
                 axisCaptions.first(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
@@ -347,12 +307,12 @@ fun TrendChart(
 }
 
 /**
- * Day labels under a chart, each centred on its point (the plot is inset by [inset] each side, as
- * the dots are). Labels that would collide are dropped from the oldest end ([visibleLabelIndices]),
- * so the newest day always shows and large text never overlaps.
+ * Day labels under a chart, each centred on its point ([start] and [end] are how far in the first and
+ * last point stand). Labels that would collide are dropped from the oldest end
+ * ([visibleLabelIndices]), so the newest day always shows and large text never overlaps.
  */
 @Composable
-private fun DayLabels(labels: List<String>, positions: List<Float>, inset: Dp, modifier: Modifier = Modifier) {
+private fun DayLabels(labels: List<String>, positions: List<Float>, start: Dp, end: Dp, modifier: Modifier = Modifier) {
     if (labels.size < 2) return
     val gapDp = Spacing.sm
     Layout(
@@ -365,8 +325,7 @@ private fun DayLabels(labels: List<String>, positions: List<Float>, inset: Dp, m
     ) { measurables, constraints ->
         val placeables = measurables.map { it.measure(Constraints()) }
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeables.sumOf { it.width }
-        val start = inset.toPx()
-        val centers = positions.map { start + (width - start * 2) * it }
+        val centers = positions.map { start.toPx() + (width - start.toPx() - end.toPx()) * it }
         val keep = visibleLabelIndices(centers, placeables.map { it.width }, width, gapDp.roundToPx())
         val height = placeables.maxOf { it.height }
         layout(width, height) {
@@ -382,36 +341,21 @@ private fun DayLabels(labels: List<String>, positions: List<Float>, inset: Dp, m
 
 // Previews use the real screenshot data (spec §1), never the AI images' invented values.
 
-@Preview(name = "Recovery ring — 64% Yellow on the hero", showBackground = true)
-@Composable
-private fun RecoveryRingPreview() {
-    SpartanTheme {
-        val hero = heroColors()
-        Box(Modifier.background(hero.container).padding(Spacing.xxl)) {
-            RecoveryRing(64, zoneOnHeroColor(RecoveryZone.YELLOW), hero.track, playOnce = false, onPlayed = {}, modifier = Modifier.size(132.dp)) {
-                Text("64%", style = MaterialTheme.typography.displaySmall, color = hero.content)
-            }
-        }
-    }
-}
-
-@Preview(name = "Trend chart — HRV 33 ms, usual 28–38", showBackground = true, widthDp = 360)
+@Preview(name = "Trend chart: HRV 33 ms, usual 28 to 38", showBackground = true, widthDp = 360)
 @Composable
 private fun TrendChartPreview() {
     SpartanTheme {
         val today = LocalDate.of(2026, 10, 23)
-        val dates = (6 downTo 0).map { today.minusDays(it.toLong()) }
-        Column(Modifier.background(MaterialTheme.colorScheme.surface).padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-            TrendChart(
-                values = listOf(29.0, 30.0, 31.0, 30.0, 32.0, 31.0, 33.0),
-                dayLabels = rememberChartDayLabels(dates, today),
-                color = metricAccent(MetricType.HRV_RMSSD),
-                summary = "HRV 33 ms, within your usual of 28 to 38 ms, rising over 7 days",
-                latestLabel = "33 ms",
-                usualLow = 28.0,
-                usualHigh = 38.0,
-                usualLabel = "Your usual 28–38 ms",
-            )
-        }
+        TrendChart(
+            values = listOf(29.0, 30.0, 31.0, 30.0, 32.0, 31.0, 33.0),
+            dayLabels = rememberChartDayLabels((6 downTo 0).map { today.minusDays(it.toLong()) }, today),
+            color = MaterialTheme.colorScheme.outline,
+            summary = "HRV 33 ms, within your usual of 28 to 38 ms",
+            latestLabel = "33 ms",
+            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(Spacing.xl),
+            usualLow = 28.0,
+            usualHigh = 38.0,
+            usualLabel = "Your usual",
+        )
     }
 }

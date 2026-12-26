@@ -3,19 +3,20 @@ package com.spartan.ui
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import com.spartan.domain.engine.RecoveryZone
 import com.spartan.ui.theme.CalmDarkColors
-import com.spartan.ui.theme.CalmHero
 import com.spartan.ui.theme.CalmLightColors
 import com.spartan.ui.theme.DarkColors
-import com.spartan.ui.theme.HeroColors
+import com.spartan.ui.theme.DayHills
+import com.spartan.ui.theme.DayHillsDark
 import com.spartan.ui.theme.LightColors
-import com.spartan.ui.theme.MetricAccents
-import com.spartan.ui.theme.SpartanBands
-import com.spartan.ui.theme.SpartanZones
-import com.spartan.ui.theme.StandardHero
-import com.spartan.ui.theme.zoneOnHeroColor
+import com.spartan.ui.theme.NightDark
+import com.spartan.ui.theme.NightLight
+import com.spartan.ui.theme.Skies
+import com.spartan.ui.theme.TodayMark
+import com.spartan.ui.theme.quieter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,9 +24,9 @@ import kotlin.math.pow
 
 /**
  * Every text and mark pair the redesign relies on, by the WCAG 2.x formula: text 4.5:1, non-text
- * (rings, chart lines, the check, control outlines) 3:1. Tints are alpha-composited over their
- * surface first, as they are drawn. All four schemes — light, dark, calm light, calm dark — and
- * both heroes.
+ * (the sun, chart lines, the check, control outlines) 3:1. Tints are alpha-composited over their
+ * surface first, as they are drawn. All schemes: light, dark, their calmer versions, and the night
+ * the day ends on in each theme.
  */
 class TokenContrastTest {
 
@@ -64,6 +65,8 @@ class TokenContrastTest {
         "dark" to DarkColors,
         "calm light" to CalmLightColors,
         "calm dark" to CalmDarkColors,
+        "night" to NightLight,
+        "dark night" to NightDark,
     )
 
     private fun ColorScheme.isDark() = luminance(surface) < 0.2
@@ -71,7 +74,7 @@ class TokenContrastTest {
     @Test
     fun everySchemesTextRoles_meet4point5() {
         schemes.forEach { (name, s) ->
-            for ((bgName, bg) in listOf("surface" to s.surface, "background" to s.background, "surfaceVariant" to s.surfaceVariant, "surfaceContainerHigh" to s.surfaceContainerHigh)) {
+            for ((bgName, bg) in listOf("surface" to s.surface, "background" to s.background, "surfaceVariant" to s.surfaceVariant, "surfaceContainer" to s.surfaceContainer, "surfaceContainerHigh" to s.surfaceContainerHigh)) {
                 text("$name onSurface on $bgName", s.onSurface, bg)
                 text("$name onSurfaceVariant on $bgName", s.onSurfaceVariant, bg)
                 text("$name primary on $bgName", s.primary, bg)
@@ -101,85 +104,74 @@ class TokenContrastTest {
     }
 
     @Test
-    fun standardPalette_keepsTheV2TextAndHeroValues() {
-        assertEquals(Color.White, LightColors.surface)
-        assertEquals(Color(0xFF222222), LightColors.onSurface)
-        assertEquals(Color(0xFF484848), LightColors.onSurfaceVariant)
+    fun standardPalette_isTheDayPalette() {
+        assertEquals(Color(0xFFF7FAF8), LightColors.background)
+        assertEquals(Color(0xFF12241F), LightColors.onSurface)
+        assertEquals(Color(0xFF47574F), LightColors.onSurfaceVariant)
         assertEquals(Color(0xFF0B5D4E), LightColors.primary)
-        assertEquals(Color(0xFFE7F3F0), StandardHero.container)
-        assertTrue(contrast(LightColors.onSurfaceVariant, Color.White) > 9.0)
+        assertTrue(contrast(LightColors.onSurfaceVariant, LightColors.background) > 7.0)
         assertTrue(contrast(DarkColors.onSurfaceVariant, DarkColors.surface) > 7.0)
     }
 
+    /** "Import a newer export" and the outcome of an import, in both themes. */
     @Test
-    fun statusColours_readAsText_onSurfacesAndOnTheirOwnTints() {
-        val light = listOf("green" to SpartanBands.primedLight, "amber" to SpartanBands.easyLight, "red" to SpartanBands.restLight)
-        val dark = listOf("green" to SpartanBands.primedDark, "amber" to SpartanBands.easyDark, "red" to SpartanBands.restDark)
-        for ((name, scheme) in schemes) {
-            val palette = if (scheme.isDark()) dark else light
-            for ((zone, color) in palette) {
-                text("$name $zone on surface", color, scheme.surface)
-                text("$name $zone on background", color, scheme.background)
-                text("$name $zone on surfaceVariant", color, scheme.surfaceVariant)
-                text("$name $zone on its 14% tint", color, tint(color, 0.14f, scheme.surface))
-                text("$name $zone on its 18% tint", color, tint(color, 0.18f, scheme.surface))
+    fun wordsOnTheTodayColor_andOnAFailedImport_canBeRead() {
+        text("light today button", TodayMark.onLight, TodayMark.light)
+        text("dark today button", TodayMark.onDark, TodayMark.dark)
+        schemes.forEach { (name, s) -> text("$name onErrorContainer on errorContainer", s.onErrorContainer, s.errorContainer) }
+        assertNoFailures()
+    }
+
+    /** Every place text or the sun can land on the sky: a gradient, with or without the pale "usual" band. */
+    private fun skyUnder(sky: List<Color>, band: Color): List<Pair<Color, Color>> =
+        sky.zipWithNext().flatMap { (from, to) -> (0..10).map { lerp(from, to, it / 10f) } }.map { it to band.compositeOver(it) }
+
+    @Test
+    fun todaysSky_carriesTheSunAndItsText_inEveryZoneAndTheme() {
+        val calm = listOf<(Color) -> Color>({ it }, { it.quieter() })
+        for ((theme, skies, band, ink) in listOf(
+            Sky("light", Skies.light, Skies.bandLight, LightColors.onSurface),
+            Sky("dark", Skies.dark, Skies.bandDark, DarkColors.onSurface),
+        )) for ((zone, lit) in skies) for (quiet in calm) {
+            // A white glow parts the sun from a pale sky; in the dark the sun is bright enough alone.
+            if (theme == "light") mark("$theme $zone sun in its glow", lit.second, Skies.glowLight)
+            for ((bare, banded) in skyUnder(lit.first.map(quiet), band)) {
+                if (theme == "dark") {
+                    mark("$theme $zone sun on the sky", lit.second, bare)
+                    mark("$theme $zone sun on the band", lit.second, banded)
+                    text("$theme $zone ink in the glow", ink, lit.second.copy(alpha = Skies.GLOW_DARK / 2).compositeOver(banded))
+                }
+                text("$theme $zone ink on the sky", ink, bare)
+                text("$theme $zone ink on the band", ink, banded)
             }
         }
-        assertNoFailures()
-    }
-
-    @Test
-    fun zoneMarks_ringsAndLines_meet3_onLightSurfaces() {
-        for (color in listOf(SpartanZones.greenMarkLight, SpartanZones.amberMarkLight, SpartanZones.redMarkLight)) {
-            mark("zone mark $color on white", color, LightColors.surface)
-            mark("zone mark $color on background", color, LightColors.background)
+        for ((plain, ink) in listOf(Skies.plainLight to LightColors.onSurface, Skies.plainDark to DarkColors.onSurface)) {
+            plain.forEach { text("ink on the plain sky", ink, it) }
         }
         assertNoFailures()
     }
 
-    /** A chart line over its own 14% band with the 18% area fill on top — the worst spot it is drawn on. */
-    private fun bandUnder(color: Color, surface: Color) = tint(color, 0.18f, tint(color, 0.14f, surface))
+    private data class Sky(val theme: String, val skies: Map<RecoveryZone, Pair<List<Color>, Color>>, val band: Color, val ink: Color)
 
+    /** A low score puts the number over the farthest hills. */
     @Test
-    fun everyChartLine_meets3_onItsOwnBandAndArea() {
-        val light = listOf(SpartanZones.greenMarkLight, SpartanZones.amberMarkLight, SpartanZones.redMarkLight) +
-            listOf(MetricAccents.hrvLight, MetricAccents.restingHrLight, MetricAccents.sleepLight, MetricAccents.respiratoryLight, MetricAccents.strainLight)
-        val dark = listOf(SpartanBands.primedDark, SpartanBands.easyDark, SpartanBands.restDark) +
-            listOf(MetricAccents.hrvDark, MetricAccents.restingHrDark, MetricAccents.sleepDark, MetricAccents.respiratoryDark, MetricAccents.strainDark)
-        light.forEach { mark("light line $it on its band", it, bandUnder(it, LightColors.surface)) }
-        dark.forEach { mark("dark line $it on its band", it, bandUnder(it, DarkColors.surface)) }
+    fun aLowScoresNumber_staysReadableOverTheHills() {
+        text("light number on the hills", LightColors.onSurface, DayHills.first())
+        text("dark number on the hills", DarkColors.onSurface, DayHillsDark.first())
         assertNoFailures()
     }
 
     @Test
-    fun theHero_carriesReadableText_andEveryZoneColour() {
-        for ((name, hero) in listOf<Pair<String, HeroColors>>("standard" to StandardHero, "calm" to CalmHero)) {
-            text("$name hero content", hero.content, hero.container)
-            text("$name hero contentVariant", hero.contentVariant, hero.container)
-            // The inverted hero button (PrimaryButton(onHero = true)) and a status pill on the hero.
-            text("$name hero button label", hero.container, hero.content)
-            text("$name hero pill", hero.content, tint(hero.content, 0.14f, hero.container))
-            for (zone in RecoveryZone.entries) {
-                val color = zoneOnHeroColor(zone)
-                text("$name hero $zone", color, hero.container)
-                mark("$name hero $zone arc on the track", color, hero.track)
-            }
-            // The Progress goal ring draws its arc in the hero's content colour.
-            mark("$name hero goal arc on the track", hero.content, hero.track)
+    fun todaysDot_showsOnThePageTheCardsAndYourUsual() {
+        for ((name, s) in listOf("light" to LightColors, "calm light" to CalmLightColors)) {
+            for (bg in listOf(s.background, s.surface, s.surfaceContainer, s.primaryContainer)) mark("$name today's dot", TodayMark.light, bg)
         }
-        assertNoFailures()
-    }
-
-    @Test
-    fun metricAccents_areDistinctMarks_inBothThemes() {
-        val light = listOf(MetricAccents.hrvLight, MetricAccents.restingHrLight, MetricAccents.sleepLight, MetricAccents.respiratoryLight, MetricAccents.strainLight)
-        val dark = listOf(MetricAccents.hrvDark, MetricAccents.restingHrDark, MetricAccents.sleepDark, MetricAccents.respiratoryDark, MetricAccents.strainDark)
-        light.forEach { mark("light accent $it", it, LightColors.surface) }
-        dark.forEach {
-            mark("dark accent $it on surface", it, DarkColors.surface)
-            mark("dark accent $it on surfaceContainerHigh", it, DarkColors.surfaceContainerHigh)
+        for ((name, s) in listOf("dark" to DarkColors, "calm dark" to CalmDarkColors)) {
+            for (bg in listOf(s.background, s.surface, s.surfaceContainer, s.primaryContainer)) mark("$name today's dot", TodayMark.dark, bg)
         }
-        assertTrue("each signal has its own colour", light.toSet().size == light.size && dark.toSet().size == dark.size)
+        for ((name, s) in listOf("night" to NightLight, "dark night" to NightDark)) {
+            mark("$name slept hours on the track", s.tertiary, s.surfaceContainerHighest)
+        }
         assertNoFailures()
     }
 

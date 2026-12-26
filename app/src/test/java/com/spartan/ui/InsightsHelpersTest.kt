@@ -7,26 +7,15 @@ import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.engine.Trend
-import com.spartan.domain.model.Confidence
-import com.spartan.domain.model.InsightCard
 import com.spartan.domain.model.MetricType
-import com.spartan.ui.components.Tone
-import com.spartan.ui.screens.InsightPeriod
-import com.spartan.ui.screens.InsightCategory
-import com.spartan.ui.screens.insightSeries
-import com.spartan.ui.screens.selectedSignals
 import com.spartan.ui.screens.HIDDEN_METRICS
-import com.spartan.ui.screens.POSITION_TONE
-import com.spartan.ui.screens.SignalPill
 import com.spartan.ui.screens.chartSeries
 import com.spartan.ui.screens.debtTipShown
 import com.spartan.ui.screens.insightMeaningRes
+import com.spartan.ui.screens.presentationSignal
 import com.spartan.ui.screens.recoveryMeaningRes
-import com.spartan.ui.screens.shownLabInsights
-import com.spartan.ui.screens.signalPills
 import com.spartan.ui.screens.signalStatusRes
 import com.spartan.ui.screens.signalZone
-import com.spartan.ui.screens.zoneTone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,19 +40,9 @@ class InsightsHelpersTest {
         Signal(metric, latest, listOf(30.0, latest), 28.0, 38.0, position)
 
     @Test
-    fun periodSelection_usesCalendarDaysAndDoesNotBackfillGaps() {
-        val dates = listOf(friday.minusDays(30), friday.minusDays(29), friday.minusDays(7), friday.minusDays(6), friday)
-        val item = Signal(MetricType.HRV_RMSSD, 35.0, listOf(31.0, 32.0, 33.0, 34.0, 35.0), null, null, SignalPosition.LEARNING, dates)
-        assertEquals(listOf(35.0), insightSeries(item, InsightPeriod.TODAY, friday).values)
-        assertEquals(listOf(34.0, 35.0), insightSeries(item, InsightPeriod.WEEK, friday).values)
-        assertEquals(listOf(32.0, 33.0, 34.0, 35.0), insightSeries(item, InsightPeriod.MONTH, friday).values)
-        assertTrue(insightSeries(item.copy(dates = emptyList()), InsightPeriod.TODAY, friday).values.isEmpty())
-    }
-
-    @Test
     fun selectionNeverUsesAFutureReadingAsTheVisibleLatestValue() {
         val item = Signal(MetricType.HRV_RMSSD, 90.0, listOf(30.0, 90.0), 28.0, 38.0, SignalPosition.ABOVE, listOf(friday, friday.plusDays(1)))
-        val selected = selectedSignals(listOf(item), InsightPeriod.WEEK, InsightCategory.ALL, friday).single()
+        val selected = presentationSignal(item, friday)!!
         assertEquals(30.0, selected.latest, 0.0)
         assertEquals(SignalPosition.LEARNING, selected.position)
     }
@@ -86,30 +65,7 @@ class InsightsHelpersTest {
         }
     }
 
-    @Test
-    fun positionPill_isNeutral_onEveryMetricInEveryPosition_neverAGradeByColour() {
-        // The pill says only the direction, so its colour must not say which way is "good".
-        assertEquals(Tone.NEUTRAL, POSITION_TONE)
-        SignalEngine.DAILY.forEach { metric ->
-            positions.forEach { position ->
-                assertEquals("$metric $position", Tone.NEUTRAL, signalPills(signal(metric, position)).first().tone)
-            }
-        }
-        // The two the review found: HRV above its usual was green, resting HR above its usual amber.
-        assertEquals(SignalPill(R.string.signal_above, Tone.NEUTRAL), signalPills(signal(MetricType.HRV_RMSSD, SignalPosition.ABOVE)).single())
-        assertEquals(SignalPill(R.string.signal_above, Tone.NEUTRAL), signalPills(signal(MetricType.RESTING_HEART_RATE, SignalPosition.ABOVE)).single())
-    }
-
-    @Test
-    fun recovery_isNeverTealOrGreenByStatus_itsColourIsItsZone() {
-        // A 64% (Yellow) recovery's position pill is neutral in every position; only its zone pill has colour.
-        positions.forEach { assertEquals(it.name, Tone.NEUTRAL, signalPills(signal(MetricType.RECOVERY_SCORE, it, latest = 64.0)).first().tone) }
-        assertEquals(Tone.CAUTION, zoneTone(RecoveryZone.YELLOW))
-        assertEquals(Tone.POSITIVE, zoneTone(RecoveryZone.GREEN))
-        assertEquals(Tone.ALERT, zoneTone(RecoveryZone.RED))
-    }
-
-    // --- The card's zone (its accent) and its pills ---
+    // --- Recovery's zone ---
 
     @Test
     fun signalZone_isRecoverysZoneForItsLatestReading_andNullForEveryOtherMetric() {
@@ -119,34 +75,6 @@ class InsightsHelpersTest {
         // Recovery's zone does not wait for a usual: the zone is WHOOP's own scale.
         assertEquals(RecoveryZone.YELLOW, signalZone(signal(MetricType.RECOVERY_SCORE, SignalPosition.LEARNING, latest = 50.0)))
         (SignalEngine.DAILY - MetricType.RECOVERY_SCORE).forEach { assertNull(it.name, signalZone(signal(it, SignalPosition.WITHIN, latest = 64.0))) }
-    }
-
-    @Test
-    fun recoveryPills_areThePositionInNeutral_thenTheZoneWordInTheZonesTone() {
-        val above64 = signalPills(signal(MetricType.RECOVERY_SCORE, SignalPosition.ABOVE, latest = 64.0))
-        assertEquals(
-            listOf(SignalPill(R.string.signal_above, Tone.NEUTRAL), SignalPill(R.string.glossary_zone, Tone.CAUTION, RecoveryZone.YELLOW)),
-            above64,
-        )
-        zoneScores.forEach { (zone, score) ->
-            positions.forEach { position ->
-                val pills = signalPills(signal(MetricType.RECOVERY_SCORE, position, latest = score))
-                assertEquals("$zone $position", 2, pills.size)
-                // The only colour is the zone's, and it always comes with the zone's word.
-                assertEquals(Tone.NEUTRAL, pills[0].tone)
-                assertEquals(SignalPill(R.string.glossary_zone, zoneTone(zone), zone), pills[1])
-            }
-        }
-    }
-
-    @Test
-    fun otherSignals_haveOnePill_thePositionInNeutral() {
-        (SignalEngine.DAILY - MetricType.RECOVERY_SCORE).forEach { metric ->
-            positions.forEach { position ->
-                val s = signal(metric, position)
-                assertEquals("$metric $position", listOf(SignalPill(signalStatusRes(s), Tone.NEUTRAL)), signalPills(s))
-            }
-        }
     }
 
     // --- Plain-language line ---
@@ -267,35 +195,25 @@ class InsightsHelpersTest {
         assertTrue(chartSeries(Signal(MetricType.HRV_RMSSD, 1.0, values, null, null, SignalPosition.LEARNING), days = 0).values.isEmpty())
     }
 
-    // --- "Lab results": lab cards only, and blood pressure stays out of the UI ---
-
-    private fun card(title: String, explanation: String, metric: MetricType?) =
-        InsightCard(title, explanation, "", emptyList(), emptyList(), Confidence.MODERATE, metric)
+    // --- What is never shown ---
 
     @Test
-    fun bloodPressure_isHidden_byTheMetricItsCardIsAbout_notByItsWording() {
-        assertEquals(setOf(MetricType.SYSTOLIC_BP, MetricType.DIASTOLIC_BP), HIDDEN_METRICS)
-        val systolic = card("Blood pressure", "Your current blood pressure entry is in the normal range.", MetricType.SYSTOLIC_BP)
-        val diastolic = card("BP", "Confirm with repeat seated readings.", MetricType.DIASTOLIC_BP) // never says "blood pressure"
-        val glucose = card("Fasting glucose", "Your fasting glucose is currently within the common reference range.", MetricType.FASTING_GLUCOSE)
-        // A card about another lab that mentions blood pressure in passing still shows.
-        val bmi = card("Body metrics", "Read it like blood pressure: trends over single values.", MetricType.BMI)
-        val general = card("Metabolic signal", "Worth tracking.", null)
-        assertEquals(listOf(glucose, bmi, general), shownLabInsights(listOf(systolic, glucose, diastolic, bmi, systolic, general)))
-        assertTrue(shownLabInsights(emptyList()).isEmpty())
+    fun bloodPressure_isHidden() = assertEquals(setOf(MetricType.SYSTOLIC_BP, MetricType.DIASTOLIC_BP), HIDDEN_METRICS)
+
+    /** Halfway through a day its strain would always look low beside whole days. */
+    @Test
+    fun strainStillAddingUpTodayIsNotComparedWithWholeDays() {
+        val today = LocalDate.of(2026, 12, 24)
+        fun shown(metric: MetricType) = presentationSignal(
+            SignalEngine.signal(metric, (0..7L).map {
+                com.spartan.domain.model.MetricReading(metric, if (it == 0L) 4.1 else 12.0, today.minusDays(it), id = it)
+            })!!, today,
+        )!!
+        assertEquals(today.minusDays(1), shown(MetricType.DAY_STRAIN).dates.last())
+        assertEquals(12.0, shown(MetricType.DAY_STRAIN).latest, 0.0)
+        assertEquals(today, shown(MetricType.HRV_RMSSD).dates.last())
     }
 
-    @Test
-    fun aWearableMetricsCard_isNeverALabResult_byItsMetric_notByItsTitle() {
-        // WHOOP's resting heart rate has its signal card; its population-range card is not a lab result.
-        val rhr = card("Resting heart rate", "This is within the normal range for many adults.", MetricType.RESTING_HEART_RATE)
-        val renamed = card("Your heart at rest", "Worth tracking.", MetricType.RESTING_HEART_RATE)
-        val vitaminD = card("Vitamin D target", "This value is above basic adequacy in many references.", MetricType.VITAMIN_D_25OH)
-        assertEquals(listOf(vitaminD), shownLabInsights(listOf(rhr, vitaminD, renamed)))
-        // No wearable metric's card shows, whichever one it is about.
-        val wearable = SignalEngine.DAILY + MetricType.ENERGY_KCAL + MetricType.SLEEP_DURATION
-        assertTrue(shownLabInsights(wearable.map { card(it.label, "", it) }).isEmpty())
-    }
     @Test
     fun filteringFutureReadingsRelearnsTheBaselineFromValidHistory() {
         val today = LocalDate.of(2026, 10, 26)
@@ -303,13 +221,13 @@ class InsightsHelpersTest {
             com.spartan.domain.model.MetricReading(MetricType.RECOVERY_SCORE, value, today.minusDays(1).plusDays(index.toLong()), id = index.toLong())
         }
         val raw = SignalEngine.signal(MetricType.RECOVERY_SCORE, readings)!!
-        val shown = selectedSignals(listOf(raw), InsightPeriod.WEEK, InsightCategory.ALL, today).single()
+        val shown = presentationSignal(raw, today)!!
         assertEquals(listOf(40.0, 50.0), shown.history)
         assertNull(shown.normalLow)
         assertNull(shown.normalHigh)
         assertEquals(SignalPosition.LEARNING, shown.position)
         val invalid = raw.copy(history = listOf(40.0, 50.0, Double.NaN, Double.POSITIVE_INFINITY), dates = (3 downTo 0).map { today.minusDays(it.toLong()) })
-        val filtered = selectedSignals(listOf(invalid), InsightPeriod.WEEK, InsightCategory.ALL, today).single()
+        val filtered = presentationSignal(invalid, today)!!
         assertNull(filtered.normalLow)
         assertEquals(SignalPosition.LEARNING, filtered.position)
     }

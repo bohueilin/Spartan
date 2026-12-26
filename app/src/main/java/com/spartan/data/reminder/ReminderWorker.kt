@@ -210,6 +210,7 @@ class ReminderWorker(
             // otherwise, so activity names never sit on a locked screen.
             val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.ic_launcher_background))
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.notification_public_body))
                 .setContentIntent(contentIntent)
@@ -217,6 +218,7 @@ class ReminderWorker(
                 .build()
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.ic_launcher_background))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))

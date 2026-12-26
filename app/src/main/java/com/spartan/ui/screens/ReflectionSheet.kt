@@ -1,21 +1,22 @@
 package com.spartan.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,25 +25,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.domain.model.ReflectionMood
-import com.spartan.ui.components.PrimaryButton
+import com.spartan.ui.components.SpartanSheet
+import com.spartan.ui.theme.Radius
 import com.spartan.ui.theme.Spacing
 
 /**
- * The optional end-of-day reflection: how the day felt, in one tap, with an optional line of the
- * user's own words. Deliberately not a score and not a prompt to do better — the three moods are
- * neutral peers, and dismissing costs nothing. Offered at most once a day, in-app only.
- * [initialMood] (the last saved answer) comes pre-selected, so an unchanged day is one tap on Save
- * (research §4.4: use your previous answer, change what's different).
+ * The optional end-of-day reflection: how the day felt, and a line of the person's own words if they
+ * like. Not a score and not a prompt to do better: the three moods are equal choices, and closing it
+ * costs nothing. Offered at most once a day, in the app only.
+ * [initialMood], the last saved answer, comes picked, so a day like the last is one press on Save.
  * An unsaved answer belongs to [day]: a sheet left open until the next evening starts again.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReflectionSheet(
     day: Long,
@@ -52,108 +52,60 @@ fun ReflectionSheet(
 ) {
     var mood by key(day) { rememberSaveable { mutableStateOf(initialMood) } }
     var note by key(day) { rememberSaveable { mutableStateOf("") } }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.xxl, vertical = Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    SpartanSheet(
+        stringResource(R.string.reflection_title), onDismiss,
+        actions = {
+            SheetActions(
+                stringResource(R.string.reflection_save), { mood?.let { onSave(it, note) } },
+                stringResource(R.string.reflection_not_tonight), onDismiss, mainEnabled = mood != null,
+            )
+        },
+    ) {
+        Lead(stringResource(R.string.reflection_body))
+        FlowRow(
+            Modifier.padding(top = Spacing.xl).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            // Large text gives each word a line of its own.
+            maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 3,
         ) {
-            Text(
-                stringResource(R.string.reflection_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                stringResource(R.string.reflection_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                MoodChip(
-                    label = stringResource(R.string.reflection_mood_tough),
-                    selected = mood == ReflectionMood.TOUGH,
-                    onSelect = { mood = ReflectionMood.TOUGH },
-                    modifier = Modifier.weight(1f),
-                )
-                MoodChip(
-                    label = stringResource(R.string.reflection_mood_okay),
-                    selected = mood == ReflectionMood.OKAY,
-                    onSelect = { mood = ReflectionMood.OKAY },
-                    modifier = Modifier.weight(1f),
-                )
-                MoodChip(
-                    label = stringResource(R.string.reflection_mood_strong),
-                    selected = mood == ReflectionMood.STRONG,
-                    onSelect = { mood = ReflectionMood.STRONG },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (initialMood != null && mood == initialMood) {
-                Text(
-                    stringResource(R.string.more_reflection_prefilled),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it.take(140) },
-                label = { Text(stringResource(R.string.reflection_note_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = Spacing.xl),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.reflection_not_tonight))
-                }
-                PrimaryButton(
-                    stringResource(R.string.reflection_save),
-                    { mood?.let { onSave(it, note) } },
-                    Modifier.padding(start = Spacing.sm),
-                    enabled = mood != null,
-                )
-            }
+            ReflectionMood.entries.forEach { MoodChoice(it, picked = it == mood, onPick = { mood = it }, Modifier.weight(1f)) }
         }
+        if (initialMood != null && mood == initialMood) Note(stringResource(R.string.more_reflection_prefilled))
+        OutlinedTextField(
+            note, { note = it.take(140) }, Modifier.fillMaxWidth().padding(top = Spacing.lg),
+            label = { Text(stringResource(R.string.reflection_note_label)) },
+            placeholder = { Text(stringResource(R.string.reflection_note_prompt)) },
+            singleLine = true,
+        )
     }
 }
 
-/**
- * One mood option. `selectable` with [Role.RadioButton] gives TalkBack the whole group's semantics
- * (position, selected state) and keeps the 48dp target while the visual stays a compact pill.
- */
+/** One of three equal answers. The picked one shows as a check as well as the fill. */
 @Composable
-private fun MoodChip(
-    label: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Surface(
-        shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(if (selected) 1.5.dp else 1.dp, border),
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+private fun MoodChoice(mood: ReflectionMood, picked: Boolean, onPick: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.clip(RoundedCornerShape(Radius.tile))
+            .background(if (picked) colors.primaryContainer else colors.surfaceContainer)
+            .selectable(picked, role = Role.RadioButton, onClick = onPick)
+            .padding(vertical = Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = Spacing.md),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        Icon(
+            if (picked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked, contentDescription = null,
+            tint = if (picked) colors.primary else colors.outline,
+        )
+        Text(
+            stringResource(
+                when (mood) {
+                    ReflectionMood.TOUGH -> R.string.reflection_mood_tough
+                    ReflectionMood.OKAY -> R.string.reflection_mood_okay
+                    ReflectionMood.STRONG -> R.string.reflection_mood_strong
+                },
+            ),
+            style = MaterialTheme.typography.titleMedium, color = if (picked) colors.onPrimaryContainer else colors.onSurface,
+        )
     }
 }

@@ -157,6 +157,8 @@ data class WhyToday(
     val summary: String,
     val reasons: List<String>,
     val conclusion: String,
+    /** The strain sentence on its own: the one reason that is not a reading against the user's usual. */
+    val strain: String? = null,
 )
 
 object WhyTodayEngine {
@@ -183,6 +185,7 @@ object WhyTodayEngine {
             summary = safety.sanitize(why.summary),
             reasons = why.reasons.map(safety::sanitize),
             conclusion = safety.sanitize(why.conclusion),
+            strain = why.strain?.let(safety::sanitize),
         )
     }
 
@@ -210,14 +213,15 @@ object WhyTodayEngine {
             verdict.recoveryScore < previous -> "$head — down from $previous% yesterday"
             else -> "$head — same as yesterday"
         }
+        val strain = strainReason(readiness)
         val reasons = listOfNotNull(
             sleepReason(readiness, sleptHours, sleepNeedHours),
             hrvReason(signals),
             restingHrReason(signals),
             respiratoryRateReason(signals),
-            strainReason(readiness),
+            strain,
         )
-        return WhyToday(summary, reasons, conclusion(plan))
+        return WhyToday(summary, reasons, conclusion(plan), strain)
     }
 
     /** Hours got of hours needed when both are known; otherwise any debt worth naming. */
@@ -270,16 +274,16 @@ object WhyTodayEngine {
         val rules = plan?.activities.orEmpty().map { it.ruleId }.toSet()
         // A check-in day stays easy before anything else — rest-first, never a diagnosis.
         if (RuleIds.CLINICIAN_REFERRAL in rules) {
-            return "One of today's readings is outside your usual range, so today stays easy — notice how you feel. " +
+            return "One of today's readings is outside your usual range, so today stays easy. Notice how you feel. " +
                 "One reading is not a diagnosis."
         }
         if (RuleIds.PAIN_DELOAD in rules) {
-            return "You flagged pain recently, so today stays gentle — stop anything that hurts."
+            return "You flagged pain recently, so today stays gentle. Stop anything that hurts."
         }
         return when (plan?.strainTarget) {
             StrainZone.HIGH, StrainZone.ALL_OUT -> "So today leans into training, with bedtime held to protect tomorrow."
             StrainZone.MODERATE -> "So today holds steady: moderate effort and a protected bedtime."
-            StrainZone.LIGHT -> "So today is lighter so tomorrow can be bigger — rest is part of the plan."
+            StrainZone.LIGHT -> "So today is lighter. Rest is part of the plan."
             null -> "So today keeps things steady."
         }
     }
@@ -305,8 +309,8 @@ object WhyTodayEngine {
             summary = "No WHOOP data yet.",
             reasons = listOf(when {
                 signedIn -> "WHOOP hasn’t returned a cycle yet."
-                signInAvailable -> "Sign in to WHOOP or import your WHOOP export to get a morning verdict."
-                else -> "Import your WHOOP export to get a morning verdict."
+                signInAvailable -> "Sign in to WHOOP or import your WHOOP export to see your recovery each morning."
+                else -> "Import your WHOOP export to see your recovery each morning."
             }),
             conclusion = if (signedIn) "Pull down to check again." else "Your saved actions are still available.",
         )

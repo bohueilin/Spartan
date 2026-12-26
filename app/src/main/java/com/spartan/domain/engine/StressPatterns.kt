@@ -75,17 +75,6 @@ object StressPatterns {
     fun nudgeMinuteFor(window: PressureWindow): Int =
         (window.startMinuteOfDay - PRE_WINDOW_LEAD_MINUTES).coerceAtLeast(0)
 
-    /** Human summary of a window's schedule, e.g. "Tue, Thu 11:00–12:00". */
-    fun describeWindow(window: PressureWindow): String {
-        val days = DayOfWeek.entries
-            .filter { (window.daysOfWeekMask shr it.ordinal) and 1 == 1 }
-            .joinToString(", ") { dayName(it).take(3) }
-        return "$days ${clock(window.startMinuteOfDay)}–${clock(window.endMinuteOfDay)}"
-    }
-
-    private fun clock(minuteOfDay: Int): String =
-        "%d:%02d".format(minuteOfDay / 60, minuteOfDay % 60)
-
     private fun dayName(day: DayOfWeek): String =
         day.name.lowercase().replaceFirstChar { it.uppercase() }
 }

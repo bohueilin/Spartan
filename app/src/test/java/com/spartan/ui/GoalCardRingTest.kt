@@ -9,16 +9,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -57,12 +63,12 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /**
- * The Progress goal hero on the JVM: a habit goal's ring says the real, uncapped count (and before
- * the first session, what is to go — never a big 0), and the count is said once — only the engine's
- * body-signal context sits under the ring; an outcome goal's ring states its real share of the way
- * to the goal in words that cannot be read as the metric, and no caption ever crosses the ring's
- * stroke at 100% or 200% text; with no goal the hero's one button opens the wizard, and a paused
- * goal's one primary action resumes it. A plain Application keeps app start-up out of UI tests.
+ * The goal card: a habit goal's ring says the real, uncapped count (and before the first session,
+ * what is to go, never a big 0), and the count is said once; an outcome goal's ring states its real
+ * share of the way to the goal in words that cannot be read as the metric, and no words ever cross
+ * the ring's stroke at 100% or 200% text; retiring asks first; with no goal the card's one button
+ * opens the wizard, and a paused goal can be resumed. No state is taller than 160dp at normal text.
+ * A plain Application keeps app start-up out of UI tests.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -101,11 +107,12 @@ class GoalCardRingTest {
     private fun showGoalCard(
         state: MainUiState,
         onOpenWizard: (GoalPreset?) -> Unit = {},
+        onAbandon: (String) -> Unit = {},
         onResume: (String) -> Unit = {},
     ) {
         composeRule.setContent {
             SpartanTheme {
-                GoalCard(state, onOpenWizard = onOpenWizard, onAbandon = {}, onResume = onResume)
+                GoalCard(state, LocalDate.now(), onOpenWizard, onAbandon, onResume)
             }
         }
     }
@@ -115,7 +122,7 @@ class GoalCardRingTest {
         composeRule.setContent {
             SpartanTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale())) {
-                    Box(Modifier.width(312.dp)) { GoalCard(state, onOpenWizard = {}, onAbandon = {}, onResume = {}) }
+                    Box(Modifier.width(312.dp)) { GoalCard(state, LocalDate.now(), onOpenWizard = {}, onAbandon = {}, onResume = {}) }
                 }
             }
         }
@@ -133,15 +140,11 @@ class GoalCardRingTest {
         return listOf(box.topLeft, box.topRight, box.bottomLeft, box.bottomRight).all { (it - ring.center).getDistance() <= inner + 0.5f }
     }
 
-    /** True when [box] lies wholly under the ring and within its width. */
-    private fun underTheRing(box: Rect, ring: Rect): Boolean =
-        box.top >= ring.bottom - 0.5f && box.left >= ring.left - 0.5f && box.right <= ring.right + 0.5f
-
     private fun fitness(target: Double) =
         Goal("g", GoalType.FITNESS, targetValue = target, baselineValue = 62.0, startEpochDay = today - 7, targetEpochDay = today + 21)
 
     @Test
-    fun habitGoal_ringSaysTheUncappedCount_once_withOnlyTheContextUnderIt() {
+    fun habitGoal_ringSaysTheUncappedCount_once_besideItsTargetStatusAndContext() {
         // Resting HR 60.5 bpm this week against a 62 bpm baseline: the engine's real context note.
         val restingHr = (0..6).map { MetricReading(MetricType.RESTING_HEART_RATE, 60.5, LocalDate.ofEpochDay(today - it)) }
         val progress = GoalEngine.progress(fitness(5.0), restingHr, today, trainingSessionsThisWeek = 7)
@@ -149,19 +152,19 @@ class GoalCardRingTest {
 
         // Not "5 of 5": the ring is full, but the words count every session.
         composeRule.onNodeWithContentDescription("7 of 5 in the last 7 days").assertExists()
-        composeRule.onNodeWithText("Resting HR -1.5 bpm since your goal started").assertExists()
+        composeRule.onNodeWithText("Get fitter").assertExists()
+        composeRule.onNodeWithText("5 training sessions a\u00a0week").assertExists()
+        composeRule.onNodeWithText("On track. Resting HR down 1.5 bpm since your goal started").assertExists()
         composeRule.onNodeWithText("baseline", substring = true).assertDoesNotExist()
-        // The engine's summary repeats the count, so it is not under the ring.
-        composeRule.onNodeWithText(progress.summary).assertDoesNotExist()
+        // The engine's summary repeats the count, so the card leaves it out.
+        composeRule.onNodeWithText(progress.summary, substring = true).assertDoesNotExist()
         val spoken = strings(unmerged = false)
         assertEquals(spoken.toString(), listOf("7 of 5 in the last 7 days"), spoken.filter { weeklyCount.containsMatchIn(it) })
-        composeRule.onNodeWithText("On track").assertExists()
-        composeRule.onNodeWithText("Get fitter", substring = true).assertExists()
     }
 
     @Test
     fun habitGoal_beforeTheFirstSession_saysWhatIsToGo_once_neverZeroOf() {
-        // No readings this week, so the engine has no context note: nothing sits under the ring.
+        // No readings this week, so the engine has no context note either.
         val progress = GoalEngine.progress(fitness(3.0), emptyList(), today)
         showGoalCard(MainUiState(activeGoal = fitness(3.0), goalProgress = progress))
 
@@ -171,8 +174,8 @@ class GoalCardRingTest {
         // Neither TalkBack nor the screen says "0 of 3", nor shows a lone 0.
         (spoken + strings(unmerged = true)).forEach { assertFalse(it, it.contains("0 of")) }
         composeRule.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
-        composeRule.onNodeWithText("On track").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("On track", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -186,7 +189,7 @@ class GoalCardRingTest {
         composeRule.onNodeWithText("2", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("of 3", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("On track").assertExists()
-        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -207,8 +210,8 @@ class GoalCardRingTest {
         showGoalCard(MainUiState(activeGoal = goal, goalProgress = GoalEngine.progress(goal, emptyList(), today)))
 
         composeRule.onNodeWithContentDescription("None logged in the last 7 days, 3 to go").assertExists()
-        composeRule.onNodeWithText("On track").assertDoesNotExist()
-        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("On track", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -226,8 +229,8 @@ class GoalCardRingTest {
 
         composeRule.onNodeWithText("Sleep better", substring = true).assertExists()
         composeRule.onNodeWithText("Your starting average is set. Check back after your next recorded night.").assertExists()
-        composeRule.onNodeWithText("On track").assertDoesNotExist()
-        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("On track", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("since your goal started", substring = true).assertDoesNotExist()
         composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(OneShotKey), useUnmergedTree = true).assertCountEquals(0)
     }
@@ -246,7 +249,7 @@ class GoalCardRingTest {
         val progress = GoalEngine.progress(goal, goal.progressReadings(entries, today), today)
         showGoalCard(MainUiState(activeGoal = goal, goalProgress = progress))
         composeRule.onNodeWithText("Log your weight on another day to see how it changes.").assertExists()
-        composeRule.onNodeWithText("On track").assertDoesNotExist()
+        composeRule.onNodeWithText("On track", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -270,10 +273,12 @@ class GoalCardRingTest {
             ),
         )
 
-        composeRule.onNodeWithText(summary).assertExists()
-        // "of the way there", never a bare "of target" that could be read as the metric itself.
+        composeRule.onNodeWithText("Lose weight").assertExists()
+        composeRule.onNodeWithText("6 lb to lose").assertExists()
+        composeRule.onNodeWithText("On track. $summary").assertExists()
+        // "50% there", never a bare "of target" that could be read as the metric itself.
         composeRule.onNodeWithContentDescription("50% of the way to your goal").assertExists()
-        composeRule.onNodeWithText("of the way there", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("there", useUnmergedTree = true).assertExists()
         (strings(unmerged = false) + strings(unmerged = true)).forEach { assertFalse(it, it.contains("of target") || it.contains("of your target")) }
         composeRule.onNodeWithText("this week", substring = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("this week", substring = true).assertDoesNotExist()
@@ -282,7 +287,7 @@ class GoalCardRingTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // glyphs are really measured
     @Config(qualifiers = "w360dp-h2000dp")
-    fun outcomeCaption_neverCrossesTheRingStroke_at100And200PercentText() {
+    fun outcomeWords_neverCrossTheRingStroke_at100And200PercentText() {
         var scale by mutableFloatStateOf(1f)
         val weight = Goal("g", GoalType.WEIGHT_LOSS, targetValue = 6.0, baselineValue = 80.0, startEpochDay = today - 7, targetEpochDay = today + 21)
         showGoalCardAt(MainUiState(activeGoal = weight, goalProgress = GoalProgress(fraction = 0.5, timeFraction = 0.25, onTrack = true, summary = "3.0 of 6 lb down, 3 wk left"))) { scale }
@@ -291,10 +296,9 @@ class GoalCardRingTest {
             scale = fontScale
             composeRule.waitForIdle()
             val ring = ringBounds()
-            val caption = drawnBounds("of the way there")
+            val caption = drawnBounds("there")
             assertTrue("at ${fontScale}x: caption $caption is really measured", caption.width > 0f && caption.height > 0f)
-            // "of the way there" is wider than the ring's inner circle, so it sits under the ring.
-            assertTrue("at ${fontScale}x: caption $caption, ring $ring", insideTheStroke(caption, ring) || underTheRing(caption, ring))
+            assertTrue("at ${fontScale}x: caption $caption, ring $ring", insideTheStroke(caption, ring))
             assertTrue("at ${fontScale}x: numeral ${drawnBounds("50%")}, ring $ring", insideTheStroke(drawnBounds("50%"), ring))
         }
     }
@@ -321,8 +325,8 @@ class GoalCardRingTest {
         val sleep = Goal("g", GoalType.SLEEP_RECOVERY, targetValue = 10.0, baselineValue = null, startEpochDay = today, targetEpochDay = today + 28)
         showGoalCard(MainUiState(activeGoal = sleep, goalProgress = GoalEngine.progress(sleep, emptyList(), today)))
 
-        composeRule.onNodeWithText("On track").assertDoesNotExist()
-        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
+        composeRule.onNodeWithText("On track", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Import your WHOOP export with sleep performance from the last 7 days.").assertExists()
     }
 
@@ -330,7 +334,8 @@ class GoalCardRingTest {
     fun pausedSleepGoalWithoutReadings_keepsItsRelativeTarget() {
         val paused = Goal("g", GoalType.SLEEP_RECOVERY, 13.333, null, today, today + 21, GoalStatus.PAUSED)
         showGoalCard(MainUiState(pausedGoal = paused))
-        composeRule.onNodeWithText("Paused · Sleep better · about 13% above your starting average").assertExists()
+        composeRule.onNodeWithText("Sleep better").assertExists()
+        composeRule.onNodeWithText("Paused. About 13% above your starting average").assertExists()
         composeRule.onNodeWithText("Resume").assertExists()
     }
 
@@ -347,7 +352,7 @@ class GoalCardRingTest {
             }
         }
 
-        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Sleep better").performClick()
         composeRule.onNodeWithText("About 13% above your starting average").assertExists()
         composeRule.onNodeWithText("85%", substring = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Raise the target").performClick()
@@ -375,7 +380,7 @@ class GoalCardRingTest {
             }
         }
 
-        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Get fitter").performClick()
         composeRule.onNodeWithText("one more than your usual 2", substring = true).assertExists()
         composeRule.onNodeWithText("your own recent average", substring = true).assertExists()
         composeRule.onNodeWithText("sample data", substring = true, ignoreCase = true, useUnmergedTree = true).assertDoesNotExist()
@@ -386,31 +391,99 @@ class GoalCardRingTest {
         val goal = Goal("g", GoalType.WEIGHT_LOSS, 4.0, null, today, today + 28)
         showGoalCard(MainUiState(activeGoal = goal, goalProgress = GoalEngine.progress(goal, emptyList(), today)))
 
-        composeRule.onNodeWithText("On track").assertDoesNotExist()
-        composeRule.onNodeWithText("Keep going").assertDoesNotExist()
-        composeRule.onNodeWithText("In Insights, choose Add a result to log your weight.").assertExists()
+        composeRule.onNodeWithText("On track", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Keep going", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("In Insights, open Lab results and body to log your weight.").assertExists()
     }
 
     @Test
-    fun noGoal_theHeroHoldsExactlyOnePrimaryButton_thatOpensTheWizard() {
+    fun aGoalJustMeasured_withNothingGainedYet_showsNoRing_ratherThanAZero() {
+        val weight = Goal("g", GoalType.WEIGHT_LOSS, targetValue = 6.0, baselineValue = 80.0, startEpochDay = today - 7, targetEpochDay = today + 21)
+        val up = GoalEngine.progress(weight, listOf(MetricReading(MetricType.WEIGHT, 80.5, LocalDate.ofEpochDay(today))), today)
+        showGoalCard(MainUiState(activeGoal = weight, goalProgress = up))
+
+        composeRule.onNodeWithText("lb up since your goal started", substring = true).assertExists()
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(OneShotKey), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onNodeWithText("0%", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    // --- What can be done with a goal ---
+
+    @Test
+    fun noGoal_theCardHoldsExactlyOneButton_thatOpensTheWizard() {
         val opened = mutableListOf<GoalPreset?>()
         showGoalCard(MainUiState(), onOpenWizard = { opened += it })
 
-        composeRule.onNodeWithText("One focused goal shapes your week").assertExists()
+        composeRule.onNodeWithText("Pick one goal").assertExists()
         composeRule.onAllNodes(buttons).assertCountEquals(1)
-        composeRule.onNodeWithText("Set one focused goal").performClick()
+        composeRule.onNodeWithText("Choose a goal").performClick()
         // A fresh wizard, not pre-selected on any preset.
         assertEquals(listOf<GoalPreset?>(null), opened)
     }
 
     @Test
-    fun pausedGoal_resumeIsThePrimaryAction() {
+    fun aPausedGoal_isResumed_orReplacedByANewOne() {
         val resumed = mutableListOf<String>()
+        val opened = mutableListOf<GoalPreset?>()
         val paused = fitness(3.0).copy(id = "paused", status = GoalStatus.PAUSED)
-        showGoalCard(MainUiState(pausedGoal = paused), onResume = { resumed += it })
+        showGoalCard(MainUiState(pausedGoal = paused), onOpenWizard = { opened += it }, onResume = { resumed += it })
 
-        composeRule.onNodeWithText("Paused", substring = true).assertExists()
+        composeRule.onNodeWithText("Paused. 3 training sessions a\u00a0week").assertExists()
         composeRule.onNodeWithText("Resume").performClick()
+        composeRule.onNodeWithText("Set a new goal").performClick()
         assertEquals(listOf("paused"), resumed)
+        assertEquals(listOf<GoalPreset?>(null), opened)
+    }
+
+    @Test
+    fun changeGoal_opensTheWizardOnTheGoalsOwnPreset() {
+        val opened = mutableListOf<GoalPreset?>()
+        showGoalCard(MainUiState(activeGoal = fitness(3.0)), onOpenWizard = { opened += it })
+        composeRule.onNodeWithText("Change goal").performClick()
+        assertEquals(listOf<GoalPreset?>(GoalPreset.GET_FITTER), opened)
+    }
+
+    @Test
+    fun retireGoal_asksFirst_andBackingOutKeepsTheGoal() {
+        val retired = mutableListOf<String>()
+        showGoalCard(MainUiState(activeGoal = fitness(3.0)), onAbandon = { retired += it })
+
+        composeRule.onNodeWithText("Retire goal").performClick()
+        composeRule.onNodeWithText("Retire this goal?").assertExists()
+        composeRule.onNodeWithText("Your plan stops leaning toward it. Everything you've done and logged stays.").assertExists()
+        composeRule.onNodeWithText("Keep it").performClick()
+        composeRule.onNodeWithText("Retire this goal?").assertDoesNotExist()
+        assertEquals(emptyList<String>(), retired)
+
+        composeRule.onNodeWithText("Retire goal").performClick()
+        composeRule.onNode(hasText("Retire goal") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("g"), retired)
+        composeRule.onNodeWithText("Retire this goal?").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // glyphs are really measured
+    @Config(qualifiers = "w411dp-h900dp-xhdpi")
+    fun atNormalText_noStateIsTallerThan160dp() {
+        val sleep = Goal("g", GoalType.SLEEP_RECOVERY, targetValue = 10.0, baselineValue = 78.0, startEpochDay = today - 7, targetEpochDay = today + 21)
+        val nights = (0..6).map { MetricReading(MetricType.SLEEP_PERFORMANCE, 82.0, LocalDate.ofEpochDay(today - it)) }
+        val restingHr = (0..6).map { MetricReading(MetricType.RESTING_HEART_RATE, 60.5, LocalDate.ofEpochDay(today - it)) }
+        val states = mapOf(
+            "no goal" to MainUiState(),
+            "paused" to MainUiState(pausedGoal = fitness(3.0)),
+            "habit with context" to MainUiState(activeGoal = fitness(3.0), goalProgress = GoalEngine.progress(fitness(3.0), restingHr, today, trainingSessionsThisWeek = 2)),
+            "sleep" to MainUiState(activeGoal = sleep, goalProgress = GoalEngine.progress(sleep, nights, today), signals = SignalEngine.signals(nights)),
+            "sleep, no new night" to MainUiState(activeGoal = sleep, goalProgress = GoalEngine.progress(sleep, emptyList(), today)),
+        )
+        var shown by mutableStateOf(MainUiState())
+        composeRule.setContent {
+            SpartanTheme { Box(Modifier.width(371.dp).testTag("card")) { GoalCard(shown, LocalDate.now(), onOpenWizard = {}, onAbandon = {}, onResume = {}) } }
+        }
+        for ((name, state) in states) {
+            shown = state
+            composeRule.waitForIdle()
+            val height = with(composeRule.density) { composeRule.onNodeWithTag("card").fetchSemanticsNode().size.height.toDp() }
+            assertTrue("$name is $height tall", height <= 160.dp)
+        }
     }
 }

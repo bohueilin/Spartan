@@ -365,108 +365,108 @@ class RuleBasedRecommendationSource(
 
     // --- activity builders ---------------------------------------------------
     private fun lowRecoveryBlock(r: ReadinessSnapshot, day: Long): List<DailyActivity> = listOf(
-        activity(day, "mobility", "10-minute mobility flow", ActivityCategory.MOBILITY,
+        activity(day, "mobility", "Loosen hips and shoulders", ActivityCategory.MOBILITY,
             ActivityPriority.REQUIRED, RuleIds.LOW_RECOVERY, MetricType.RECOVERY_SCORE,
-            why = "Your recovery is low today, so gentle movement supports blood flow without adding strain.",
-            steps = listOf("Move through hips, ankles, thoracic spine and shoulders.",
-                "Slow, controlled reps — no forcing end range.", "Breathe easily throughout."),
+            why = "Gentle movement suits a lower-recovery day.",
+            steps = listOf("Move your hips, ankles, upper back and shoulders.",
+                "Go slowly, and never force a stretch.", "Breathe easily throughout."),
             minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.MORNING,
             note = "Keep it comfortable. Stop and rest if anything is painful."),
-        activity(day, "zone2-walk", "15-minute easy walk", ActivityCategory.ZONE2,
+        activity(day, "zone2-walk", "Take an easy walk", ActivityCategory.ZONE2,
             ActivityPriority.RECOMMENDED, RuleIds.LOW_RECOVERY, MetricType.RECOVERY_SCORE,
-            why = "Easy Zone 2 movement aids recovery far better than intense training on a low-recovery day.",
-            steps = listOf("Walk at a conversational pace.", "Nose-breathe if you can.",
-                "Keep effort easy — you should be able to talk."),
+            why = "An easy walk keeps you moving without adding strain.",
+            steps = listOf("Walk at a pace where you could chat.", "Breathe through your nose if that feels easy.",
+                "Keep it easy from start to finish."),
             minutes = 15, intensity = Intensity.EASY, time = TimeOfDay.MIDDAY,
-            note = "Skip hard training today; prioritize sleep tonight."),
+            note = "Skip hard training today, and make time for sleep tonight."),
     )
 
     private fun balancedSession(r: ReadinessSnapshot, day: Long): List<DailyActivity> = listOf(
-        activity(day, "zone2", "25-minute Zone 2 session", ActivityCategory.ZONE2,
+        activity(day, "zone2", "Steady cardio", ActivityCategory.ZONE2,
             ActivityPriority.RECOMMENDED, RuleIds.GOOD_RECOVERY_GREENLIGHT, MetricType.RECOVERY_SCORE,
-            why = "Recovery is in a balanced range — steady aerobic work builds your base without overreaching.",
-            steps = listOf("Choose walking, cycling, or rowing.", "Hold an easy, conversational pace.",
+            why = "Your recovery suits a steady, moderate effort today.",
+            steps = listOf("Choose walking, cycling or rowing.", "Hold a pace where you can still talk.",
                 "Finish feeling like you could keep going."),
             minutes = 25, intensity = Intensity.MODERATE, time = TimeOfDay.AFTERNOON, note = null),
     )
 
     /** The day's only session when a vital is outside the user's usual on a good-recovery day. */
     private fun easyCheckInSession(day: Long): DailyActivity = activity(day, "zone2-walk",
-        "15-minute easy walk", ActivityCategory.ZONE2, ActivityPriority.RECOMMENDED,
+        "Take an easy walk", ActivityCategory.ZONE2, ActivityPriority.RECOMMENDED,
         RuleIds.CONCERNING_VITAL_EASY, MetricType.RECOVERY_SCORE,
-        why = "A reading is outside your usual range today, so easy movement keeps you active without adding strain.",
-        steps = listOf("Walk at a conversational pace.", "Keep effort easy — you should be able to talk.",
+        why = "A reading is outside your usual range, so today stays easy.",
+        steps = listOf("Walk at a pace where you could chat.", "Keep it easy from start to finish.",
             "Stop and rest if you feel unwell."),
         minutes = 15, intensity = Intensity.EASY, time = TimeOfDay.MIDDAY,
         note = "Skip hard training today and notice how you feel.")
 
     private fun greenlight(r: ReadinessSnapshot, day: Long): List<DailyActivity> = listOf(
-        activity(day, "strength", "35-minute strength session", ActivityCategory.STRENGTH,
+        activity(day, "strength", "Strength session", ActivityCategory.STRENGTH,
             ActivityPriority.RECOMMENDED, RuleIds.GOOD_RECOVERY_GREENLIGHT, MetricType.RECOVERY_SCORE,
-            why = "You're primed today — a good window for a quality strength session with a little progression.",
-            steps = listOf("Warm up 5 minutes.", "3–4 compound movements, clean form.",
-                "Leave 2–3 reps in reserve on each set."),
+            why = "Your recovery is high, so today suits a harder session.",
+            steps = listOf("Warm up for 5 minutes.", "Do 3 or 4 full-body lifts with good form.",
+                "End each set while you could still do 2 or 3 more."),
             minutes = 35, intensity = Intensity.HARD, time = TimeOfDay.AFTERNOON,
-            note = "Progress gradually. Stop or scale down if form breaks or pain appears."),
+            note = "Add weight gradually. Stop or scale back if your form slips or anything hurts."),
     )
 
     private fun activeRecovery(day: Long): DailyActivity = activity(day, "stretch",
-        "10-minute stretch and reset", ActivityCategory.MOBILITY, ActivityPriority.RECOMMENDED,
+        "Stretch and reset", ActivityCategory.MOBILITY, ActivityPriority.RECOMMENDED,
         RuleIds.HIGH_STRAIN_LOW_RECOVERY, MetricType.DAY_STRAIN,
         why = "A gentle stretch gives you a lighter option today.",
-        steps = listOf("Light full-body stretching.", "Optional easy walk instead of intensity.",
-            "Hydrate and refuel with protein."),
+        steps = listOf("Stretch your whole body lightly.", "If you want more, take an easy walk.",
+            "Drink some water and have a snack."),
         minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.ANYTIME, note = null)
 
     private fun sleepHygiene(r: ReadinessSnapshot, day: Long): DailyActivity = activity(day, "winddown",
-        "Sleep wind-down routine", ActivityCategory.SLEEP, ActivityPriority.RECOMMENDED,
+        "Wind down for sleep", ActivityCategory.SLEEP, ActivityPriority.RECOMMENDED,
         RuleIds.POOR_SLEEP, MetricType.SLEEP_PERFORMANCE,
-        why = "Your recent sleep is below target — a consistent wind-down helps you fall asleep faster and sleep deeper.",
-        steps = listOf("Set a caffeine cutoff by early afternoon.", "Dim screens 60 minutes before bed.",
-            "Aim for a consistent bedtime tonight.", "Keep the room cool and dark."),
+        why = "Recent sleep fell short of your need. A calm evening can help.",
+        steps = listOf("Dim your screens an hour before bed.", "Keep the room cool and dark.",
+            "Aim for your usual bedtime.", "Skip caffeine after early afternoon."),
         minutes = 20, intensity = Intensity.REST, time = TimeOfDay.EVENING, note = null)
 
     // The HRV delta carries no count of prior nights. It can't establish a personal usual.
     private fun breathwork(day: Long): DailyActivity = activity(day, "breathing",
-        "5-minute breathing protocol", ActivityCategory.BREATHWORK, ActivityPriority.RECOMMENDED,
+        "Breathe slowly", ActivityCategory.BREATHWORK, ActivityPriority.RECOMMENDED,
         RuleIds.LOW_HRV_TREND, MetricType.HRV_RMSSD,
         why = "Slow breathing gives you a few quiet minutes to wind down tonight.",
-        steps = listOf("Sit comfortably.", "Inhale 4 seconds, exhale 6 seconds.",
-            "Repeat for 5 minutes, relaxing the shoulders."),
+        steps = listOf("Sit comfortably.", "Breathe in for 4 seconds and out for 6.",
+            "Repeat for 5 minutes and let your shoulders drop."),
         minutes = 5, intensity = Intensity.REST, time = TimeOfDay.EVENING, note = null)
 
     private fun rhrCheckIn(r: ReadinessSnapshot, day: Long): DailyActivity = activity(day, "hydrate-rest",
-        "Hydration and easy-day check-in", ActivityCategory.HYDRATION, ActivityPriority.RECOMMENDED,
+        "Drink water and take it easy", ActivityCategory.HYDRATION, ActivityPriority.RECOMMENDED,
         RuleIds.ELEVATED_RHR_TREND, MetricType.RESTING_HEART_RATE,
         why = if (!r.isStale && r.rhrBaselineDays >= SignalEngine.MIN_BASELINE_DAYS) {
-            "Resting heart rate is above your usual — a good cue to hydrate, ease intensity, and check how you slept."
+            "Resting heart rate is above your usual, so ease off a little today."
         } else {
             "Take a moment to check how you slept and how you feel today."
         },
-        steps = listOf("Front-load water this morning.", "Keep training easy today.",
-            "If you feel unwell, rest and monitor how you feel."),
+        steps = listOf("Drink a glass or two of water this morning.", "Keep any training easy today.",
+            "If you feel unwell, rest and notice how you feel."),
         minutes = 5, intensity = Intensity.REST, time = TimeOfDay.MORNING, note = null)
 
     private fun quickWin(day: Long): DailyActivity = activity(day, "quickwin",
-        "5-minute movement snack", ActivityCategory.MOVEMENT, ActivityPriority.OPTIONAL,
+        "Move for 5 minutes", ActivityCategory.MOVEMENT, ActivityPriority.OPTIONAL,
         RuleIds.MISSED_GOAL, null,
-        why = "You missed yesterday's goal — a tiny, achievable win rebuilds momentum with zero pressure.",
-        steps = listOf("Do 5 minutes of anything: a walk, mobility, or light bodyweight moves.",
+        why = "Five easy minutes is plenty to get going again.",
+        steps = listOf("Do anything light: a short walk, a stretch or a few easy moves.",
             "The only goal is to start."),
         minutes = 5, intensity = Intensity.EASY, time = TimeOfDay.ANYTIME, note = null)
 
     private fun painDeload(day: Long): DailyActivity = activity(day, "pain-deload",
         "Gentle, pain-free movement only", ActivityCategory.RECOVERY, ActivityPriority.REQUIRED,
         RuleIds.PAIN_DELOAD, null,
-        why = "You flagged pain — today is for gentle, comfortable movement while your body recovers.",
+        why = "You flagged pain, so today is for gentle, comfortable movement.",
         steps = listOf("Choose only pain-free ranges and light effort.", "Skip anything that aggravates the area."),
         minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.ANYTIME,
         note = "If pain is sharp, worsening, or persistent, consider seeing a qualified clinician.")
 
     private fun hydration(day: Long): DailyActivity = activity(day, "hydration",
-        "Hydration reminder", ActivityCategory.HYDRATION, ActivityPriority.OPTIONAL,
+        "Drink a glass of water", ActivityCategory.HYDRATION, ActivityPriority.OPTIONAL,
         RuleIds.HYDRATION_BASELINE, MetricType.RECOVERY_SCORE,
-        why = "Steady hydration supports recovery, HRV, and how you feel through the day.",
+        why = "Staying hydrated supports how you feel through the day.",
         steps = listOf("Drink a glass of water now.", "Keep water nearby and sip through the day."),
         minutes = 1, intensity = Intensity.REST, time = TimeOfDay.ANYTIME, note = null)
 
@@ -480,10 +480,10 @@ class RuleBasedRecommendationSource(
         val hours = bedtime.sleepHours
         val why = when {
             bedtime.fromUserBedtime ->
-                "Your own bedtime from your plan settings — a steady bedtime is one of the strongest sleep habits."
+                "Your own bedtime, from your plan settings. A steady bedtime is a good habit to keep."
             hours != null && bedtime.debtHours >= 0.25 ->
-                "Gives you about ${formatHoursMinutes(hours)} of sleep — your estimated need, which already counts recent short nights."
-            hours != null -> "Gives you about ${formatHoursMinutes(hours)} of sleep — your estimated need."
+                "Gives you about ${formatHoursMinutes(hours)} of sleep, your estimated need. It already counts recent short nights."
+            hours != null -> "Gives you about ${formatHoursMinutes(hours)} of sleep, your estimated need."
             else -> "A steady bedtime helps protect tomorrow's recovery."
         }
         return activity(day, "sleep-anchor", "In bed by ${clock(bedtime.lightsOutMinute, use24HourClock)}",
@@ -503,23 +503,23 @@ class RuleBasedRecommendationSource(
         val preset = GoalPreset.forGoalType(goalType) ?: return null
         val lead = "Part of your ${preset.label} goal:"
         return when (preset) {
-            GoalPreset.SLEEP_BETTER -> activity(day, "winddown", "Sleep wind-down routine", ActivityCategory.SLEEP,
+            GoalPreset.SLEEP_BETTER -> activity(day, "winddown", "Wind down for sleep", ActivityCategory.SLEEP,
                 ActivityPriority.RECOMMENDED, RuleIds.GOAL_FOCUS, MetricType.SLEEP_PERFORMANCE,
-                why = "$lead a consistent wind-down helps you fall asleep faster and sleep deeper.",
-                steps = listOf("Dim screens 45 minutes before lights-out.", "Keep the room cool and dark.",
-                    "Same bedtime as last night, give or take 30 minutes."),
+                why = "$lead a calm, regular end to the day.",
+                steps = listOf("Dim your screens 45 minutes before lights-out.", "Keep the room cool and dark.",
+                    "Keep to last night's bedtime, give or take 30 minutes."),
                 minutes = 20, intensity = Intensity.REST, time = TimeOfDay.EVENING, note = null)
-            GoalPreset.FEEL_STEADIER -> activity(day, "breathing", "5-minute breathing protocol", ActivityCategory.BREATHWORK,
+            GoalPreset.FEEL_STEADIER -> activity(day, "breathing", "Breathe slowly", ActivityCategory.BREATHWORK,
                 ActivityPriority.RECOMMENDED, RuleIds.GOAL_FOCUS, MetricType.HRV_RMSSD,
-                why = "$lead slow, exhale-led breathing is a simple daily way to practice downshifting.",
-                steps = listOf("Sit comfortably.", "Inhale 4 seconds, exhale 6 seconds.",
-                    "Repeat for 5 minutes, relaxing the shoulders."),
+                why = "$lead slow breathing is a simple way to settle.",
+                steps = listOf("Sit comfortably.", "Breathe in for 4 seconds and out for 6.",
+                    "Repeat for 5 minutes and let your shoulders drop."),
                 minutes = 5, intensity = Intensity.REST, time = TimeOfDay.EVENING, note = null)
-            GoalPreset.RECOVER_WELL -> activity(day, "mobility", "10-minute mobility flow", ActivityCategory.MOBILITY,
+            GoalPreset.RECOVER_WELL -> activity(day, "mobility", "Loosen hips and shoulders", ActivityCategory.MOBILITY,
                 ActivityPriority.RECOMMENDED, RuleIds.GOAL_FOCUS, MetricType.RECOVERY_SCORE,
-                why = "$lead gentle range-of-motion work supports recovery without adding load.",
-                steps = listOf("Move through hips, ankles, upper back, and shoulders.",
-                    "Slow, controlled reps — never force the end range."),
+                why = "$lead easy movement without adding strain.",
+                steps = listOf("Move your hips, ankles, upper back and shoulders.",
+                    "Go slowly, and never force a stretch."),
                 minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.MORNING,
                 note = "Keep it comfortable. Stop and rest if anything is painful.")
             GoalPreset.GET_FITTER -> null
@@ -534,10 +534,10 @@ class RuleBasedRecommendationSource(
     }
 
     private fun staleFallback(day: Long): DailyActivity = activity(day, "connect-whoop",
-        "Ease in with a mobility flow", ActivityCategory.MOBILITY, ActivityPriority.RECOMMENDED,
+        "Ease in with gentle movement", ActivityCategory.MOBILITY, ActivityPriority.RECOMMENDED,
         RuleIds.STALE_DATA_FALLBACK, MetricType.RECOVERY_SCORE,
         why = "Here’s an easy option while you wait for a new cycle.",
-        steps = listOf("10 minutes of easy mobility.", "Move gently within a comfortable range."),
+        steps = listOf("Move easily for 10 minutes.", "Stay within a comfortable range."),
         minutes = 10, intensity = Intensity.EASY, time = TimeOfDay.ANYTIME, note = null)
 
     /**
@@ -563,7 +563,7 @@ class RuleBasedRecommendationSource(
         return activity(day, "clinician", "Check in with how you feel", ActivityCategory.RECOVERY,
             ActivityPriority.REQUIRED, RuleIds.CLINICIAN_REFERRAL, metric,
             why = "One or more of $readings is outside your usual range. This is not a diagnosis, and one reading is not a conclusion.",
-            steps = listOf("Notice how you feel today — energy, sleep, anything unusual.",
+            steps = listOf("Notice how you feel today: energy, sleep, anything unusual.",
                 "Rest and take it easy today.",
                 "If readings stay unusual or you have symptoms, consider consulting a qualified clinician."),
             minutes = 2, intensity = Intensity.REST, time = TimeOfDay.MORNING,

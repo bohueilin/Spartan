@@ -9,8 +9,8 @@ build offers a sample day, an on-device WHOOP file import and a way to start wit
 | --- | --- | --- |
 | Full app UI | ✅ Emulator or device (Paths A–C below) | Needs one Xcode pass (see the iOS section) |
 | Shared coaching core (rules, safety, CSV parser, video library, CoachingGym) | ✅ `./gradlew :app:testDebugUnitTest` — the full suite | ✅ `swift run SpartanChecks` — the full suite, no Xcode needed |
-| Real WHOOP data via CSV import | ✅ In-app (Connections screen) | Domain layer ported; UI wiring lands with the Xcode pass |
-| Follow-along training videos | ✅ Activity cards and optional video guides in Metric Detail | Library ported (9 verified videos); UI wiring pending |
+| Real WHOOP data via CSV import | ✅ In-app (WHOOP data page) | Domain layer ported; UI wiring lands with the Xcode pass |
+| Follow-along training videos | ✅ In a step’s sheet on Today and on a reading’s page | Library ported (9 verified videos); UI wiring pending |
 
 See the [Android build report](ANDROID_BUILD_REPORT.md#validation) for Android test results.
 
@@ -22,30 +22,30 @@ behavior differs between platforms, that's a bug — the dual test suites exist 
 
 Spartan is an independent general-wellness planner for people using WHOOP exports.
 Choose **Explore a sample day** to walk through the app. The sample label stays on
-screens with example readings. Add optional details later in **You → Edit profile**.
+screens with example readings. Add optional details later under **You → Edit**.
 
 | Screen | Where | Check |
 | --- | --- | --- |
-| Daily plan | Today | Recovery word, number, ring and source, plan reason, activities, snooze, undo and debrief |
-| Trends | Insights | Today, Week and Month filters, one signal with its own history, chart summary and Metric Detail |
-| Goal | Progress | Goal, last seven days with sample counts, weekly review and consistency |
-| Profile | You | Photo or initials, personal goal and grouped settings |
-| Preferences | You → Plan → Plan settings | Time available, sleep window and activities to avoid |
-| Sources | You → Data | Consent, CSV import, status, disconnect and the optional debug-only personal sign-in |
-| Local data | You → Privacy | Export preview, Android share chooser, cancel and erase |
+| Daily plan | Today | The sun’s height against your usual, the zone word, “Why?”, the steps in order, one step’s sheet (video, later, skip), undo, the debrief and tonight’s bedtime |
+| Readings | Insights | The headline matches the rows. Open a row for its number, usual range, Week and Month chart and what fits today |
+| Goal and week | Progress | Seven days, one goal, the weekly check-in when it is due, the weekly review and the weekly plan |
+| Profile | You → Edit | Name, photo or initials, height, age and sex, all optional |
+| Preferences | You → Plan settings | Time available, sleep window and activities to avoid |
+| Sources | You → WHOOP data | What is in use, import, what Spartan reads, removal and the optional debug-only personal sign-in |
+| Local data | You → Privacy | What the export holds, Android share chooser, cancel and delete |
 | Widget | Android home screen → Widgets → Spartan | Today’s next activity and the source of a current verdict |
-| Notifications | You → Plan → Reminders | Plan summaries, exercise and logging are separate choices. Android controls delivery. |
+| Notifications | You → Reminders | Plan summaries, exercise and logging are separate choices, and each applies as soon as it is changed. Android controls delivery. |
 
 ### Use a WHOOP export without credentials
 
 Unzip your export on a device you trust. Use **Import my WHOOP export** on first launch
-or **You → Data → Import WHOOP export** later. In either case,
+or **You → WHOOP data** later. In either case,
 select the relevant CSV files in the Android document picker. Use a synthetic export on a shared emulator.
 Check the accepted day count and date range. A pending cycle should stay pending.
 Once the provider scores it, import the updated data to see the completed verdict.
 
 Removing an import stops using its raw cycles and workouts. Recorded history stays local.
-Use **You → Privacy → Delete local data** to erase that history. After deletion the next
+Use **You → Privacy → Delete my data** to erase that history. After deletion the next
 profile starts empty. The app requires an explicit choice to use sample data again.
 
 For local setup and acceptance of optional automatic sync, see [Personal WHOOP sync](ANDROID_PERSONAL_SYNC.md).
@@ -68,9 +68,9 @@ Homebrew JDK on this path.
 4. **Create an emulator** — *Tools → Device Manager → Add a new device (+)* → pick a **Pixel 7**
    (any Pixel is fine) → choose a system image, **API 34 or 35, arm64** → Finish.
 5. **Run** — select the device in the toolbar and press **Run ▶**.
-6. **First launch** — Choose **Explore a sample day**. Open the highlighted activity
-   to see its steps. Tap the separate circle to complete it. The counter and weekly
-   summary should update. On Android 13 and later, enabling reminders requests permission.
+6. **First launch** — Choose **Explore a sample day**. Open the raised step with
+   **See the steps**. Tap the separate circle to complete it. The count on Today and the
+   week on Progress should update. On Android 13 and later, enabling reminders requests permission.
 
 ## Path B: pure command line (no Android Studio)
 
@@ -123,7 +123,7 @@ Set `ANDROID_HOME` to your installed Android SDK. If your local `local.propertie
    adb shell am start -a android.intent.action.VIEW -d "spartan://today" com.spartan
    ```
 
-   `spartan://connections` deep-links to the Connections screen the same way.
+   `spartan://connections` opens the WHOOP data page the same way.
 
 ## Path C: physical Android device
 
@@ -184,13 +184,13 @@ cd ios/SpartanKit && swift run SpartanChecks
 
 ## Inspecting and tweaking the UI
 
-- **Screens** live in `app/src/main/java/com/spartan/ui/screens/` — `CheckInScreen.kt` (hero),
-  `InsightsScreen.kt`, `ProgressScreen.kt`, `YouScreen.kt`, `PlanSettingsScreens.kt`,
-  `MetricDetailScreen.kt`, `ConnectionsScreen.kt` and `Screens.kt`.
-  Navigation lives in `ui/navigation/SpartanRoot.kt` and the
-  home-screen widget in `ui/widget/NextActivityWidget.kt`.
-- **Design tokens** (colors, readiness bands, spacing) are in `ui/theme/Tokens.kt` and
-  `ui/theme/Theme.kt` — edit here for app-wide visual changes.
+- **Screens** live in `app/src/main/java/com/spartan/ui/screens/`. Today is `CheckInScreen.kt`
+  with `TodayHero.kt`, `TodayPath.kt` and `ActivitySheet.kt`; the other tabs are
+  `InsightsScreen.kt`, `ProgressScreen.kt` and `YouScreen.kt`. Navigation lives in
+  `ui/navigation/SpartanRoot.kt` and the home-screen widget in `ui/widget/NextActivityWidget.kt`.
+- **Design tokens** are in `ui/theme/Theme.kt` (colors), `Tokens.kt` (space, corners, motion),
+  `Typography.kt` and `Scene.kt` (skies and hills). Shared parts are in `ui/components/`.
+  Start with the [design system](DESIGN_SYSTEM.md).
 - **Compose previews** (Android Studio only): open a screen file and use the Split/Design pane.
   `ui/screens/FontScalePreviews.kt` renders the check-in at **1.0×, 1.5×, and 2.0× font scale** —
   the fastest way to check large-text behavior without a device.
@@ -198,19 +198,19 @@ cd ios/SpartanKit && swift run SpartanChecks
   *Settings → Display → Dark theme*.
 - **Font scale on device**: *Settings → Display → Display size and text* — drag Font size up and
   watch the layouts reflow.
-- **TalkBack**: *Settings → Accessibility → TalkBack* — the ring, cards, and menus all carry
-  content descriptions (see `docs/ACCESSIBILITY.md`).
+- **TalkBack**: *Settings → Accessibility → TalkBack* — [ACCESSIBILITY.md](ACCESSIBILITY.md) has a
+  script for walking each screen.
 - **Diagnostics screen**: in debug builds only, *You → Diagnostics* shows the operational
   log (scheduling decisions, worker runs) — useful for understanding why a reminder fired.
 
 ## Quick verification checklist
 
 - [ ] Onboarding shows the general-wellness disclaimer. Confirm the source label matches the displayed data.
-- [ ] On a completed day, Today and Metric Detail agree on the latest reading. A missing night stays unscored.
+- [ ] On a completed day, Today and the Recovery page agree on the latest reading. A missing night stays unscored.
 - [ ] Check an action, open a training debrief, undo a skip and verify a snooze time.
 - [ ] Compare a chart’s dates, unit and usual band with the TalkBack description.
-- [ ] Test the filters on a compact phone at 200% font scale. Turn off animations and confirm final states appear immediately.
-- [ ] Confirm Progress shows the selected goal and explains which days count toward each average.
+- [ ] Open every tab on a compact phone at 200% font scale. Turn off animations and confirm final states appear immediately.
+- [ ] Confirm Progress shows the selected goal and marks the days with a completed action.
 - [ ] Cancel, save, replace and remove a photo. Check that the gallery originals remain.
 - [ ] Decline notifications and verify the planner still works. Separately opt in and check that a plan notification opens Today.
 - [ ] Cancel sharing in Privacy. Only test confirmed deletion with disposable data.
@@ -225,6 +225,6 @@ cd ios/SpartanKit && swift run SpartanChecks
   AVD and recreate it with the `arm64-v8a` image from Path B step 3.
 - **First build is slow** — Gradle downloads the whole dependency tree once (several minutes).
   Later builds are incremental. Keep `--no-daemon` and run tasks one at a time.
-- **Want a clean slate** — On a disposable test profile, use You → Privacy → *Delete local data*.
+- **Want a clean slate** — On a disposable test profile, use You → Privacy → *Delete my data*.
   Keep existing installations with personal data intact. If an update reports a signing mismatch,
   stop and check the signing key before continuing.

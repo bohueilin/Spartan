@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-private val EVENING_TIME = LocalTime.of(18, 0)
+internal val EVENING_TIME = LocalTime.of(18, 0)
 
 /** One optional evening reminder for today's open recommended or required activities. */
 @HiltWorker
