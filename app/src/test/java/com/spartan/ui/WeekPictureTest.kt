@@ -1,5 +1,10 @@
 package com.spartan.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -16,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.ui.components.WeekPicture
 import com.spartan.ui.theme.SpartanTheme
+import com.spartan.ui.theme.weekBlockColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,7 +68,10 @@ class WeekPictureTest {
     private fun show(days: List<Boolean>, fontScale: Float = 1f) {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                SpartanTheme { WeekPicture(days, today) }
+                SpartanTheme {
+                    val block = weekBlockColors(dark = false, calm = false)
+                    Box(Modifier.background(block.fill).padding(horizontal = 20.dp)) { WeekPicture(days, today, block) }
+                }
             }
         }
         composeRule.waitForIdle()
@@ -111,13 +120,17 @@ class WeekPictureTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels; the legacy canvas draws nothing
-    fun aDoneDay_isACheckOnADisc_andAnyOtherAnEmptyRing() {
+    fun aDoneDay_isACheckOnATile_andAnyOtherAnEmptyOutline() {
         show(listOf(true, false, true, false, false, false, true))
         val image = draw()
 
-        // The first mark starts at the 20dp gutter and today's ends at the opposite one, all 24dp down.
-        val centres = (0..5).map { 34.5f + it * 55f } + 371f
-        fun colours(mark: Int) = (-7..7).flatMap { dy -> (-7..7).map { dx -> image.getPixel(((centres[mark] + dx) * 2).toInt(), (24 + dy) * 2) } }.toSet()
+        // Seven equal tiles, 6dp apart, inside the 20dp gutters. All end 72dp down; today's is the taller.
+        val tile = (image.width / 2 - 40 - 6 * 6) / 7f
+        fun colours(mark: Int): Set<Int> {
+            val x = 20 + mark * (tile + 6) + tile / 2
+            val y = if (mark == 6) 36 else 44
+            return (-7..7).flatMap { dy -> (-7..7).map { dx -> image.getPixel(((x + dx) * 2).toInt(), (y + dy) * 2) } }.toSet()
+        }
         for (done in listOf(0, 2, 6)) assertTrue("day $done has no check: ${contrast(colours(done))}", contrast(colours(done)) >= 3.0)
         for (open in listOf(1, 3, 4, 5)) assertTrue("day $open is not empty: ${contrast(colours(open))}", contrast(colours(open)) < 1.1)
     }
@@ -141,7 +154,7 @@ class WeekPictureTest {
     /** How many separate words stand in the line of names: runs of ink with 4dp or more clear between them. */
     private fun namesApart(fontScale: Float): Int {
         val image = draw()
-        val rows = (52 * 2)..((48 + (18 * fontScale).toInt()) * 2)
+        val rows = (78 * 2)..((74 + (18 * fontScale).toInt()) * 2)
         // Nothing is drawn in the gutter, so its colour is each line's own background.
         val ink = (0 until image.width).filter { x -> rows.any { y -> luminance(image.getPixel(x, y)).let { abs(it - luminance(image.getPixel(4, y))) > 0.12 } } }
         return ink.zipWithNext().count { (a, b) -> b - a >= 4 * 2 } + 1

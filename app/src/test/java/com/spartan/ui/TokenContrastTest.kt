@@ -17,6 +17,10 @@ import com.spartan.ui.theme.NightLight
 import com.spartan.ui.theme.Skies
 import com.spartan.ui.theme.TodayMark
 import com.spartan.ui.theme.quieter
+import com.spartan.ui.theme.todayBlockColors
+import com.spartan.ui.components.OPEN_DAY_ALPHA
+import com.spartan.ui.theme.insightsBlockColors
+import com.spartan.ui.theme.weekBlockColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,6 +117,40 @@ class TokenContrastTest {
         assertTrue(contrast(DarkColors.onSurfaceVariant, DarkColors.surface) > 7.0)
     }
 
+    @Test
+    fun todaysPoster_canBeReadInEveryState_lightDarkAndCalmer() {
+        val fills = mapOf(
+            RecoveryZone.GREEN to (Color(0xFF0A6B4C) to Color(0xFF0F3523)),
+            RecoveryZone.YELLOW to (Color(0xFFFFC72E) to Color(0xFF2C2205)),
+            RecoveryZone.RED to (Color(0xFFB3321D) to Color(0xFF381510)),
+            null to (Color(0xFFFFF3D6) to Color(0xFF16302A)),
+        )
+        for ((zone, pair) in fills) for (dark in listOf(false, true)) for (calm in listOf(false, true)) for (neutral in listOf(false, true)) {
+            val block = todayBlockColors(zone, neutral, dark, calm)
+            if (!neutral && (!calm || zone == null)) assertEquals(if (dark) pair.second else pair.first, block.fill)
+            // A day held back for pain or a reading looks the same whatever its score.
+            if (neutral) assertEquals(todayBlockColors(null, true, dark, calm), block)
+            val name = "zone=$zone neutral=$neutral dark=$dark calm=$calm"
+            // The score is the same pair the other way round, so this covers it too.
+            text("$name words", block.ink, block.fill)
+            mark("$name usual band", tint(block.ink, 0.8f, block.fill), block.fill)
+            // The one button on a poster without a score.
+            if (zone == null) mark("$name import button", if (dark) TodayMark.dark else TodayMark.light, block.fill)
+        }
+        assertNoFailures()
+    }
+
+    @Test
+    fun theBlocksOfInsightsAndProgress_canBeRead_andAnOpenDayIsStillSeen() {
+        for (dark in listOf(false, true)) for (calm in listOf(false, true)) {
+            text("insights dark=$dark calm=$calm", insightsBlockColors(dark, calm).let { it.ink }, insightsBlockColors(dark, calm).fill)
+            val week = weekBlockColors(dark, calm)
+            text("progress dark=$dark calm=$calm", week.ink, week.fill)
+            mark("open day dark=$dark calm=$calm", tint(week.ink, OPEN_DAY_ALPHA, week.fill), week.fill)
+        }
+        assertNoFailures()
+    }
+
     /** "Import a newer export" and the outcome of an import, in both themes. */
     @Test
     fun wordsOnTheTodayColor_andOnAFailedImport_canBeRead() {
@@ -127,7 +165,7 @@ class TokenContrastTest {
         sky.zipWithNext().flatMap { (from, to) -> (0..10).map { lerp(from, to, it / 10f) } }.map { it to band.compositeOver(it) }
 
     @Test
-    fun todaysSky_carriesTheSunAndItsText_inEveryZoneAndTheme() {
+    fun landscapeSky_carriesTheSunAndItsText_inEveryZoneAndTheme() {
         val calm = listOf<(Color) -> Color>({ it }, { it.quieter() })
         for ((theme, skies, band, ink) in listOf(
             Sky("light", Skies.light, Skies.bandLight, LightColors.onSurface),

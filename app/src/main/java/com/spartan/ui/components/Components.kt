@@ -80,6 +80,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -92,6 +93,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -116,6 +118,13 @@ import kotlin.math.roundToInt
 
 /** Page gutter shared by every screen, so edges line up when switching tabs. */
 val PageGutter = Spacing.xl
+
+/**
+ * For words inside something that already says them in its own sentence. TalkBack reads that sentence and
+ * then any words left inside, so without this it says everything twice.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun Modifier.saidAlready(): Modifier = semantics { invisibleToUser() }
 
 /** Words and rows never run wider than this, however wide the window. */
 val PageWidth = 600.dp

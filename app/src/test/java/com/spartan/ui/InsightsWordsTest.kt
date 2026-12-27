@@ -79,7 +79,6 @@ class InsightsWordsTest {
             InsightsWords("One reading is outside your usual", "Resting heart rate is higher."),
             words(inside(MetricType.RECOVERY_SCORE), higher(MetricType.RESTING_HEART_RATE), inside(MetricType.DAY_STRAIN)),
         )
-        // Still one when it is the only reading there is to compare, never "most".
         assertEquals(
             InsightsWords("One reading is outside your usual", "HRV is lower."),
             words(lower(MetricType.HRV_RMSSD), learning(MetricType.DAY_STRAIN, 2)),
@@ -87,9 +86,9 @@ class InsightsWordsTest {
     }
 
     @Test
-    fun moreThanHalfOutside_saysMostOfToday_lowerOnesFirst() {
+    fun fourOutside_areCounted_lowerOnesFirst() {
         assertEquals(
-            InsightsWords("Most of today is outside your usual", "Recovery, HRV and sleep are lower. Resting heart rate is higher."),
+            InsightsWords("4 readings are outside your usual", "Recovery, HRV and sleep are lower. Resting heart rate is higher."),
             words(
                 lower(MetricType.RECOVERY_SCORE), lower(MetricType.HRV_RMSSD), higher(MetricType.RESTING_HEART_RATE),
                 lower(MetricType.SLEEP_PERFORMANCE), inside(MetricType.SLEEP_DEBT), inside(MetricType.RESPIRATORY_RATE), inside(MetricType.DAY_STRAIN),
@@ -150,7 +149,7 @@ class InsightsWordsTest {
         val same = words(inside(MetricType.RECOVERY_SCORE), inside(MetricType.HRV_RMSSD, tuesday))
         assertEquals(InsightsWords("Your readings look like your usual", "Every reading is inside your usual."), same)
         val most = words(lower(MetricType.RECOVERY_SCORE), lower(MetricType.HRV_RMSSD, tuesday), inside(MetricType.DAY_STRAIN))
-        assertEquals(InsightsWords("Most readings are outside your usual", "Recovery and HRV are lower."), most)
+        assertEquals(InsightsWords("2 readings are outside your usual", "Recovery and HRV are lower."), most)
         // Without dates nobody can say whose day it is.
         val undated = words(inside(MetricType.RECOVERY_SCORE).copy(dates = emptyList()))
         assertEquals("Your readings look like your usual", undated.headline)
@@ -167,7 +166,7 @@ class InsightsWordsTest {
             words(inside(MetricType.RECOVERY_SCORE), inside(MetricType.DAY_STRAIN, yesterday)),
         )
         assertEquals(
-            InsightsWords("Most of today is outside your usual", "Recovery and HRV are lower. Yesterday\'s strain was higher."),
+            InsightsWords("3 readings are outside your usual", "Recovery and HRV are lower. Yesterday\'s strain was higher."),
             words(lower(MetricType.RECOVERY_SCORE), lower(MetricType.HRV_RMSSD), higher(MetricType.DAY_STRAIN, yesterday)),
         )
         assertEquals(
@@ -201,7 +200,6 @@ class InsightsWordsTest {
             val expected = when {
                 outside == 0 -> "Today looks like your usual"
                 outside == 1 -> "One reading is outside your usual"
-                outside > 3 -> "Most of today is outside your usual"
                 else -> "$outside readings are outside your usual"
             }
             assertEquals(line, expected, headline)

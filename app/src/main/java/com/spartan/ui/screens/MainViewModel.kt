@@ -1588,7 +1588,10 @@ class MainViewModel @Inject constructor(
 
     /** You → Display: the calmer colour scheme (it also stills rememberReducedMotion motion). */
     fun setCalmerTheme(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setCalmerTheme(enabled) }
+        viewModelScope.launch {
+            preferencesStore.setCalmerTheme(enabled)
+            runCatching { NextActivityWidget().updateAll(appContext) }
+        }
     }
 
     /** You → Display: colours from the wallpaper on Android 12+. */

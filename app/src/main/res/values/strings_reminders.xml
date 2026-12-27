@@ -10,7 +10,9 @@
         <item quantity="one">%1$d activity still open today</item>
         <item quantity="other">%1$d activities still open today</item>
     </plurals>
-    <string name="reminders_evening_sample">%1$s · %2$s</string>
+    <!-- Where the readings came from, then what the reminder says. -->
+    <string name="reminders_from">%1$s: %2$s</string>
+    <string name="reminders_from_import">From your import</string>
     <string name="reminders_evening_body">About %1$d min left today. %2$s is a good place to start.</string>
     <plurals name="reminder_activity_minutes">
         <item quantity="one">About %1$d minute. Open your plan when you’re ready.</item>

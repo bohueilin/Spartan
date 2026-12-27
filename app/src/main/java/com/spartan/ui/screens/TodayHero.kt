@@ -1,5 +1,6 @@
 package com.spartan.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -11,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,16 +24,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,16 +47,23 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.spartan.R
 import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.MorningVerdict
@@ -58,7 +71,6 @@ import com.spartan.domain.engine.PendingReason
 import com.spartan.domain.engine.RecoveryZone
 import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.Signal
-import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.engine.VerdictEngine
 import com.spartan.domain.engine.VerdictHeadline
@@ -68,19 +80,21 @@ import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.MetricType
-import com.spartan.ui.components.Horizon
-import com.spartan.ui.components.SpartanSheet
+import com.spartan.ui.components.RecoveryScale
 import com.spartan.ui.components.SampleLabel
 import com.spartan.ui.components.SpartanCard
+import com.spartan.ui.components.SpartanSheet
 import com.spartan.ui.components.TodayButton
 import com.spartan.ui.components.UsualReading
 import com.spartan.ui.components.UsualRows
 import com.spartan.ui.components.pageGutter
+import com.spartan.ui.components.saidAlready
 import com.spartan.ui.components.usualOffset
 import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Motion
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.dayScene
+import com.spartan.ui.theme.TodayAnswer
+import com.spartan.ui.theme.TodayColors
 import com.spartan.ui.theme.rememberReducedMotion
 import com.spartan.ui.theme.todayColor
 import java.time.Instant
@@ -97,7 +111,11 @@ private val READING_RULES = setOf(
     RuleIds.LOW_RECOVERY, RuleIds.GOOD_RECOVERY_GREENLIGHT, RuleIds.POOR_SLEEP, RuleIds.LOW_HRV_TREND, RuleIds.ELEVATED_RHR_TREND,
 )
 
-/** On the sky: the date, which opens recovery history once there is any, and whose readings these are. */
+/** The steps a reading put in the plan. "Why?" on Today and Insights both read it here. */
+internal fun List<DailyActivity>.answersTo(metric: MetricType): List<DailyActivity> =
+    filter { it.ruleId in READING_RULES && it.relatedMetric == metric }
+
+/** Date, history and data status have separate targets from the verdict. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DayHeader(
@@ -114,21 +132,35 @@ internal fun DayHeader(
     }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     val historyTitle = stringResource(R.string.daybreak_today_history)
-    FlowRow(Modifier.statusBarsPadding().pageGutter().fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        val open = if (history.isEmpty()) Modifier else {
-            Modifier.clickable(role = Role.Button, onClickLabel = historyTitle) { showHistory = true }
-        }
-        Row(Modifier.padding(end = Spacing.md).then(open).heightIn(min = MinTouchTarget), verticalAlignment = Alignment.CenterVertically) {
+    val result = state.whoopImport
+    val outcome = when {
+        result?.inProgress == true -> R.string.connections_import_in_progress
+        result?.failed == true -> R.string.connections_import_failed_title
+        result?.summary != null -> R.string.connections_import_success_title
+        else -> null
+    }
+    Column(Modifier.statusBarsPadding().pageGutter().fillMaxWidth()) {
+        if (outcome != null) {
             Text(
-                today.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault())),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
+                stringResource(outcome), Modifier.padding(top = Spacing.xs).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleMedium,
             )
-            if (history.isNotEmpty()) {
-                Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val open = if (history.isEmpty()) Modifier else {
+                Modifier.clickable(role = Role.Button, onClickLabel = historyTitle) { showHistory = true }
+            }
+            Row(Modifier.padding(end = Spacing.sm).then(open).heightIn(min = MinTouchTarget), verticalAlignment = Alignment.CenterVertically) {
+                Text(today.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault())), style = MaterialTheme.typography.titleSmall)
+                if (history.isNotEmpty()) {
+                    Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+            }
+            if (state.showsSampleData) {
+                SampleLabel(onManageConnections, Modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(horizontal = Spacing.md))
             }
         }
-        if (state.showsSampleData) SampleLabel(onManageConnections)
-        else state.importInUse?.let { ImportLabel(it, today, onManageConnections) }
+        state.importInUse?.let { ImportDates(it, onManageConnections) }
     }
     if (showHistory && history.isNotEmpty()) {
         HistorySheet(today, state, recovery, history, onDismiss = { showHistory = false }) {
@@ -222,18 +254,17 @@ private fun HistoryRow(day: LocalDate, isToday: Boolean, score: Int?, stacked: B
 
 /** What the picture, its spoken form and "Why?" all say about today's score, worked out once. */
 internal class RecoveryFacts(
-    /** "Yellow recovery, below your usual." */
-    val line: String,
+    val comparison: String?,
     /** The plan was held back for pain or a reading, so the score alone does not explain the day. */
     val adjusted: Boolean,
     val spoken: String,
     val usual: ClosedFloatingPointRange<Float>?,
-    val usualLabel: String,
+    val usualLabel: String?,
     val details: List<String>,
 )
 
 @Composable
-internal fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, recovery: Signal?, today: LocalDate): RecoveryFacts {
+internal fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, recovery: Signal?): RecoveryFacts {
     val zone = verdict.zone.label
     val before = verdict.previousRecoveryScore
     val previous = before?.let {
@@ -250,48 +281,49 @@ internal fun recoveryFacts(verdict: MorningVerdict.Ready, state: MainUiState, re
     }
     val low = signal?.normalLow
     val high = signal?.normalHigh
-    val line = when {
-        signal != null -> stringResource(
-            when (signal.position) {
-                SignalPosition.ABOVE -> R.string.today_line_above
-                SignalPosition.BELOW -> R.string.today_line_below
-                SignalPosition.WITHIN -> R.string.today_line_within
-                SignalPosition.LEARNING -> R.string.today_line_learning
-            },
-            zone,
-        )
-        before == null -> stringResource(R.string.today_line, zone)
-        verdict.recoveryScore == before -> stringResource(R.string.today_line_same, zone)
-        else -> stringResource(if (verdict.recoveryScore > before) R.string.today_line_up else R.string.today_line_down, zone, before)
-    }
+    val position = signal?.let { stringResource(signalStatusRes(it)) }
     val strain = verdict.strainTarget ?: state.strainTarget
     val source = freshnessSource(state)
     val reach = freshnessReach(state)
     val spoken = listOfNotNull(
         stringResource(R.string.today_zone_a11y, zone, verdict.recoveryScore),
         previous,
-        signal?.let { stringResource(signalStatusRes(it)) },
+        position,
         signal?.let { usualLine(it) },
         strain?.let { strainTargetLabel(it) },
         source, reach,
     )
     return RecoveryFacts(
-        line = line,
+        comparison = position ?: previous,
         adjusted = state.todayActivities.isGentlePlan(),
         spoken = joinParts(spoken, stringResource(R.string.today_join_sentence)),
         usual = if (low != null && high != null) low.toFloat()..high.toFloat() else null,
-        usualLabel = signal?.let { spokenUsual(it) }?.let { stringResource(R.string.glossary_usual, it) }.orEmpty(),
+        usualLabel = signal?.let { spokenUsual(it) }?.let { stringResource(R.string.glossary_usual, it) },
         details = listOfNotNull(
             previous.takeIf { signal != null },
             strain?.let { strainTargetLabel(it) },
             // The sample label and the last import are already on screen by the date.
-            source?.takeUnless { state.whoopIsMock || state.importInUse != null }, reach,
+            source?.takeUnless { state.whoopIsMock || state.importInUse != null }, reach.takeIf { state.importInUse == null },
             state.activeGoal?.let { stringResource(R.string.daybreak_today_goal, goalTitle(it)) },
         ),
     )
 }
 
-/** The verdict in a few words under the picture. The whole of it is one button that opens Recovery. */
+/** Today's answer in a few words, or that there is no score. The page, the widget and the morning reminder all say this one. */
+@StringRes
+internal fun todayAnswer(plan: VerdictHeadline?, activities: List<DailyActivity>, finished: Boolean): Int = when {
+    finished -> R.string.today_plan_complete
+    plan == null -> R.string.daybreak_today_no_score
+    plan == VerdictHeadline.GENTLE || plan == VerdictHeadline.RECOVERY -> R.string.daybreak_today_rest
+    plan == VerdictHeadline.BIG_DAY -> {
+        val strength = activities.any { it.category == ActivityCategory.STRENGTH && it.status == ActivityStatus.PLANNED }
+        if (strength) R.string.daybreak_today_strength else R.string.daybreak_today_move
+    }
+    plan == VerdictHeadline.STEADY -> R.string.today_verdict_balanced
+    else -> R.string.today_verdict_easy
+}
+
+/** One button opens Recovery. The plan decides the headline even when it differs from the zone. */
 @Composable
 internal fun ReadyHero(
     verdict: MorningVerdict.Ready,
@@ -300,149 +332,195 @@ internal fun ReadyHero(
     finished: Boolean,
     onOpenRecoveryExplainer: () -> Unit,
     onMorningRevealPlayed: (Long) -> Unit,
-    header: @Composable () -> Unit,
+    colors: TodayColors,
+    details: @Composable (() -> Unit)?,
 ) {
     // A pain or check-in adjustment takes precedence over the score.
     val plan = VerdictEngine.headline(verdict, state.todayActivities)
-    val headline = stringResource(
-        when {
-            finished -> R.string.today_plan_complete
-            plan == VerdictHeadline.GENTLE || plan == VerdictHeadline.RECOVERY -> R.string.daybreak_today_rest
-            plan == VerdictHeadline.BIG_DAY -> {
-                val strength = state.todayActivities.any { it.category == ActivityCategory.STRENGTH && it.status == ActivityStatus.PLANNED }
-                if (strength) R.string.daybreak_today_strength else R.string.daybreak_today_move
-            }
-            plan == VerdictHeadline.STEADY -> R.string.today_verdict_balanced
-            else -> R.string.today_verdict_easy
-        },
-    )
+    val headline = stringResource(todayAnswer(plan, state.todayActivities, finished))
     val description = stringResource(R.string.today_join_sentence, headline, facts.spoken)
-    Horizon(
-        scene = dayScene(verdict.zone),
-        score = verdict.recoveryScore,
-        usual = facts.usual,
-        modifier = Modifier.testTag(TODAY_HERO_TAG)
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.testTag(TODAY_HERO_TAG)
             .clickable(
                 role = Role.Button,
                 onClick = onOpenRecoveryExplainer,
                 onClickLabel = stringResource(R.string.checkin_open_metric, MetricType.RECOVERY_SCORE.label),
-            ).semantics { contentDescription = description; heading() },
-        number = stringResource(R.string.today_ring_value, verdict.recoveryScore),
-        caption = MetricType.RECOVERY_SCORE.label,
-        usualLabel = facts.usualLabel,
-        playOnce = verdict.cycleEpochDay != state.morningRevealPlayedForDay,
-        onPlayed = { onMorningRevealPlayed(verdict.cycleEpochDay) },
-        header = header,
+            ).semantics { contentDescription = description; heading() }
+            .pageGutter().fillMaxWidth(),
     ) {
-        Text(
-            headline, Modifier.pageGutter().fillMaxWidth(),
-            style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-/** A saved plan is still usable without a recovery reading: the same hills, no sun, no number, no zone. */
-@Composable
-internal fun PendingHero(state: MainUiState, finished: Boolean, onManageConnections: () -> Unit, header: @Composable () -> Unit) {
-    val why = state.whyToday
-    val reason = (state.verdict as? MorningVerdict.Pending)?.reason
-    val saved = state.todayActivities.isNotEmpty()
-    val colors = MaterialTheme.colorScheme
-    Horizon(
-        scene = dayScene(null), score = null, usual = null, header = header,
-        modifier = Modifier.testTag(TODAY_HERO_TAG).semantics(mergeDescendants = true) {},
-    ) {
-        Column(Modifier.pageGutter().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(
-                stringResource(if (finished) R.string.today_plan_complete else R.string.daybreak_today_no_score),
-                style = MaterialTheme.typography.displaySmall, color = colors.onSurface, modifier = Modifier.semantics { heading() },
-            )
-            Text(holdingPlanNote(state), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-            if (!finished && why != null) {
-                val more = if (reason == PendingReason.NO_DATA) why.reasons else emptyList()
-                val closing = why.conclusion.takeIf { reason == PendingReason.SYNC_FAILED || (saved && reason == PendingReason.NO_DATA) }
-                (more + listOfNotNull(closing)).forEach {
-                    Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+        LoudText(headline, TodayAnswer, said = true)
+        val words: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier) {
+                val note = when {
+                    !facts.adjusted -> null
+                    state.todayActivities.any { it.ruleId == RuleIds.PAIN_DELOAD } -> stringResource(R.string.today_pain_note)
+                    else -> stringResource(R.string.daybreak_today_adjusted)
+                }
+                Text(MetricType.RECOVERY_SCORE.label, Modifier.saidAlready(), style = MaterialTheme.typography.titleSmall)
+                (note?.let(::listOf) ?: listOfNotNull(facts.comparison, facts.usualLabel)).forEach { Text(it, Modifier.saidAlready(), style = MaterialTheme.typography.titleMedium) }
+                if (details != null) WhyButton(open) { open = !open }
+            }
+        }
+        BoxWithConstraints {
+            val scale = posterScale(maxWidth)
+            // Large text puts the words under the score, so neither is squeezed.
+            if (LocalDensity.current.fontScale > 1.3f) Column {
+                ScoreCircle(verdict, colors, scale)
+                words(Modifier.padding(top = Spacing.sm))
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    words(Modifier.weight(1f))
+                    ScoreCircle(verdict, colors, scale)
                 }
             }
         }
-    }
-    val holding = reason == PendingReason.STALE || reason == PendingReason.NO_COMPLETED_CYCLE
-    if (saved && !finished && why != null && holding) {
-        WhyRow(stringResource(R.string.daybreak_today_holding)) {
-            Text(why.conclusion, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            (why.reasons + listOfNotNull(freshnessSource(state)?.takeUnless { state.whoopIsMock || state.importInUse != null })).forEach {
-                Text(it, Modifier.padding(top = Spacing.md), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            }
-        }
-    }
-    // Files never update themselves, so a day without a score always has this one way on.
-    if (holding && state.whoopSource == WhoopSource.IMPORT) {
-        TodayButton(
-            stringResource(R.string.whoop_import_newer), onManageConnections,
-            Modifier.pageGutter().fillMaxWidth().padding(vertical = Spacing.md),
-        )
-    }
-}
-
-/**
- * The one line under the verdict. With [details] it is a button that opens them right below, in place;
- * without (a wide window keeps the explanation open beside the day) it is only the line.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun WhyRow(line: String, adjusted: Boolean = false, details: @Composable (() -> Unit)? = null) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val reducedMotion = rememberReducedMotion()
-    val shown = stringResource(if (open) R.string.today_why_expanded else R.string.today_why_collapsed)
-    val toggle = if (details == null) Modifier else {
-        Modifier.clickable(
-            onClickLabel = stringResource(if (open) R.string.today_why_collapse else R.string.today_why_expand),
-            role = Role.Button,
-        ) { open = !open }.semantics { stateDescription = shown }
-    }
-    Column(
-        toggle.fillMaxWidth().heightIn(min = MinTouchTarget).pageGutter().fillMaxWidth().padding(top = Spacing.xs, bottom = Spacing.md),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (adjusted) {
-            Text(stringResource(R.string.daybreak_today_adjusted), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text(line, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (details != null) {
-                Text(
-                    stringResource(if (open) R.string.today_why_hide else R.string.daybreak_today_why),
-                    Modifier.align(Alignment.CenterVertically),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+        key(verdict.cycleEpochDay) {
+            Box(Modifier.padding(top = Spacing.md)) {
+                RecoveryScale(
+                    colors, verdict.recoveryScore, facts.usual,
+                    playOnce = verdict.cycleEpochDay != state.morningRevealPlayedForDay,
+                    onPlayed = { onMorningRevealPlayed(verdict.cycleEpochDay) },
                 )
             }
         }
     }
-    if (details != null) {
-        AnimatedVisibility(
-            visible = open,
-            enter = if (reducedMotion) EnterTransition.None else expandVertically(Motion.settle()) + fadeIn(Motion.settle()),
-            exit = if (reducedMotion) ExitTransition.None else shrinkVertically(Motion.settle()) + fadeOut(Motion.settle()),
-        ) {
-            SpartanCard(Modifier.pageGutter().padding(bottom = Spacing.md)) { details() }
+    if (details != null) Expandable(open) { SpartanCard(Modifier.pageGutter().padding(top = Spacing.md)) { details() } }
+}
+
+private val CircleSize = 126.dp
+
+/** The score and its zone word, in the poster's own two colors swapped. */
+@Composable
+private fun ScoreCircle(verdict: MorningVerdict.Ready, colors: TodayColors, scale: Float) {
+    val density = LocalDensity.current
+    val across = CircleSize * scale * density.fontScale.coerceIn(1f, 1.6f)
+    Column(
+        Modifier.size(across).background(colors.ink, CircleShape),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        val size = with(density) { (across * 0.31f).toSp() }
+        Text(
+            stringResource(R.string.today_ring_value, verdict.recoveryScore), Modifier.saidAlready(),
+            style = TodayAnswer.copy(fontSize = size, lineHeight = 1.em), color = colors.fill, softWrap = false,
+        )
+        Text(verdict.zone.label, Modifier.saidAlready(), style = MaterialTheme.typography.labelMedium, color = colors.fill)
+    }
+}
+
+@Composable
+private fun WhyButton(open: Boolean, onToggle: () -> Unit) {
+    val shown = stringResource(if (open) R.string.today_why_expanded else R.string.today_why_collapsed)
+    Box(
+        Modifier.clickable(
+            onClickLabel = stringResource(if (open) R.string.today_why_collapse else R.string.today_why_expand),
+            role = Role.Button, onClick = onToggle,
+        ).semantics { stateDescription = shown }.heightIn(min = MinTouchTarget).widthIn(min = 72.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            stringResource(if (open) R.string.today_why_hide else R.string.daybreak_today_why),
+            style = MaterialTheme.typography.labelLarge, textDecoration = TextDecoration.Underline,
+        )
+    }
+}
+
+@Composable
+private fun Expandable(open: Boolean, content: @Composable () -> Unit) {
+    val reducedMotion = rememberReducedMotion()
+    AnimatedVisibility(
+        visible = open,
+        enter = if (reducedMotion) EnterTransition.None else expandVertically(Motion.settle()) + fadeIn(Motion.settle()),
+        exit = if (reducedMotion) ExitTransition.None else shrinkVertically(Motion.settle()) + fadeOut(Motion.settle()),
+    ) { content() }
+}
+
+/** A saved plan is still usable without a recovery reading. No marker, number or zone. */
+@Composable
+internal fun PendingHero(state: MainUiState, finished: Boolean, onManageConnections: () -> Unit) {
+    val why = state.whyToday
+    val reason = (state.verdict as? MorningVerdict.Pending)?.reason
+    val saved = state.todayActivities.isNotEmpty()
+    val files = state.importInUse
+    Column(Modifier.pageGutter().fillMaxWidth().padding(bottom = Spacing.xl)) {
+        Column(Modifier.testTag(TODAY_HERO_TAG).semantics(mergeDescendants = true) { heading() }) {
+            LoudText(stringResource(todayAnswer(null, state.todayActivities, finished)), TodayAnswer)
+            BoxWithConstraints {
+                val scale = posterScale(maxWidth)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        val stale = files?.takeIf { reason == PendingReason.STALE }
+                        val note = stale?.let { stringResource(R.string.today_files_end, shortDay(it.lastDayEpoch).replace(' ', '\u00A0')) } ?: holdingPlanNote(state)
+                        Text(note, style = MaterialTheme.typography.titleMedium)
+                        if (!finished && why != null) {
+                            val more = if (reason == PendingReason.NO_DATA) why.reasons else emptyList()
+                            val closing = why.conclusion.takeIf { reason == PendingReason.SYNC_FAILED || (saved && reason == PendingReason.NO_DATA) }
+                            (more + listOfNotNull(closing)).forEach {
+                                Text(it, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                    if (!finished && files != null && LocalDensity.current.fontScale <= 1.3f) NoScoreCircle(scale)
+                }
+            }
+        }
+        if (state.needsNewerExport) {
+            TodayButton(
+                stringResource(R.string.whoop_import_newer), onManageConnections,
+                Modifier.fillMaxWidth().padding(top = Spacing.lg), enabled = state.whoopImport?.inProgress != true,
+            )
         }
     }
 }
 
-/** The explanation kept open beside the day on a wide window, as a panel from top to bottom. */
+/** Where the score will be. The headline already says there is none, so TalkBack skips it. */
 @Composable
-internal fun WhyPane(modifier: Modifier, details: @Composable () -> Unit) {
-    Column(
-        modifier.background(MaterialTheme.colorScheme.surfaceContainer).verticalScroll(rememberScrollState()).statusBarsPadding()
-            .padding(horizontal = Spacing.section, vertical = Spacing.md),
-    ) {
-        Text(
-            stringResource(R.string.today_why_title), style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() }.padding(bottom = Spacing.lg),
-        )
-        details()
+private fun NoScoreCircle(scale: Float) {
+    val ink = LocalContentColor.current
+    Box(
+        Modifier.size(CircleSize * scale).clearAndSetSemantics {}.drawBehind {
+            val line = 3.dp.toPx()
+            drawCircle(ink, (size.minDimension - line) / 2, style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * line, 2 * line))))
+        },
+        contentAlignment = Alignment.Center,
+    ) { Text(stringResource(R.string.today_no_score_mark), style = MaterialTheme.typography.titleSmall) }
+}
+
+private val MainUiState.holding: Boolean
+    get() = when ((verdict as? MorningVerdict.Pending)?.reason) {
+        PendingReason.STALE, PendingReason.NO_COMPLETED_CYCLE -> true
+        else -> false
     }
+
+internal val MainUiState.needsNewerExport: Boolean
+    get() = holding && whoopSource == WhoopSource.IMPORT
+
+@Composable
+internal fun HoldingExplanation(state: MainUiState, finished: Boolean) {
+    val why = state.whyToday ?: return
+    if (state.todayActivities.isEmpty() || finished || !state.holding) return
+    val colors = MaterialTheme.colorScheme
+    WhyRow(stringResource(R.string.daybreak_today_holding)) {
+        Text(why.conclusion, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        (why.reasons + listOfNotNull(freshnessSource(state)?.takeUnless { state.whoopIsMock || state.importInUse != null })).forEach {
+            Text(it, Modifier.padding(top = Spacing.md), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+/** One quiet line above the day's list, with its explanation right below it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhyRow(line: String, details: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    FlowRow(Modifier.pageGutter().fillMaxWidth().padding(top = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Text(
+            line, Modifier.align(Alignment.CenterVertically).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+        )
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { WhyButton(open) { open = !open } }
+    }
+    Expandable(open) { SpartanCard(Modifier.pageGutter().padding(bottom = Spacing.md)) { details() } }
 }
 
 /**
@@ -468,7 +546,7 @@ internal fun WhyDetails(
         }
         val value = formatMetricValue(signal.latest, signal.metric)
         val spoken = stringResource(R.string.checkin_driver_a11y, name, value, stringResource(signalStatusRes(signal)))
-        val answer = plan.firstOrNull { it.ruleId in READING_RULES && it.relatedMetric == signal.metric }?.title
+        val answer = plan.answersTo(signal.metric).firstOrNull()?.title
         UsualReading(
             name = name, value = value, offset = usualOffset(signal),
             spoken = answer?.let { stringResource(R.string.today_join_sentence, spoken, stringResource(R.string.usual_in_plan_named, it)) } ?: spoken,

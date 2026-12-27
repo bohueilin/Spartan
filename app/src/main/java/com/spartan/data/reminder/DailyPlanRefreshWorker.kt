@@ -22,6 +22,8 @@ import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.VerdictEngine
 import com.spartan.domain.model.DailyPlan
 import com.spartan.domain.usecase.DailyPlanSync
+import com.spartan.ui.screens.planFinished
+import com.spartan.ui.screens.todayAnswer
 import com.spartan.ui.widget.NextActivityWidget
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -176,10 +178,16 @@ internal fun morningRetryAt(outcome: DailyPlanSync.Outcome, now: ZonedDateTime):
     return if (outcome.usedImportFallback || verdict is MorningVerdict.Pending) now.with(RETRY_TIME) else null
 }
 
-internal fun digestTitle(context: Context, plan: DailyPlan, source: WhoopSource, usedImportFallback: Boolean): String = when {
-    plan.isMock || source == WhoopSource.SAMPLE -> "${context.getString(R.string.today_fresh_sample)} · ${plan.headline}"
-    usedImportFallback || source == WhoopSource.IMPORT -> "Using imported data · ${plan.headline}"
-    else -> "Today: ${plan.headline}"
+/** The answer Today opens with, after where its readings came from when that is not a live sync. */
+internal fun digestTitle(context: Context, plan: DailyPlan, outcome: DailyPlanSync.Outcome): String {
+    val ready = VerdictEngine.verdict(outcome.readiness, plan.strainTarget, outcome.failed) as? MorningVerdict.Ready
+    val answer = context.getString(todayAnswer(ready?.let { VerdictEngine.headline(it, plan.activities) }, plan.activities, planFinished(plan.activities)))
+    val from = when {
+        plan.isMock || outcome.source == WhoopSource.SAMPLE -> R.string.today_fresh_sample
+        outcome.usedImportFallback || outcome.source == WhoopSource.IMPORT -> R.string.reminders_from_import
+        else -> return answer
+    }
+    return context.getString(R.string.reminders_from, context.getString(from), answer)
 }
 
 /** An unreadable preference is never consent. Cancellation still propagates. */

@@ -103,7 +103,7 @@ internal suspend fun postEveningNudge(
         val recovery = dao.latestReadingOnDay(MetricType.RECOVERY_SCORE, today)
         val summary = context.resources.getQuantityString(R.plurals.reminders_evening_title, open.size, open.size)
         val title = if (recovery?.note == HealthRepository.SAMPLE_WHOOP_NOTE) {
-            context.getString(R.string.reminders_evening_sample, context.getString(R.string.today_fresh_sample), summary)
+            context.getString(R.string.reminders_from, context.getString(R.string.today_fresh_sample), summary)
         } else summary
         val body = context.getString(R.string.reminders_evening_body, open.sumOf { it.estimatedMinutes }, open.first().title)
         currentCoroutineContext().ensureActive()

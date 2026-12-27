@@ -2,6 +2,10 @@
 
 package com.spartan.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,21 +16,26 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -46,6 +55,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.spartan.R
 import com.spartan.domain.engine.Goal
 import com.spartan.domain.engine.GoalPlanning
@@ -66,14 +76,15 @@ import com.spartan.ui.components.RowGroup
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.SectionHeader
 import com.spartan.ui.components.SpartanCard
-import com.spartan.ui.components.TabHeader
 import com.spartan.ui.components.WeekPicture
 import com.spartan.ui.components.pageGutter
+import com.spartan.ui.theme.LocalCalmMode
 import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Spacing
-import kotlinx.coroutines.delay
+import com.spartan.ui.theme.weekBlockColors
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * What the person did on the last seven days: how many held a completed action, and which. Below it
@@ -109,19 +120,23 @@ fun ProgressScreen(
         it.contextNote != null || (state.activeGoal?.type == GoalType.SLEEP_RECOVERY && it.onTrack != null)
     } == true
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Spacing.section),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    val block = weekBlockColors(isSystemInDarkTheme(), LocalCalmMode.current)
+    val listState = rememberLazyListState()
+    PosterPage(
+        block, listState, spacing = Arrangement.spacedBy(Spacing.md),
+        poster = {
+            CompositionLocalProvider(LocalContentColor provides block.ink) {
+                Column(Modifier.padding(bottom = Spacing.sm).fillMaxWidth().background(block.fill).statusBarsPadding().pageGutter().padding(bottom = Spacing.xl)) {
+                    PosterTop(stringResource(R.string.progress_title), onOpenConnections.takeIf { state.whoopIsMock && goalShowsAReading })
+                    WeekAnswer(if (loading) null else state.consistencyDays7)
+                    if (!loading) WeekPicture(state.consistencyFlags, today, block)
+                }
+            }        },
     ) {
-        gutterItem("title") {
-            WeekHeader(if (loading) null else state.consistencyDays7, onOpenConnections.takeIf { state.whoopIsMock && goalShowsAReading })
-        }
         if (loading) {
             gutterItem("loading") { TabLoadingSkeleton() }
-            return@LazyColumn
+            return@PosterPage
         }
-        item(key = "week") { WeekPicture(state.consistencyFlags, today) }
         if (state.consistencyDays7 == 0) {
             gutterItem("today") { PrimaryButton(stringResource(R.string.progress_open_today), onOpenToday, Modifier.fillMaxWidth()) }
         }
@@ -141,6 +156,7 @@ fun ProgressScreen(
         state.review?.let { review -> gutterItem("review") { WeeklyReview(review) } }
         // Set apart from the review's rows above, which it does not belong to.
         gutterItem("weekly-plan") { WeeklyPlanRow(state, today, onOpenTrainingWeek, Modifier.padding(top = if (state.review != null) Spacing.xl else 0.dp)) }
+        pageEnd()
     }
 
     if (showWizard) {
@@ -169,20 +185,39 @@ fun ProgressScreen(
     }
 }
 
-/** An item in the page's own column; the week's picture is the one that runs to both screen edges. */
+/** An item in the page's own column; the block at the top is the one that runs to both screen edges. */
 private fun LazyListScope.gutterItem(key: String, content: @Composable () -> Unit) =
     item(key) { Box(Modifier.pageGutter()) { content() } }
 
-/** [activeDays] of the last seven held a completed action; null while the page is still loading. */
+/**
+ * How many of the last seven days held a completed action, as one large number: a count of what was done,
+ * never a grade. [activeDays] is null while the page is still loading.
+ */
 @Composable
-private fun WeekHeader(activeDays: Int?, onSampleData: (() -> Unit)?) {
-    val (headline, line) = when (activeDays) {
-        null -> stringResource(R.string.progress_week_loading) to null
-        0 -> stringResource(R.string.progress_week_none) to stringResource(R.string.progress_week_none_line)
-        7 -> stringResource(R.string.progress_week_all) to stringResource(R.string.progress_week_all_line)
-        else -> stringResource(R.string.progress_week_some, activeDays) to stringResource(R.string.progress_week_some_line)
+private fun WeekAnswer(activeDays: Int?) {
+    if (activeDays == null || activeDays == 0) {
+        LoudText(stringResource(if (activeDays == null) R.string.progress_week_loading else R.string.progress_week_none), MaterialTheme.typography.displaySmall, 38.dp)
+    } else {
+        val spoken = if (activeDays == 7) stringResource(R.string.progress_week_all) else stringResource(R.string.progress_week_some, activeDays)
+        val number = with(LocalDensity.current) { 88.dp.toSp() }
+        FlowRow(
+            Modifier.padding(bottom = Spacing.sm).clearAndSetSemantics { contentDescription = spoken; heading() },
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            Text("$activeDays", style = MaterialTheme.typography.displayLarge.copy(fontSize = number, lineHeight = 1.1.em))
+            Text(
+                stringResource(R.string.progress_week_days), Modifier.align(Alignment.CenterVertically).widthIn(max = 260.dp),
+                style = MaterialTheme.typography.headlineMedium,
+            )
+        }
     }
-    TabHeader(stringResource(R.string.progress_title), headline, line, onSampleData)
+    val line = when (activeDays) {
+        null -> return
+        0 -> R.string.progress_week_none_line
+        7 -> R.string.progress_week_all_line
+        else -> R.string.progress_week_some_line
+    }
+    Text(stringResource(line), Modifier.padding(bottom = Spacing.lg), style = MaterialTheme.typography.bodyLarge)
 }
 
 /**
@@ -257,20 +292,17 @@ private fun WeeklyReview(review: WeeklyReviewSummary) {
     }
 }
 
-/** The way into the weekly plan, and what it holds for today unless today's own plan stays gentle. */
+/** The way into the weekly plan: what today's own plan holds, then the next two days of the usual week. */
 @Composable
 private fun WeeklyPlanRow(state: MainUiState, today: LocalDate, onOpen: () -> Unit, modifier: Modifier) {
-    val sessions = state.weeklyPlan?.workouts.orEmpty().filter { it.dayOfWeek == today.dayOfWeek }
     RowGroup(modifier) {
-        GroupRow(
-            stringResource(R.string.plan_title),
-            subtitle = when {
-                state.todayActivities.isGentlePlan() -> stringResource(R.string.progress_plan_gentle)
-                sessions.isEmpty() -> null
-                else -> stringResource(R.string.progress_plan_today, sessionsInWords(sessions))
-            },
-            onClick = onOpen,
-        )
+        GroupRow(stringResource(R.string.plan_title), subtitle = weeklyPlanLine(state, today), onClick = onOpen)
+        // The two days after it, unless today stays gentle: then nothing here looks ahead to training.
+        val ahead = state.weeklyPlan?.workouts.orEmpty().takeUnless { state.todayActivities.isEmpty() || state.todayActivities.isGentlePlan() }
+        if (ahead != null) (1L..2L).map { today.plusDays(it).dayOfWeek }.forEach { day ->
+            val sessions = ahead.filter { it.dayOfWeek == day }
+            if (sessions.isNotEmpty()) GroupRow(day.inFull(), subtitle = sessionsInWords(sessions).replaceFirstChar { it.uppercase() }, onClick = onOpen)
+        }
     }
 }
 
@@ -291,7 +323,7 @@ internal fun GoalCard(
     val goal = state.activeGoal
     val paused = state.pausedGoal
     var retiring by rememberSaveable { mutableStateOf<String?>(null) }
-    ButtonCard {
+    ButtonCard(outlined = true) {
         when {
             goal != null -> {
                 GoalStanding(goal, state, today)
@@ -427,10 +459,17 @@ private fun GoalRing(face: GoalRingFace, fraction: Float) {
 
 // --- This page's cards ---
 
-/** A card that ends in buttons. They bring their own space, so it keeps less under them. */
+/** A card that ends in buttons. They bring their own space, so it keeps less under them. Only the goal is [outlined]. */
 @Composable
-private fun ButtonCard(content: @Composable ColumnScope.() -> Unit) =
-    SpartanCard(contentPadding = PaddingValues(start = Spacing.xl, top = Spacing.lg, end = Spacing.xl, bottom = Spacing.xs), content = content)
+private fun ButtonCard(outlined: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val padding = PaddingValues(start = Spacing.xl, top = Spacing.lg, end = Spacing.xl, bottom = Spacing.xs)
+    if (!outlined) return SpartanCard(contentPadding = padding, content = content)
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(), RoundedCornerShape(22.dp), colors.surface,
+        border = BorderStroke(2.dp, if (isSystemInDarkTheme()) colors.outline else colors.onSurface),
+    ) { Column(Modifier.padding(padding), content = content) }
+}
 
 @Composable
 private fun CardTitle(text: String) = Text(

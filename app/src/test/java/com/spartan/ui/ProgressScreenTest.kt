@@ -1,5 +1,11 @@
 package com.spartan.ui
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import java.time.format.TextStyle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
 import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -24,8 +30,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.spartan.data.local.UserProfileEntity
+import com.spartan.domain.engine.CoachingEngine
 import com.spartan.domain.engine.Goal
 import com.spartan.domain.engine.GoalEngine
 import com.spartan.domain.engine.GoalPreset
@@ -44,6 +52,8 @@ import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.domain.model.WeeklyReviewSummary
 import com.spartan.ui.screens.DAY_CHECK_MILLIS
@@ -52,6 +62,9 @@ import com.spartan.ui.screens.ProgressScreen
 import com.spartan.ui.screens.habitSessionsThisWeek
 import com.spartan.ui.screens.rememberCurrentDay
 import com.spartan.ui.theme.SpartanTheme
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,9 +77,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Progress answers one question, what the person did on the last seven days: the headline counts the
@@ -152,6 +162,15 @@ class ProgressScreenTest {
     // --- The week ---
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aWideWindow_putsTheWeekBesideTheGoalAndThePlan() {
+        show(week(0, 2))
+        val week = composeRule.onNodeWithContentDescription("An action on 2 of the", substring = true).getUnclippedBoundsInRoot()
+        val plan = composeRule.onNodeWithText("Weekly plan").getUnclippedBoundsInRoot()
+        assertTrue("$plan beside $week", plan.left >= week.right && maxOf(plan.bottom, week.bottom) <= 800.dp)
+    }
+
+    @Test
     fun nothingDoneYet_theWeekStartsWithTodaysPlan_onOneScreen() {
         show(week())
 
@@ -176,7 +195,39 @@ class ProgressScreenTest {
             "${today.minusDays(ago).format(fmt)}, ${if (ago in listOf(0L, 2L, 5L)) "action completed" else "no action logged"}"
         }
         composeRule.onNodeWithContentDescription(days).assertExists()
+        // The large number is read out as the sentence, never as a bare "3".
+        composeRule.onAllNodesWithText("3").assertCountEquals(0)
     }
+
+    @Test
+    fun theWeek_comesBeforeTheGoal_withOrWithoutOne() {
+        show(week(0, 2))
+        assertTrue(top("Missed days don't undo the rest.") < top("Pick one goal"))
+        composeRule.onNodeWithText("Choose a goal").assertExists()
+    }
+
+    @Test
+    fun theWeeklyPlan_looksTwoDaysAhead_butNotOnAGentleDay() {
+        val tomorrow = today.plusDays(1).dayOfWeek
+        val rest = DailyActivity(
+            id = "s", title = "Take an easy walk", category = ActivityCategory.ZONE2, priority = ActivityPriority.RECOMMENDED, whyItMatters = "",
+            estimatedMinutes = 15, intensity = Intensity.EASY, bestTimeOfDay = TimeOfDay.ANYTIME, ruleId = RuleIds.LOW_RECOVERY,
+        )
+        val name = tomorrow.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+        val ready = week(0).let { it.copy(todayActivities = listOf(rest), weeklyPlan = it.weeklyPlan!!.copy(workouts = listOf(it.weeklyPlan!!.workouts.first().copy(day = name)))) }
+        var state by mutableStateOf(ready)
+        composeRule.setContent { SpartanTheme { WeekAhead(state) } }
+        assertEquals(1, spoken().count { it == name })
+        composeRule.runOnIdle { state = ready.copy(todayActivities = listOf(rest.copy(ruleId = RuleIds.PAIN_DELOAD))) }
+        composeRule.waitForIdle()
+        assertEquals(0, spoken().count { it == name })
+    }
+
+    @Composable
+    private fun WeekAhead(state: MainUiState) = ProgressScreen(
+        state = state, onSaveGoal = { _, _, _ -> }, onAbandonGoal = {}, onDismissGoalNotice = {}, onOpenTrainingWeek = {},
+        onStartGoalPlan = { _, _, _, _ -> }, onWeeklyDecision = {}, onOpenToday = {}, onOpenConnections = {},
+    )
 
     @Test
     fun allSevenDays_theHeadlineSaysSo_andLeavesRoomForRest() {
@@ -363,13 +414,18 @@ class ProgressScreenTest {
     // --- Weekly plan ---
 
     @Test
-    fun theWeeklyPlanRow_saysWhatItHoldsForToday_andOpensIt() {
-        show(week(0))
-        val sessions = PlanEngine().defaultPlan(emptyList()).workouts.filter { it.day.startsWith(today.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH))) }
+    fun theWeeklyPlanRow_saysTodaysRealPlan_andOpensIt() {
+        val steady = CoachingEngine().buildPlan(ReadinessSnapshot(epoch, recoveryScore = 60, band = ReadinessBand.fromRecovery(60)))
+        show(week(0).copy(todayActivities = steady.activities, weeklyPlan = null)) // null: no weekly review on a Sunday
         composeRule.onNode(hasText("Weekly plan") and hasClickAction()).performClick()
         assertEquals(listOf("weekly plan"), asked)
-        val line = spoken().single { it.startsWith("Today: ") }
-        assertTrue("$line for $sessions", sessions.all { "${it.minutes} min" in line })
+        assertEquals("Today: steady cardio, 25 min", spoken().single { it.startsWith("Today: ") })
+    }
+
+    @Test
+    fun beforeTodaysPlanIsReady_theWeeklyPlanRowClaimsNothing() {
+        show(week(0))
+        assertEquals(emptyList<String>(), spoken().filter { it.startsWith("Today: ") })
     }
 
     @Test
@@ -434,4 +490,4 @@ internal fun SemanticsNodeInteractionsProvider.wordsShownWhole(): List<String> =
             assertTrue("\"$text\" breaks inside a word after \"${text.take(end)}\"", text[end - 1].isWhitespace() || text[end].isWhitespace())
         }
         text
-    }
+}

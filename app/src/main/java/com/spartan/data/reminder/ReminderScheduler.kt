@@ -216,7 +216,7 @@ class ReminderScheduler @Inject constructor(
         }
         scheduleActivityReminder(
             activityId = MORNING_DIGEST,
-            title = digestTitle(context, saved, outcome.source, outcome.usedImportFallback),
+            title = digestTitle(context, saved, outcome),
             body = context.resources.getQuantityString(
                 R.plurals.reminders_digest_body, saved.activities.size, saved.activities.size, saved.totalEstimatedMinutes,
             ),

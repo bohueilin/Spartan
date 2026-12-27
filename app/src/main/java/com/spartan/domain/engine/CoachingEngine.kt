@@ -257,7 +257,7 @@ class CoachingEngine(
 }
 
 /** Cards that are a workout, so "no morning workouts" applies to them. */
-private val MOVEMENT_CATEGORIES = setOf(
+internal val MOVEMENT_CATEGORIES = setOf(
     ActivityCategory.MOBILITY, ActivityCategory.ZONE2, ActivityCategory.STRENGTH, ActivityCategory.MOVEMENT,
 )
 

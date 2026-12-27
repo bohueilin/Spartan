@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,11 +43,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -66,6 +70,7 @@ import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.ui.components.CompletionCheck
+import com.spartan.ui.components.saidAlready
 import com.spartan.ui.components.Landscape
 import com.spartan.ui.components.SecondaryButton
 import com.spartan.ui.components.pageGutter
@@ -78,7 +83,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/** The open-steps target inside the one highlighted step, distinct from its checkbox. */
+/** The open-steps target inside the one raised step, distinct from its checkbox. */
 internal const val TODAY_PRIMARY_TAG = "today-primary"
 
 /** Each stop's 28dp circle sits on the page's gutter, so its 48dp target starts this far outside it. */
@@ -92,9 +97,6 @@ private val WordsX = 54.dp
 
 /** Where the circle's middle is below the top of a stop, level with the first line of its title. */
 private val CircleY = 24.dp
-
-/** The same for the highlighted step, whose title starts lower, inside its card. */
-private val CardCircleY = 34.dp
 
 internal val NoPadding = PaddingValues(0.dp)
 
@@ -161,105 +163,137 @@ internal fun DayHeading(@StringRes part: Int, plan: List<DailyActivity>?, line: 
 
 /**
  * One stop on the day's line: its check, and beside it the words that open its steps. The two are
- * separate targets, so opening a step never ticks it off. The [next] one is the only raised card on
- * the page. A stop set aside keeps its place but has no check.
+ * separate targets, so opening a step never ticks it off. A stop set aside keeps its place but has
+ * no check.
  */
 @Composable
 internal fun DayStop(
     activity: DailyActivity,
     previous: DailyActivity?,
     setAside: Boolean,
-    next: TodayNextStep?,
+    calendarIsStub: Boolean,
+    windDownAt: String?,
+    onToggle: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val title = activity.title
+    val done = activity.status == ActivityStatus.DONE
+    Row(Modifier.pageGutter(Outdent).fillMaxWidth().dayLine(lineAfter(previous), lineAfter(activity), CircleY)) {
+        if (setAside) {
+            Circle { Icon(Icons.Outlined.Remove, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+        } else {
+            PlanCheck(done, title, highlighted = false, onToggle)
+        }
+        Spacer(Modifier.width(WordsX - MinTouchTarget))
+        val detail = when {
+            setAside -> stringResource(R.string.checkin_set_aside)
+            done -> stringResource(R.string.daybreak_today_action, activity.estimatedMinutes, stringResource(R.string.checkin_completed))
+            else -> openDetail(activity, calendarIsStub, windDownAt)
+        }
+        Column(
+            Modifier.weight(1f)
+                .clickable(onClickLabel = stringResource(R.string.checkin_open_activity, title), role = Role.Button, onClick = onOpen)
+                .heightIn(min = 64.dp).padding(vertical = Spacing.md),
+        ) {
+            Text(
+                title, style = MaterialTheme.typography.titleMedium,
+                color = if (activity.status == ActivityStatus.SKIPPED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** What is known about an open step: its calendar slot, when it is best started, or how long it takes. */
+@Composable
+private fun openDetail(activity: DailyActivity, calendarIsStub: Boolean, windDownAt: String?): String =
+    statusLine(activity, calendarIsStub) ?: windDownAt?.let { stringResource(R.string.today_minutes_from, activity.estimatedMinutes, it) }
+        ?: stringResource(R.string.insights_minutes, activity.estimatedMinutes)
+
+/** How far the next step's card reaches up onto the poster. */
+internal val PosterOverlap = 28.dp
+
+/**
+ * What to do now, on the foot of the poster: the page's one raised card and one filled button. The
+ * words and the pill open its steps. Its check, and the two ways to put it off, are separate targets.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NextStep(
+    activity: DailyActivity,
+    next: TodayNextStep,
     reason: String?,
     calendarIsStub: Boolean,
     windDownAt: String?,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
+    onSchedule: () -> Unit,
+    onSkip: () -> Unit,
 ) {
-    val done = activity.status == ActivityStatus.DONE
-    val status = statusLine(activity, calendarIsStub)
-    val minutes = activity.estimatedMinutes
-    val title = if (next?.guidance == true) stringResource(R.string.today_primary_guidance) else activity.title
-    Row(
-        modifier.pageGutter(Outdent).fillMaxWidth()
-            .dayLine(lineAfter(previous), lineAfter(activity), if (next != null) CardCircleY else CircleY),
-    ) {
-        Box(Modifier.padding(top = if (next != null) CardCircleY - CircleY else 0.dp)) {
-            if (setAside) {
-                Circle { Icon(Icons.Outlined.Remove, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-            } else {
-                PlanCheck(done, title, highlighted = next != null, onToggle)
-            }
-        }
-        Spacer(Modifier.width(WordsX - MinTouchTarget))
-        if (next != null) {
-            // The heading already says when; spoken on its own, the step says it too.
-            val spokenDetail = status ?: stringResource(R.string.daybreak_today_action, minutes, timeOfDayLabel(activity))
-            val step = when {
-                next.guidance -> stringResource(R.string.today_primary_guidance_a11y, next.title)
-                next.first -> stringResource(R.string.daybreak_today_first_a11y, title, spokenDetail)
-                else -> stringResource(R.string.daybreak_today_step_a11y, title, spokenDetail)
-            }
-            NextStep(
-                title = title,
-                detail = if (next.guidance) activity.title else status ?: windDownAt?.let { stringResource(R.string.today_minutes_from, minutes, it) }
-                    ?: stringResource(R.string.insights_minutes, minutes),
-                why = reason ?: activity.whyItMatters,
-                spoken = reason?.let { stringResource(R.string.today_join_sentence, step, it) } ?: step,
-                onOpen = onOpen,
-                modifier = Modifier.weight(1f).padding(bottom = Spacing.md),
-            )
-        } else {
-            val detail = when {
-                setAside -> stringResource(R.string.checkin_set_aside)
-                done -> stringResource(R.string.daybreak_today_action, minutes, stringResource(R.string.checkin_completed))
-                else -> status ?: windDownAt?.let { stringResource(R.string.today_minutes_from, minutes, it) }
-                    ?: stringResource(R.string.insights_minutes, minutes)
-            }
-            Column(
-                Modifier.weight(1f)
-                    .clickable(onClickLabel = stringResource(R.string.checkin_open_activity, title), role = Role.Button, onClick = onOpen)
-                    .heightIn(min = 64.dp).padding(vertical = Spacing.md),
-            ) {
-                Text(
-                    title, style = MaterialTheme.typography.titleMedium,
-                    color = if (activity.status == ActivityStatus.SKIPPED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-/** What to do now. The whole card opens its steps and the pill says so, pressing in with the card. */
-@Composable
-private fun NextStep(title: String, detail: String, why: String, spoken: String, onOpen: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
+    val title = if (next.guidance) stringResource(R.string.today_primary_guidance) else activity.title
+    val status = statusLine(activity, calendarIsStub)
+    val spokenDetail = status ?: stringResource(R.string.daybreak_today_action, activity.estimatedMinutes, timeOfDayLabel(activity))
+    val step = when {
+        next.guidance -> stringResource(R.string.today_primary_guidance_a11y, activity.title)
+        next.first -> stringResource(R.string.daybreak_today_first_a11y, title, spokenDetail)
+        else -> stringResource(R.string.daybreak_today_step_a11y, title, spokenDetail)
+    }
+    val spoken = reason?.let { stringResource(R.string.today_join_sentence, step, it) } ?: step
+    val part = stringResource(dayPart(activity))
     Surface(
-        modifier, shape = RoundedCornerShape(24.dp), color = colors.surface,
-        border = BorderStroke(1.dp, colors.surfaceContainerHighest), shadowElevation = 4.dp,
+        Modifier.layout { measurable, constraints ->
+            val card = measurable.measure(constraints)
+            val up = PosterOverlap.roundToPx()
+            layout(card.width, card.height - up) { card.place(0, -up) }
+        }.pageGutter().fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp), color = colors.surface,
+        border = BorderStroke(2.dp, if (isSystemInDarkTheme()) colors.outline else colors.onSurface),
     ) {
-        Column(
-            Modifier.testTag(TODAY_PRIMARY_TAG)
-                .clickable(
-                    interactionSource = interactions, indication = ripple(), role = Role.Button,
-                    onClickLabel = stringResource(R.string.daybreak_today_details), onClick = onOpen,
-                )
-                .semantics { contentDescription = spoken }
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Text(why, Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Box(
-                Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 52.dp).background(colors.primary, pressShape(interactions))
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.today_see_the_steps), style = MaterialTheme.typography.labelLarge, color = colors.onPrimary)
+        Column {
+            Box {
+                Column(
+                    Modifier.testTag(TODAY_PRIMARY_TAG)
+                        .clickable(
+                            interactionSource = interactions, indication = ripple(), role = Role.Button,
+                            onClickLabel = stringResource(R.string.daybreak_today_details), onClick = onOpen,
+                        )
+                        .semantics { contentDescription = spoken }
+                        .padding(start = Spacing.lg, top = 14.dp, end = Spacing.lg),
+                ) {
+                    // Room at the end for the check, which is a target of its own.
+                    Column(Modifier.padding(end = 44.dp)) {
+                        Text(
+                            if (next.guidance) part else stringResource(R.string.today_next_part, part.replaceFirstChar { it.lowercase() }),
+                            Modifier.saidAlready(), style = MaterialTheme.typography.labelMedium, color = colors.primary,
+                        )
+                        Text(title, Modifier.saidAlready(), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+                    }
+                    Text(
+                        if (next.guidance) activity.title else openDetail(activity, calendarIsStub, windDownAt),
+                        Modifier.saidAlready(), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    )
+                    Text(reason ?: activity.whyItMatters, if (reason != null) Modifier.saidAlready() else Modifier, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Box(
+                        Modifier.padding(top = Spacing.md).fillMaxWidth().heightIn(min = 52.dp).background(colors.primary, pressShape(interactions))
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.today_see_the_steps), Modifier.saidAlready(), style = MaterialTheme.typography.labelLarge, color = colors.onPrimary)
+                    }
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(top = Spacing.sm, end = Spacing.sm)) {
+                    PlanCheck(done = false, title, highlighted = true, onToggle)
+                }
+            }
+            // Guidance for pain or a reading is not put off from here. Its own sheet still can.
+            if (next.guidance) Spacer(Modifier.height(Spacing.lg)) else FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm), horizontalArrangement = Arrangement.SpaceAround) {
+                listOf(R.string.checkin_find_time to onSchedule, R.string.checkin_skip_today to onSkip).forEach { (label, action) ->
+                    TextButton(action, Modifier.heightIn(min = MinTouchTarget)) {
+                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                    }
+                }
             }
         }
     }
@@ -388,14 +422,16 @@ internal fun NightPanel(
                         val label = if (next != null) stringResource(R.string.daybreak_today_details) else stringResource(R.string.checkin_open_activity, title)
                         (if (next == null) Modifier else Modifier.testTag(TODAY_PRIMARY_TAG))
                             .clickable(onClickLabel = label, role = Role.Button, onClick = onOpen)
-                            .then(if (next == null) Modifier else Modifier.semantics { contentDescription = spoken })
+                            .then(if (next == null) Modifier else Modifier.semantics { contentDescription = spoken; heading() })
                     }
                     Column(open.weight(1f).heightIn(min = MinTouchTarget).padding(top = 6.dp)) {
-                        Text(title, style = MaterialTheme.typography.headlineLarge, color = colors.onSurface, modifier = Modifier.semantics { heading() })
+                        // As the next step the row says the title itself, with what kind of step it is.
+                        val heading = if (next == null) Modifier.semantics { heading() } else Modifier.saidAlready()
+                        Text(title, style = MaterialTheme.typography.headlineLarge, color = colors.onSurface, modifier = heading)
                         body?.let { Text(it, Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant) }
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(start = WordsX, bottom = Spacing.section)) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = WordsX, bottom = Spacing.section)) {
                     if (plan == null) {
                         val settings = stringResource(R.string.today_set_bedtime_a11y)
                         SecondaryButton(
@@ -436,7 +472,7 @@ private fun LastNight(slept: Double, need: Double) {
     val needText = formatHoursMinutes(need)
     val spoken = stringResource(R.string.today_tonight_last_night, sleptText, needText)
     Column(
-        Modifier.fillMaxWidth().padding(top = Spacing.xxl).semantics(mergeDescendants = true) { contentDescription = spoken },
+        Modifier.fillMaxWidth().padding(top = Spacing.xxl).clearAndSetSemantics { contentDescription = spoken },
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         Text(stringResource(R.string.today_last_night), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)

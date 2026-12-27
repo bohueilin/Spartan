@@ -3,8 +3,6 @@ package com.spartan.ui
 import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -44,20 +41,24 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import com.spartan.domain.engine.CoachingEngine
 import com.spartan.domain.engine.PlanEngine
 import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
+import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.Intensity
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.domain.model.WorkoutType
 import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.TrainingWeekScreen
 import com.spartan.ui.screens.WorkoutCompletionScreen
 import com.spartan.ui.theme.SpartanTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -68,7 +69,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.LocalDate
 
 /**
  * The weekly plan answers what the week is and what today is: seven rows, today's marked in words.
@@ -100,7 +100,13 @@ class WeeklyPlanScreensTest {
     private val thursday = LocalDate.of(2026, 12, 24)
     private val sunday = LocalDate.of(2026, 12, 27)
 
-    private var state by mutableStateOf(MainUiState(weeklyPlan = PlanEngine().defaultPlan(emptyList(), thursday)))
+    private var state by mutableStateOf(MainUiState(
+        weeklyPlan = PlanEngine().defaultPlan(emptyList(), thursday), todayActivities = planFor(60),
+    ))
+
+    /** Today's real plan at a recovery [score]. */
+    private fun planFor(score: Int) =
+        CoachingEngine().buildPlan(ReadinessSnapshot(1L, recoveryScore = score, band = ReadinessBand.fromRecovery(score))).activities
 
     /** Everything the page asked for, in order. */
     private val asked = mutableListOf<String>()
@@ -120,6 +126,7 @@ class WeeklyPlanScreensTest {
                 if (planComesBack) setMinutes(slot, minutes)
             },
             onComplete = { asked += "log ${it.type} ${it.minutes}" },
+            onOpenToday = { asked += "today" },
             onBack = {},
             today = today,
         )
@@ -164,7 +171,7 @@ class WeeklyPlanScreensTest {
                 "Monday | Steady cardio, 30 min",
                 "Tuesday | Strength, 35 min",
                 "Wednesday | Steady cardio, 30 min",
-                "Thursday | Mobility, 20 min | Today",
+                "Thursday | Steady cardio, 25 min | Today",
                 "Friday | Strength, 35 min",
                 "Saturday | Steady cardio, 30 min",
                 "Sunday | Recovery 20 min, weekly review 15 min",
@@ -176,10 +183,56 @@ class WeeklyPlanScreensTest {
     }
 
     @Test
-    fun underTheWeek_theDayMayStillDiffer() {
+    fun todaysRow_isTodaysRealPlan_atEveryKindOfScore() {
+        val rows = listOf(
+            20 to "Loosen hips and shoulders 10\u00a0min, take an easy walk 15\u00a0min",
+            60 to "Steady cardio, 25\u00a0min",
+            80 to "Strength session, 35\u00a0min",
+        )
+        show { Week(thursday) }
+        for ((score, words) in rows) {
+            state = state.copy(todayActivities = planFor(score))
+            composeRule.onNode(hasText("Thursday") and hasText(words) and hasText("Today")).assertExists()
+            composeRule.onNodeWithText("Mobility", substring = true).assertDoesNotExist()
+        }
+        composeRule.onNodeWithText("Today follows your recovery. The other days show your usual week.").assertIsDisplayed()
+    }
+
+    @Test
+    fun onSunday_theWeeklyReviewStaysBesideTodaysPlan() {
         show { Week(sunday) }
-        composeRule.onNodeWithText("Today's plan is built from your recovery, so\u00a0it\u00a0can\u00a0differ.").assertIsDisplayed()
-        composeRule.onNode(hasText("Sunday") and hasText("Today")).assertExists()
+        composeRule.onNode(hasText("Sunday") and hasText("Steady cardio 25\u00a0min, weekly review 15\u00a0min") and hasText("Today")).assertExists()
+        openDay("Sunday")
+        composeRule.onNode(hasText("Steady cardio") and isHeading()).assertExists()
+        composeRule.onNode(hasText("Recovery") and isHeading()).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Log as done today, weekly review").performScrollTo().performClick()
+        assertEquals(listOf("log REVIEW 15"), asked)
+    }
+
+    @Test
+    fun today_opensToItsRealSteps_andLeadsToToday() {
+        state = state.copy(todayActivities = planFor(80).map { it.copy(status = ActivityStatus.DONE) })
+        show { Week(thursday) }
+        openDay("Thursday")
+
+        composeRule.onNode(hasText("Strength session") and isHeading()).assertExists()
+        composeRule.onNodeWithText("35\u00a0min, done").assertExists()
+        composeRule.onNodeWithText("Log as done today").assertDoesNotExist()
+        composeRule.onNodeWithText("Open Today").performClick()
+        assertEquals(listOf("today"), asked)
+        composeRule.onNodeWithText("Open Today").assertDoesNotExist()
+    }
+
+    @Test
+    fun whenTodayHasNoSession_theWeekSaysWhy() {
+        state = state.copy(todayActivities = planFor(80).map { it.copy(status = ActivityStatus.SKIPPED) })
+        show { Week(thursday) }
+        composeRule.onNode(hasText("Thursday") and hasText("No session")).assertExists()
+
+        state = state.copy(todayActivities = emptyList())
+        composeRule.onNode(hasText("Thursday") and hasText("Not ready yet")).assertExists()
+        openDay("Thursday")
+        composeRule.onNodeWithText("Open Today").assertExists()
     }
 
     @Test
@@ -189,8 +242,9 @@ class WeeklyPlanScreensTest {
         show { Week(thursday) }
 
         composeRule.onNodeWithText(more).assertDoesNotExist()
-        composeRule.onNodeWithText("Today stays gentle, so today's session can wait.").assertIsDisplayed()
-        composeRule.onNodeWithText("Today's plan is built", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Today stays gentle. The other days show your usual week, and it can wait.").assertIsDisplayed()
+        composeRule.onNodeWithText("Today follows your recovery", substring = true).assertDoesNotExist()
+        composeRule.onNode(hasText("Thursday") and hasText("Stays gentle")).assertExists()
     }
 
     @Test
@@ -200,7 +254,7 @@ class WeeklyPlanScreensTest {
         show { Week(thursday) }
 
         composeRule.onNodeWithText(advice).assertIsDisplayed()
-        composeRule.onNodeWithText("Today stays gentle, so today's session can wait.").assertIsDisplayed()
+        composeRule.onNodeWithText("Today stays gentle. The other days show your usual week, and it can wait.").assertIsDisplayed()
     }
 
     @Test
@@ -239,7 +293,7 @@ class WeeklyPlanScreensTest {
     @Test
     fun quickPresses_allCount_beforeTheSavedPlanComesBack() {
         planComesBack = false
-        show { Week(thursday) }
+        show { Week(sunday) }
         openDay("Thursday")
         repeat(3) { composeRule.onNodeWithContentDescription("Five minutes more mobility").performClick() }
         composeRule.onNodeWithText("35 min").assertExists()
@@ -250,7 +304,7 @@ class WeeklyPlanScreensTest {
     @Test
     fun minutes_stopAtFive() {
         setMinutes("Thu-MOBILITY", 8)
-        show { Week(thursday) }
+        show { Week(sunday) }
         openDay("Thursday")
         composeRule.onNodeWithContentDescription("Five minutes less mobility").performClick().assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Five minutes more mobility").assertIsEnabled()
@@ -260,7 +314,7 @@ class WeeklyPlanScreensTest {
     @Test
     fun minutes_stopAt180() {
         setMinutes("Thu-MOBILITY", 178)
-        show { Week(thursday) }
+        show { Week(sunday) }
         openDay("Thursday")
         composeRule.onNodeWithContentDescription("Five minutes more mobility").performClick().assertIsNotEnabled()
         assertEquals(listOf("Thu-MOBILITY 180"), asked)
@@ -279,39 +333,11 @@ class WeeklyPlanScreensTest {
 
     @Test
     fun aDayWithTwoSessions_namesEachLogButton() {
-        show { Week(sunday) }
+        show { Week(thursday) }
         openDay("Sunday")
+        composeRule.onNodeWithContentDescription("Log as done today, recovery").assertExists()
         composeRule.onNodeWithContentDescription("Log as done today, weekly review").performScrollTo().performClick()
         assertEquals(listOf("log REVIEW 15"), asked)
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels
-    fun onlyTodaysSession_hasTheFilledButton() {
-        show { Week(sunday) }
-        openDay("Sunday")
-        val review = fill("Log as done today, weekly review")
-        assertNotEquals("today's own session stands out", review, fill("Log as done today, recovery"))
-        composeRule.onNodeWithContentDescription("Log as done today, weekly review").performClick()
-        openDay("Monday")
-        assertEquals("another day's session does not", review, fill("Log as done today, steady cardio"))
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onAGentleDay_noSessionHasTheFilledButton() {
-        state = state.copy(todayActivities = listOf(gentle(RuleIds.PAIN_DELOAD)))
-        show { Week(sunday) }
-        openDay("Sunday")
-        assertEquals(fill("Log as done today, weekly review"), fill("Log as done today, recovery"))
-    }
-
-    /** The colour of the button spoken as [name], just inside its left edge. */
-    private fun fill(name: String): Int {
-        val button = composeRule.onNodeWithContentDescription(name).fetchSemanticsNode()
-        val view = (button.root as ViewRootForTest).view
-        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
-        return image.getPixel(button.boundsInRoot.left.toInt() + 40, button.boundsInRoot.center.y.toInt())
     }
 
     @Test

@@ -4,11 +4,15 @@
     <string name="daybreak_today_no_reading">No reading</string>
     <string name="daybreak_today_why">Why?</string>
     <string name="daybreak_today_adjusted">Plan adjusted</string>
+    <string name="today_pain_note">You reported pain, so hard training is set aside.</string>
+    <string name="today_files_end">Your files end on %1$s. Spartan will not guess.</string>
+    <string name="today_no_score_mark">No score</string>
+    <string name="today_next_part">Next, %1$s</string>
     <string name="daybreak_today_strength">A day for strength</string>
     <string name="daybreak_today_move">A good day to move</string>
     <string name="daybreak_today_rest">Make room for rest</string>
-    <string name="daybreak_today_no_score">No score for today</string>
-    <string name="daybreak_today_holding">Saved activities only.</string>
+    <string name="daybreak_today_no_score">No score for today yet</string>
+    <string name="daybreak_today_holding">Still good today</string>
     <string name="daybreak_today_first_a11y">First step. %1$s. %2$s</string>
     <string name="daybreak_today_goal">Your goal: %1$s</string>
     <string name="daybreak_today_count">%1$d of %2$d done\u00A0· %3$d min</string>

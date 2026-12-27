@@ -6,6 +6,8 @@
     <string name="progress_week_none">Your week starts with one&#160;action</string>
     <string name="progress_week_none_line">Check off one thing on Today and it shows&#160;up&#160;here.</string>
     <string name="progress_week_some">An action on %1$d of the&#160;last&#160;7&#160;days</string>
+    <!-- Beside the number itself, which is large. -->
+    <string name="progress_week_days">of 7 days active</string>
     <string name="progress_week_some_line">Missed days don\'t undo the rest.</string>
     <string name="progress_week_all">An action on each of the&#160;last&#160;7&#160;days</string>
     <string name="progress_week_all_line">Rest days belong in a week too.</string>
@@ -55,8 +57,13 @@
     <string name="progress_session_of_two">%1$s %2$d&#160;min</string>
     <string name="progress_plan_today">Today: %1$s</string>
     <string name="progress_plan_gentle">Today stays gentle</string>
-    <string name="progress_plan_note">Today\'s plan is built from your recovery, so&#160;it&#160;can&#160;differ.</string>
-    <string name="progress_plan_note_gentle">Today stays gentle, so today\'s session can wait.</string>
+    <string name="progress_plan_not_ready">not ready yet</string>
+    <string name="progress_plan_stays_gentle">stays gentle</string>
+    <string name="progress_plan_no_session">no session</string>
+    <string name="progress_plan_done">%1$d&#160;min, done</string>
+    <string name="progress_plan_open_today">Open Today</string>
+    <string name="progress_plan_note">Today follows your recovery. The other days show your usual week.</string>
+    <string name="progress_plan_note_gentle">Today stays gentle. The other days show your usual week, and it can wait.</string>
     <string name="progress_plan_log">Log as done today</string>
     <string name="progress_plan_log_a11y">Log as done today, %1$s</string>
 

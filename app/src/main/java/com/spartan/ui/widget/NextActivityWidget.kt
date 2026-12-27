@@ -3,16 +3,18 @@ package com.spartan.ui.widget
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -23,7 +25,6 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
-import androidx.glance.layout.size
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
@@ -37,13 +38,17 @@ import com.spartan.data.local.toDomain
 import com.spartan.data.repository.HealthRepository
 import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.RecoveryZone
+import com.spartan.domain.engine.VerdictEngine
 import com.spartan.domain.engine.forPlanPrompts
 import com.spartan.domain.engine.inDayOrder
+import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.engine.nextOpen
 import com.spartan.domain.model.ActivityStatus
-import com.spartan.ui.theme.DarkColors
-import com.spartan.ui.theme.LightColors
-import com.spartan.ui.theme.Skies
+import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.ui.screens.planFinished
+import com.spartan.ui.screens.todayAnswer
+import com.spartan.ui.theme.todayBlockColors
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -82,17 +87,21 @@ internal fun widgetVerdict(todaysRecovery: MetricEntryEntity?): WidgetVerdict? {
 }
 
 /**
- * Home-screen widget: today's verdict and the next planned activity — nothing else, so it reads at
- * a glance and the app keeps the depth. Read-only projection over the DAO; tapping deep-links to
- * the check-in (spartan://today). The dot is today's sun, in the colour it has on Today, always
- * beside the zone's word and number. Refreshed by [com.spartan.data.reminder.DailyPlanRefreshWorker]
- * and the standard widget update period.
+ * Home-screen widget: Today's poster in small, in the same color for the same day. It says the zone and
+ * score, then the next thing to do, and a taller one opens with Today's answer. Read-only; tapping opens
+ * Today (spartan://today). Refreshed by [com.spartan.data.reminder.DailyPlanRefreshWorker], after changes
+ * in the app and by the standard widget update period.
  */
 class NextActivityWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NextActivityWidget()
 }
 
+private val Short = DpSize(180.dp, 60.dp)
+internal val Tall = DpSize(180.dp, 120.dp)
+
 class NextActivityWidget : GlanceAppWidget() {
+
+    override val sizeMode = SizeMode.Responsive(setOf(Short, Tall))
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -104,60 +113,57 @@ class NextActivityWidget : GlanceAppWidget() {
         val dao = EntryPointAccessors
             .fromApplication(context, WidgetEntryPoint::class.java)
             .healthDao()
+        val prefs = PreferencesStore(context)
         val today = LocalDate.now().toEpochDay()
         val activities = runCatching {
-            if (!PreferencesStore(context).onboardingComplete.first()) emptyList()
+            if (!prefs.onboardingComplete.first()) emptyList()
             else dao.observeActivitiesForDay(today).first().map { it.toDomain() }
         }.getOrNull().orEmpty()
-        // Snoozed means "remind me later", not done — it stays in the open set.
-        val next = activities.forPlanPrompts().inDayOrder().nextOpen(LocalTime.now().let { it.hour * 60 + it.minute })
-        // "All done" is earned, never fabricated: an empty day (fresh install, post-erase) says
-        // "No plan yet", and a day of only-skipped activities never claims completion.
-        val anyDone = activities.any { it.status == ActivityStatus.DONE }
-        val verdict = runCatching {
-            currentWidgetVerdict(dao, PreferencesStore(context), today)
-        }.getOrNull()
-        val ink = ColorProvider(LightColors.onSurface, DarkColors.onSurface)
-        val quiet = TextStyle(ColorProvider(LightColors.onSurfaceVariant, DarkColors.onSurfaceVariant), 13.sp)
+        val verdict = runCatching { currentWidgetVerdict(dao, prefs, today) }.getOrNull()
+        val calm = runCatching { prefs.calmerTheme.first() }.getOrDefault(false)
+        provideContent { WidgetPoster(verdict, activities, calm, LocalTime.now().let { it.hour * 60 + it.minute }) }
+    }
+}
 
-        provideContent {
-            val openToday = actionStartActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("spartan://today")).setPackage(context.packageName),
-            )
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .background(ColorProvider(LightColors.surface, DarkColors.surface))
-                    .cornerRadius(24.dp)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .clickable(openToday),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (verdict == null) {
-                        Text(context.getString(R.string.data_widget_plan_pending), style = quiet)
-                    } else {
-                        val sun = ColorProvider(Skies.light.getValue(verdict.zone).second, Skies.dark.getValue(verdict.zone).second)
-                        Image(ImageProvider(R.drawable.widget_today), null, GlanceModifier.size(10.dp), colorFilter = ColorFilter.tint(sun))
-                        val spoken = context.getString(R.string.data_widget_verdict_a11y, verdict.zone.label, verdict.recoveryScore)
-                        Text(
-                            context.getString(R.string.data_widget_verdict, verdict.zone.label, verdict.recoveryScore),
-                            GlanceModifier.padding(start = 8.dp).semantics { contentDescription = spoken }, quiet,
-                        )
-                        if (verdict.isSample) {
-                            Text(context.getString(R.string.data_widget_sample), GlanceModifier.padding(start = 12.dp), quiet)
-                        }
-                    }
-                }
-                val words = when {
-                    next != null -> next.title
-                    activities.isEmpty() -> context.getString(R.string.widget_no_plan)
-                    anyDone -> context.getString(R.string.widget_all_done)
-                    else -> context.getString(R.string.widget_none_left)
-                }
-                Text(words, GlanceModifier.padding(top = 4.dp), TextStyle(ink, 17.sp, FontWeight.Medium), maxLines = 2)
-                if (next != null) Text(context.getString(R.string.widget_minutes, next.estimatedMinutes), style = quiet)
+@Composable
+internal fun WidgetPoster(verdict: WidgetVerdict?, activities: List<DailyActivity>, calm: Boolean, nowMinuteOfDay: Int) {
+    val context = LocalContext.current
+    val tall = LocalSize.current.height >= Tall.height
+    // Snoozed means "remind me later", not done: it stays in the open set.
+    val next = activities.forPlanPrompts().inDayOrder().nextOpen(nowMinuteOfDay)
+    // A day held back for pain or a reading gives up the zone's color, as on Today.
+    val block = { dark: Boolean -> todayBlockColors(verdict?.zone, neutral = verdict != null && activities.isGentlePlan(), dark, calm) }
+    val (light, dark) = block(false) to block(true)
+    val ink = ColorProvider(light.ink, dark.ink)
+    val small = TextStyle(ink, 13.sp)
+    val answer = context.getString(
+        todayAnswer(verdict?.let { VerdictEngine.headline(ReadinessBand.fromRecovery(it.recoveryScore), activities) }, activities, planFinished(activities)),
+    )
+    Column(
+        GlanceModifier.fillMaxSize().background(ColorProvider(light.fill, dark.fill)).cornerRadius(24.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clickable(actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse("spartan://today")).setPackage(context.packageName))),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (tall) Text(answer, GlanceModifier.padding(bottom = 6.dp), TextStyle(ink, 24.sp, FontWeight.Bold), maxLines = 2)
+        if (verdict != null) {
+            val score = context.getString(R.string.data_widget_verdict, verdict.zone.label, verdict.recoveryScore)
+            val spoken = context.getString(R.string.data_widget_verdict_a11y, verdict.zone.label, verdict.recoveryScore)
+            Row {
+                Text(score, GlanceModifier.semantics { contentDescription = spoken }, small, maxLines = 1)
+                if (verdict.isSample) Text(context.getString(R.string.data_widget_sample), GlanceModifier.padding(start = 12.dp), small, maxLines = 1)
             }
+        } else if (!tall) {
+            Text(answer, style = small, maxLines = 1)
         }
+        // "All done" is earned: an empty day says "No plan yet", and a day of skipped steps never claims it.
+        val words = when {
+            next != null -> next.title
+            activities.isEmpty() -> context.getString(R.string.widget_no_plan)
+            activities.any { it.status == ActivityStatus.DONE } -> context.getString(R.string.widget_all_done)
+            else -> context.getString(R.string.widget_none_left)
+        }
+        Text(words, style = TextStyle(ink, 17.sp, FontWeight.Medium), maxLines = if (tall) 2 else 1)
+        if (next != null) Text(context.getString(R.string.widget_minutes, next.estimatedMinutes), style = small, maxLines = 1)
     }
 }

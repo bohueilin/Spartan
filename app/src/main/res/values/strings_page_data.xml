@@ -10,7 +10,6 @@
     <!-- The last import, at the top of Today, Insights and WHOOP data. The day it came in and the newest
          day it holds are two dates, so each is named. -->
     <string name="import_last">Last import</string>
-    <string name="import_last_at">Last import %1$s</string>
     <string name="import_when">%1$s, %2$s</string>
     <string name="import_open">Open WHOOP data</string>
     <string name="import_reaches_today">Up to date, with readings through %1$s.</string>

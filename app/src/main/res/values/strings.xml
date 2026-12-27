@@ -91,7 +91,7 @@
          the start, on days the app is opened (only the app arms it, never the background worker). -->
     <string name="you_ranges">Your recent history</string>
     <!-- Legacy route label; only personal recorded history is presented. -->
-    <string name="you_licenses">Set in Inter, used under the SIL Open Font License.</string>
+    <string name="you_licenses">Set in Inter and Archivo, used under the SIL Open Font License.</string>
 
     <!-- Insights: every signal against your own normal, and what to do about it -->
     <string name="insights_add_result">Add a result</string>

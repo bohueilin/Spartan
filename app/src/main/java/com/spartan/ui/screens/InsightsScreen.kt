@@ -1,44 +1,62 @@
 package com.spartan.ui.screens
 
 import android.content.res.Resources
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.domain.engine.MetricGlossary
+import com.spartan.domain.engine.MorningVerdict
 import com.spartan.domain.engine.Signal
 import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.engine.WeekdayEffect
+import com.spartan.domain.engine.isGentlePlan
+import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.GroupRow
-import com.spartan.ui.components.Landscape
+import com.spartan.ui.components.saidAlready
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.RowGroup
 import com.spartan.ui.components.SectionHeader
-import com.spartan.ui.components.TabHeader
-import com.spartan.ui.components.UsualReading
-import com.spartan.ui.components.UsualRows
+import com.spartan.ui.components.TodayButton
 import com.spartan.ui.components.pageGutter
-import com.spartan.ui.components.usualOffset
+import com.spartan.ui.theme.LocalCalmMode
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.dayScene
+import com.spartan.ui.theme.insightsBlockColors
+import com.spartan.ui.theme.todayBlockColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -50,9 +68,9 @@ import kotlin.math.roundToInt
 private const val RECENT_DAYS = 30L
 
 /**
- * Which readings are outside the person's usual, and which way. The headline answers, the rows show
- * it, and everything about one reading is on its own page. Nothing here advises, so there is nothing
- * for a gentle plan to silence.
+ * Which readings are outside the person's usual, and which way. The headline answers, those readings
+ * come first, and everything about one reading is on its own page. The only plan named here is the one
+ * Today already holds.
  */
 @Composable
 fun InsightsScreen(
@@ -83,32 +101,34 @@ fun InsightsScreen(
             ),
         )
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Spacing.section),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    val empty = shown.isEmpty() && !loading && !state.syncFailed
+    val dark = isSystemInDarkTheme()
+    // With nothing to read it is the same pale paper as Today without a score.
+    val block = if (empty) todayBlockColors(null, neutral = false, dark, LocalCalmMode.current) else insightsBlockColors(dark, LocalCalmMode.current)
+    val listState = rememberLazyListState()
+    PosterPage(
+        block, listState, spacing = Arrangement.spacedBy(Spacing.md),
+        poster = {
+            CompositionLocalProvider(LocalContentColor provides block.ink) {
+                Column(Modifier.fillMaxWidth().background(block.fill).statusBarsPadding().pageGutter().padding(bottom = Spacing.xl)) {
+                    PosterTop(stringResource(R.string.tab_insights), onOpenConnections.takeIf { state.showsSampleData && shown.isNotEmpty() })
+                    state.importInUse?.takeUnless { empty }?.let { ImportDates(it, onOpenConnections) }
+                    LoudText(words.headline, MaterialTheme.typography.displaySmall, 38.dp)
+                    words.line?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                    if (empty) OpenData(needsImport = !state.whoopSignedIn && !state.whoopSignInAvailable, onOpenConnections)
+                }
+            }        },
     ) {
-        /** Everything but the hills keeps inside the page's gutters. */
+        /** Everything below the block keeps inside the page's gutters. */
         fun row(key: String, content: @Composable () -> Unit) = item(key = key) { Box(Modifier.pageGutter()) { content() } }
 
-        if (shown.isEmpty() && !loading && !state.syncFailed) {
-            item(key = "none") { NoReadings(words, onOpenConnections) }
-        } else {
-            row("title") {
-                TabHeader(
-                    stringResource(R.string.tab_insights), words.headline, words.line,
-                    onSampleData = onOpenConnections.takeIf { state.showsSampleData && shown.isNotEmpty() },
-                    source = state.importInUse?.let { { ImportLabel(it, today, onOpenConnections) } },
-                )
-            }
-        }
         if (loading) {
             row("loading") { TabLoadingSkeleton() }
-            return@LazyColumn
+            return@PosterPage
         }
         if (state.syncFailed) row("failed") { SafetyBanner(stringResource(R.string.checkin_sync_failed)) }
         if (shown.isNotEmpty()) {
-            row("readings") { Readings(shown, today, onOpenMetric) }
+            row("readings") { Readings(shown, today, changedToday(state, shown, today), onOpenMetric) }
             row("hint") {
                 Text(stringResource(R.string.insights_open_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -116,72 +136,119 @@ fun InsightsScreen(
         }
         row("labs") { LabsRow(labs, onOpenLabs) }
         if (shown.isNotEmpty() || labs.isNotEmpty()) row("care") { HealthcareLine() }
+        pageEnd()
     }
 }
 
-/** Where the hills end on a page with no readings. */
-private val HillsHeight = 176.dp
+/** The one way on while there is nothing to compare. It is orange only when the person has something to do. */
+@Composable
+private fun OpenData(needsImport: Boolean, onOpen: () -> Unit) {
+    val text = stringResource(R.string.insights_open_data)
+    val wide = Modifier.fillMaxWidth().padding(top = Spacing.lg)
+    if (needsImport) TodayButton(text, onOpen, wide) else PrimaryButton(text, onOpen, wide)
+}
 
 /**
- * Why there is nothing to compare, and the one way on. The hills stand in for the readings, and the
- * sky starts in the page's own colour so that it meets the status bar without an edge.
+ * What the readings outside the usual put in today's plan, as Today's "Why?" says it. Empty unless the
+ * plan was built today from a score, and on a gentle day, when nothing on this page may suggest training.
  */
+private fun changedToday(state: MainUiState, shown: List<Signal>, today: LocalDate): Map<Signal, List<String>> {
+    if (state.verdict !is MorningVerdict.Ready || !state.isBuiltFor(today) || state.todayActivities.isGentlePlan()) return emptyMap()
+    val plan = state.todayActivities.filter { it.status != ActivityStatus.SKIPPED }
+    return shown.filter { it.isOutside && it.dates.lastOrNull() == today }
+        .associateWith { signal -> plan.answersTo(signal.metric).map { it.title } }
+        .filterValues { it.isNotEmpty() }
+}
+
+private val Signal.isOutside: Boolean get() = position == SignalPosition.ABOVE || position == SignalPosition.BELOW
+
+/** What is outside the usual, what that put in today's plan, then the readings with nothing to report. */
 @Composable
-private fun NoReadings(words: InsightsWords, onOpenConnections: () -> Unit) {
-    val scene = dayScene(null)
-    Landscape(scene.copy(sky = listOf(scene.page, scene.sky.last())), HillsHeight) {
-        Column(Modifier.pageGutter()) {
-            Text(
-                stringResource(R.string.tab_insights), Modifier.height(HillsHeight - Spacing.xs),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(words.headline, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                words.line.orEmpty(), Modifier.padding(top = Spacing.sm, bottom = Spacing.lg),
-                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            PrimaryButton(stringResource(R.string.insights_open_data), onOpenConnections, Modifier.fillMaxWidth())
+private fun Readings(shown: List<Signal>, today: LocalDate, changed: Map<Signal, List<String>>, onOpenMetric: (MetricType) -> Unit) {
+    val resources = LocalContext.current.resources
+    val newest = shown.mapNotNull { it.dates.lastOrNull() }.maxOrNull()
+    val row: @Composable (Signal) -> Unit = { signal -> ReadingRow(signal, today, newest, resources) { onOpenMetric(signal.metric) } }
+    val (learning, compared) = shown.partition { it.position == SignalPosition.LEARNING }
+    val (outside, within) = compared.partition { it.isOutside }
+    Column {
+        outside.forEachIndexed { i, signal ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            row(signal)
+        }
+        if (changed.isNotEmpty()) {
+            SectionHeader(stringResource(R.string.insights_changed))
+            RowGroup {
+                changed.forEach { (signal, steps) ->
+                    val listed = (steps.take(1) + steps.drop(1).map { step -> step.replaceFirstChar { it.lowercase() } }).joinToString(", ")
+                    GroupRow(metricName(signal.metric), Modifier.semantics(mergeDescendants = true) {}, stringResource(R.string.usual_in_plan_named, listed))
+                }
+            }
+        }
+        if (within.isNotEmpty()) {
+            SectionHeader(stringResource(R.string.insights_inside))
+            RowGroup { within.forEach { row(it) } }
+        }
+        if (learning.isNotEmpty()) {
+            // With nothing to compare, the headline has already said it.
+            if (compared.isNotEmpty()) SectionHeader(stringResource(R.string.signal_learning))
+            RowGroup { learning.forEach { row(it) } }
         }
     }
 }
 
-/** Every reading against the person's usual, or their values alone while there is no usual to draw. */
+private fun metricName(metric: MetricType): String = MetricGlossary.entry(metric)?.name ?: metric.label
+
+/** One reading and its usual, read out in one go. One that is outside is larger, with an arrow for which way. */
 @Composable
-private fun Readings(shown: List<Signal>, today: LocalDate, onOpenMetric: (MetricType) -> Unit) {
-    val resources = LocalContext.current.resources
-    val newest = shown.mapNotNull { it.dates.lastOrNull() }.maxOrNull()
-    val rows = shown.map { signal ->
-        val metric = signal.metric
-        val name = MetricGlossary.entry(metric)?.name ?: metric.label
-        val value = formatMetricValue(signal.latest, metric)
-        val day = signal.dates.lastOrNull()
-        val usual = spokenUsual(signal)
-        val needed = SignalEngine.MIN_BASELINE_DAYS
-        UsualReading(
-            // The headline has the day all rows share. A row that differs carries its own.
-            name = if (day == null || day == newest) name else stringResource(R.string.insights_row_from, name, dayName(day, today, resources)),
-            value = value,
-            offset = usualOffset(signal),
-            spoken = listOfNotNull(
-                stringResource(R.string.glossary_a11y_value, name, value),
-                day?.takeIf { it != today }?.let { stringResource(R.string.insights_from_day, dayName(it, today, resources)) },
-                when (signal.position) {
-                    SignalPosition.ABOVE -> stringResource(R.string.glossary_a11y_above, usual!!)
-                    SignalPosition.BELOW -> stringResource(R.string.glossary_a11y_below, usual!!)
-                    SignalPosition.WITHIN -> stringResource(R.string.glossary_a11y_within, usual!!)
-                    SignalPosition.LEARNING -> pluralStringResource(R.plurals.glossary_a11y_learning, needed, signal.baselineDays, needed)
-                },
-            ).joinToString(stringResource(R.string.glossary_a11y_separator)),
-            onClickLabel = stringResource(R.string.checkin_open_metric, name),
-            onClick = { onOpenMetric(metric) },
-        )
+private fun ReadingRow(signal: Signal, today: LocalDate, newest: LocalDate?, resources: Resources, onOpen: () -> Unit) {
+    val name = metricName(signal.metric)
+    val value = formatMetricValue(signal.latest, signal.metric)
+    val day = signal.dates.lastOrNull()
+    val usual = spokenUsual(signal)
+    val needed = SignalEngine.MIN_BASELINE_DAYS
+    val spoken = listOfNotNull(
+        stringResource(R.string.glossary_a11y_value, name, value),
+        day?.takeIf { it != today }?.let { stringResource(R.string.insights_from_day, dayName(it, today, resources)) },
+        when (signal.position) {
+            SignalPosition.ABOVE -> stringResource(R.string.glossary_a11y_above, usual!!)
+            SignalPosition.BELOW -> stringResource(R.string.glossary_a11y_below, usual!!)
+            SignalPosition.WITHIN -> stringResource(R.string.glossary_a11y_within, usual!!)
+            SignalPosition.LEARNING -> pluralStringResource(R.plurals.glossary_a11y_learning, needed, signal.baselineDays, needed)
+        },
+    ).joinToString(stringResource(R.string.glossary_a11y_separator))
+    // The headline has the day all rows share. A row that differs carries its own.
+    val title = if (day == null || day == newest) name else stringResource(R.string.insights_row_from, name, dayName(day, today, resources))
+    val label = stringResource(R.string.checkin_open_metric, name)
+    if (signal.isOutside) {
+        val above = signal.position == SignalPosition.ABOVE
+        OutsideRow(title, stringResource(if (above) R.string.insights_above else R.string.insights_below, usual!!), value, above, spoken, label, onOpen)
+    } else {
+        ValueRow(title, listOfNotNull(usual?.let { stringResource(R.string.glossary_usual, it) }), spoken, label, onOpen) {
+            Text(value, Modifier.saidAlready(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
-    if (rows.any { it.offset != null }) UsualRows(rows, Modifier.padding(top = Spacing.sm))
-    else RowGroup {
-        rows.forEach {
-            ValueRow(it.name, lines = emptyList(), it.spoken, it.onClickLabel, it.onClick) {
-                Text(it.value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+}
+
+/** The arrow is a direction in the page's own ink. It is never red or green, because neither way is good or bad. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OutsideRow(title: String, line: String, value: String, above: Boolean, spoken: String, onClickLabel: String, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = spoken }.heightIn(min = 72.dp).padding(vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Icon(
+            if (above) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, contentDescription = null, tint = tabPage(),
+            modifier = Modifier.size(40.dp).background(colors.onSurface, RoundedCornerShape(12.dp)).padding(Spacing.sm),
+        )
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.padding(end = Spacing.md).align(Alignment.CenterVertically)) {
+                Text(title, Modifier.saidAlready(), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Text(line, Modifier.saidAlready(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
+            Text(value, Modifier.align(Alignment.CenterVertically).saidAlready(), style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
         }
     }
 }
@@ -242,7 +309,6 @@ internal fun insightsWords(shown: List<Signal>, today: LocalDate, resources: Res
     val allToday = rest.all { it.dates.lastOrNull() == today }
     val lower = rest.filter { it.position == SignalPosition.BELOW }
     val higher = rest.filter { it.position == SignalPosition.ABOVE }
-    val most = lower.size + higher.size > 1 && (lower.size + higher.size) * 2 > rest.size
 
     /** "Recovery, HRV and sleep are lower.", or null when no reading went that way. */
     fun sentence(readings: List<Signal>, words: Int): String? {
@@ -259,7 +325,6 @@ internal fun insightsWords(shown: List<Signal>, today: LocalDate, resources: Res
         past -> resources.getString(R.string.insights_headline_from, dayName(newest, today, resources))
         compared.isEmpty() -> resources.getString(R.string.signal_learning)
         outside == 0 -> resources.getString(if (allToday) R.string.insights_headline_usual else R.string.insights_headline_usual_mixed)
-        most -> resources.getString(if (allToday) R.string.insights_headline_most else R.string.insights_headline_most_mixed)
         else -> resources.getQuantityString(R.plurals.insights_headline_outside, outside, outside)
     }
     val line = when {

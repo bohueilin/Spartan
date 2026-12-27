@@ -134,11 +134,13 @@ object VerdictEngine {
      * The hero line for a Ready verdict and today's planned [activities]: GENTLE whenever the plan
      * carries the pain deload or the clinician check-in, otherwise the band's own line.
      */
-    fun headline(verdict: MorningVerdict.Ready, activities: List<DailyActivity>): VerdictHeadline {
+    fun headline(verdict: MorningVerdict.Ready, activities: List<DailyActivity>): VerdictHeadline = headline(verdict.band, activities)
+
+    fun headline(band: ReadinessBand, activities: List<DailyActivity>): VerdictHeadline {
         if (activities.isGentlePlan()) {
             return VerdictHeadline.GENTLE
         }
-        return when (verdict.band) {
+        return when (band) {
             ReadinessBand.PRIMED -> VerdictHeadline.BIG_DAY
             ReadinessBand.BALANCED -> VerdictHeadline.STEADY
             ReadinessBand.EASY -> VerdictHeadline.EASIER

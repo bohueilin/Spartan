@@ -1,21 +1,19 @@
 package com.spartan.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,14 +22,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +44,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowWidthSizeClass
 import com.spartan.R
 import com.spartan.domain.engine.ActionPlaybook
 import com.spartan.domain.engine.BedtimePlan
@@ -72,18 +68,16 @@ import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.MetricType
-import com.spartan.ui.components.Horizon
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SpartanCard
 import com.spartan.ui.components.pageGutter
-import com.spartan.ui.components.pictureHeight
+import com.spartan.ui.theme.LocalCalmMode
 import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Motion
-import com.spartan.ui.theme.Scene
 import com.spartan.ui.theme.Spacing
-import com.spartan.ui.theme.dayScene
 import com.spartan.ui.theme.nightColors
 import com.spartan.ui.theme.rememberReducedMotion
+import com.spartan.ui.theme.todayBlockColors
 import java.time.LocalTime
 
 /** The readings that explain today's score, in reading order. Respiratory rate joins them only when it is up. */
@@ -163,7 +157,7 @@ internal fun DailyActivity.servesGoal(type: GoalType): Boolean {
 }
 
 /**
- * Today is the day itself, top to bottom: the sun is this morning's recovery, the line down the page
+ * Today opens with the morning verdict and data status. The line down the page
  * is the plan in the order it happens, and it ends at night with the time to be in bed. One step is
  * raised: the one to do now.
  */
@@ -237,12 +231,10 @@ fun CheckInScreen(
             signals.filter { it.metric == MetricType.RESPIRATORY_RATE && it.position == SignalPosition.ABOVE }
     }
     val ready = verdict as? MorningVerdict.Ready
-    val facts = ready?.let { recoveryFacts(it, state, recovery, today) }
+    val facts = ready?.let { recoveryFacts(it, state, recovery) }
     val why = state.whyToday
     val explain: (@Composable () -> Unit)? =
         if (facts == null || why == null) null else { { WhyDetails(why, facts, drivers, plan, onOpenMetric) } }
-    val twoPane = explain != null &&
-        currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
     // One short reason on the highlighted step: Ready days only, from the state built for today, and
     // never once lights-out has passed.
     val reason = nextStep?.takeIf {
@@ -260,25 +252,42 @@ fun CheckInScreen(
     val windDownAt = bedtime?.takeUnless { SleepPlanner.isPastLightsOut(it, nowMinuteOfDay) }?.let { minuteLabel(it.windDownMinute, clock) }
     val windDown = remember { tonightWindDown() }
     // One primary state: a finished plan becomes the headline, never a second card.
-    val finished = planFinished(state)
-    val scene = dayScene(ready?.zone)
-    val header: @Composable () -> Unit = { DayHeader(today, state, recovery, onManageConnections, onOpenRecoveryExplainer) }
+    val finished = planFinished(state.todayActivities)
+    val dark = isSystemInDarkTheme()
+    // A day held back for pain or a reading gives up the zone's color, and so does one still loading.
+    val block = todayBlockColors(ready?.zone, neutral = loading || (ready != null && ordered.isGentlePlan()), dark, LocalCalmMode.current)
+    // The next step sits on the poster. With a newer export to bring in, that is the one thing to do,
+    // and at bedtime the night has it.
+    val raised = nextStep?.takeIf { !state.needsNewerExport }?.let { next -> stops.firstOrNull { it.id == next.activityId } }
+    val listed = visible.filter { it.id != raised?.id }
 
-    // One list state for both layouts, so a window resize across the breakpoint keeps the scroll.
+    // Kept here for the night that fills the room under the last item.
     val listState = rememberLazyListState()
-    val day: LazyListScope.() -> Unit = {
-        item(key = "hero") {
-            Column {
-                if (ready != null && facts != null) {
-                    ReadyHero(ready, state, facts, finished, onOpenRecoveryExplainer, onMorningRevealPlayed, header)
-                    WhyRow(facts.line, facts.adjusted, explain.takeUnless { twoPane })
-                } else if (loading) {
-                    Horizon(scene, score = null, usual = null, header = header)
-                } else {
-                    PendingHero(state, finished, onManageConnections, header)
+    val poster: @Composable () -> Unit = {
+        Column(Modifier.padding(bottom = Spacing.sm)) {
+            CompositionLocalProvider(LocalContentColor provides block.ink) {
+                Column(Modifier.fillMaxWidth().background(block.fill)) {
+                    DayHeader(today, state, recovery, onManageConnections, onOpenRecoveryExplainer)
+                    if (ready != null && facts != null) {
+                        ReadyHero(ready, state, facts, finished, onOpenRecoveryExplainer, onMorningRevealPlayed, block, explain)
+                    } else if (!loading) {
+                        PendingHero(state, finished, onManageConnections)
+                    }
+                    if (raised != null) Spacer(Modifier.height(PosterOverlap + Spacing.lg)) else if (ready != null) Spacer(Modifier.height(Spacing.xl))
                 }
             }
+            if (raised != null) {
+                NextStep(
+                    raised, nextStep, reasonLine, state.calendarIsStub,
+                    windDownAt?.takeIf { ActionPlaybook.isPlanned(windDown, listOf(raised)) },
+                    onToggle = { toggle(raised) }, onOpen = { openActivityId = raised.id },
+                    onSchedule = { onSchedule(raised.id) }, onSkip = { onSkip(raised.id) },
+                )
+            }
         }
+    }
+    val day: LazyListScope.() -> Unit = {
+        if (ready == null && !loading) item(key = "holding") { HoldingExplanation(state, finished) }
         if (loading) {
             item(key = "loading") { Box(Modifier.pageGutter().fillMaxWidth()) { TabLoadingSkeleton() } }
             item(key = "in-context") { InContextLine(Modifier.pageGutter()) }
@@ -292,9 +301,9 @@ fun CheckInScreen(
                 }
             }
             val emptyPlan = state.todayActivities.isEmpty()
-            if (emptyPlan) item(key = "empty-plan") { EmptyPlan(state, onManageConnections) }
-            itemsIndexed(visible, key = { _, stop -> stop.id }) { index, stop ->
-                val previous = visible.getOrNull(index - 1)
+            if (emptyPlan && !state.needsNewerExport) item(key = "empty-plan") { EmptyPlan(state, onManageConnections) }
+            itemsIndexed(listed, key = { _, stop -> stop.id }) { index, stop ->
+                val previous = listed.getOrNull(index - 1)
                 Column(Modifier.animatedItem(this, reducedMotion)) {
                     val part = dayPart(stop)
                     if (previous == null || dayPart(previous) != part) DayHeading(part, plan.takeIf { previous == null }, lineAfter(previous))
@@ -302,8 +311,6 @@ fun CheckInScreen(
                         activity = stop,
                         previous = previous,
                         setAside = stop !in plan,
-                        next = nextStep?.takeIf { stop.id == nextId },
-                        reason = reasonLine?.takeIf { stop.id == nextId },
                         calendarIsStub = state.calendarIsStub,
                         windDownAt = windDownAt?.takeIf { ActionPlaybook.isPlanned(windDown, listOf(stop)) },
                         onToggle = { toggle(stop) },
@@ -314,7 +321,7 @@ fun CheckInScreen(
             val hidden = stops.size - collapsedIds.size
             if (hidden > 0) {
                 item(key = "show-more") {
-                    ShowMoreToggle(showAllActions, hidden, lineAfter(visible.lastOrNull())) {
+                    ShowMoreToggle(showAllActions, hidden, lineAfter(listed.lastOrNull())) {
                         // "Show less" is the one explicit collapse: back to the first few and the next one.
                         if (showAllActions) keptActionIds = emptySet()
                         showAllActions = !showAllActions
@@ -322,7 +329,7 @@ fun CheckInScreen(
                 }
             }
             state.planSafetyBanner?.let { note ->
-                item(key = "safety-banner") { Box(Modifier.animatedItem(this, reducedMotion)) { PathNote(note, lineAfter(visible.lastOrNull())) } }
+                item(key = "safety-banner") { Box(Modifier.animatedItem(this, reducedMotion)) { PathNote(note, lineAfter(listed.lastOrNull())) } }
             }
             item(key = "night") {
                 NightPanel(
@@ -332,7 +339,7 @@ fun CheckInScreen(
                     nowMinuteOfDay = nowMinuteOfDay,
                     state = state,
                     today = today,
-                    line = lineAfter(visible.lastOrNull()),
+                    line = lineAfter(listed.lastOrNull()),
                     onToggle = { anchor?.let(toggle) },
                     onOpen = { openActivityId = anchor?.id },
                     onAddAction = onAddAction,
@@ -351,12 +358,6 @@ fun CheckInScreen(
         }
     }
     val night = nightColors().background
-    val dayList: @Composable (Modifier) -> Unit = { modifier ->
-        Box(modifier) {
-            LazyColumn(Modifier.fillMaxSize().drawBehind { nightBelow(listState, night) }, listState, content = day)
-            StatusStrip(scene, listState)
-        }
-    }
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -365,14 +366,7 @@ fun CheckInScreen(
         state = pull,
         indicator = { PullToRefreshDefaults.Indicator(pull, state.isRefreshing, Modifier.align(Alignment.TopCenter).statusBarsPadding()) },
     ) {
-        if (twoPane) {
-            Row(Modifier.fillMaxSize()) {
-                dayList(Modifier.weight(1f).fillMaxHeight())
-                WhyPane(Modifier.weight(0.7f).fillMaxHeight(), requireNotNull(explain))
-            }
-        } else {
-            dayList(Modifier.fillMaxSize())
-        }
+        PosterPage(block, listState, Modifier.drawBehind { nightBelow(listState, night) }, poster = poster, rows = day)
     }
 
     state.todayActivities.firstOrNull { it.id == openActivityId }?.let { activity ->
@@ -422,22 +416,6 @@ private fun Modifier.animatedItem(scope: LazyItemScope, reducedMotion: Boolean):
     if (reducedMotion) this else with(scope) {
         animateItem(fadeInSpec = Motion.settle(), placementSpec = Motion.settle(), fadeOutSpec = Motion.settle())
     }
-
-/**
- * Keeps the clock readable while the day scrolls under it: clear at rest, then the colour the
- * picture has at that height, and the page's own once the picture has gone. Read while drawing, so
- * scrolling never recomposes anything.
- */
-@Composable
-private fun StatusStrip(scene: Scene, listState: LazyListState) {
-    val picture = pictureHeight(LocalConfiguration.current.screenHeightDp.dp) + MinTouchTarget
-    Box(
-        Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
-            val scrolled = if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat()
-            drawRect(scene.behindClock(scrolled / picture.toPx()), alpha = (scrolled / 24.dp.toPx()).coerceAtMost(1f))
-        },
-    )
-}
 
 /** A short day still ends at night: whatever room is left under the last item is the night's colour. */
 private fun DrawScope.nightBelow(listState: LazyListState, night: Color) {
@@ -512,8 +490,8 @@ private fun InContextLine(modifier: Modifier = Modifier) {
 }
 
 /** The whole plan is resolved and at least one thing was actually done. */
-internal fun planFinished(state: MainUiState): Boolean {
-    val plan = state.todayActivities.forPlanPrompts()
+internal fun planFinished(activities: List<DailyActivity>): Boolean {
+    val plan = activities.forPlanPrompts()
     return plan.any { it.status == ActivityStatus.DONE } &&
         plan.all { it.status == ActivityStatus.DONE || it.status == ActivityStatus.SKIPPED }
 }

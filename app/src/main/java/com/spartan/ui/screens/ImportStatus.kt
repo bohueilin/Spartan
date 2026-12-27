@@ -1,30 +1,32 @@
 package com.spartan.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.spartan.R
 import com.spartan.data.whoop.WhoopSource
 import com.spartan.ui.components.SpartanCard
+import com.spartan.ui.components.saidAlready
 import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Spacing
 import java.time.Instant
@@ -62,27 +65,33 @@ internal fun importedWhen(files: WhoopImportInfo): String? {
     return stringResource(R.string.import_when, shortDay(at.toLocalDate().toEpochDay()), at.format(clock))
 }
 
-/** The last import, at the top of a tab. Pressing it opens WHOOP data. */
+/**
+ * The two facts at the top of Today and Insights, never merged: when files last came in, and the newest day they hold. One button
+ * that opens WHOOP data. A file saved before Spartan kept the time still has a newest day.
+ */
 @Composable
-internal fun ImportLabel(files: WhoopImportInfo, today: LocalDate, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    // On the sky the pale green would disappear, so here up to date is solid.
-    val look = importLook(files, today).let { if (it.container == colors.primaryContainer) ImportLook(colors.primary, colors.onPrimary, it.icon) else it }
-    val text = importedWhen(files)?.let { stringResource(R.string.import_last_at, it) }
-        ?: stringResource(R.string.whoop_in_use_files, shortDay(files.lastDayEpoch))
-    Box(
-        Modifier.heightIn(min = MinTouchTarget)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.import_open), onClick = onClick),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(
-            Modifier.background(look.container, CircleShape).padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Icon(look.icon, contentDescription = null, tint = look.content, modifier = Modifier.size(18.dp))
-            Text(text, style = MaterialTheme.typography.labelMedium, color = look.content)
+internal fun ImportDates(files: WhoopImportInfo, onClick: () -> Unit) {
+    val ink = LocalContentColor.current
+    val imported = files.importedAtMillis?.let { shortDay(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()) }
+        ?: stringResource(R.string.today_import_unknown)
+    val newest = shortDay(files.lastDayEpoch)
+    val spoken = stringResource(
+        R.string.today_import_a11y, importedWhen(files) ?: imported, newest,
+    )
+    val shape = RoundedCornerShape(16.dp)
+    val facts: @Composable (Modifier) -> Unit = { modifier ->
+        listOf(R.string.import_last to imported, R.string.today_newest_reading to newest).forEach { (label, value) ->
+            Column(modifier) {
+                Text(stringResource(label), Modifier.saidAlready(), style = MaterialTheme.typography.bodySmall)
+                Text(value, Modifier.saidAlready(), style = MaterialTheme.typography.titleSmall)
+            }
         }
     }
+    val box = Modifier.fillMaxWidth().clip(shape).border(2.dp, ink, shape)
+        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.import_open), onClick = onClick)
+        .semantics { contentDescription = spoken }
+        .heightIn(min = MinTouchTarget).padding(horizontal = 14.dp, vertical = Spacing.sm)
+    if (LocalDensity.current.fontScale > 1.3f) Column(box) { facts(Modifier.padding(vertical = 2.dp)) } else Row(box) { facts(Modifier.weight(1f)) }
 }
 
 /**

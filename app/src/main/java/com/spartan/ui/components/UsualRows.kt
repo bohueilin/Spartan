@@ -127,10 +127,10 @@ private fun UsualRow(reading: UsualReading, stacked: Boolean, words: Float, trac
         .clickable(onClickLabel = reading.onClickLabel, role = Role.Button, onClick = reading.onClick)
         .semantics { contentDescription = reading.spoken }
     val name: @Composable () -> Unit = {
-        Text(reading.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        Text(reading.value, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text(reading.name, Modifier.saidAlready(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Text(reading.value, Modifier.saidAlready(), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         if (reading.offset == null) {
-            Text(stringResource(R.string.signal_learning), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.signal_learning), Modifier.saidAlready(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
     val note: @Composable (Modifier) -> Unit = {

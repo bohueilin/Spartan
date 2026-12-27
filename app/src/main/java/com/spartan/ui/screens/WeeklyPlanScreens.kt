@@ -48,6 +48,8 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import com.spartan.R
 import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.isGentlePlan
+import com.spartan.domain.engine.todaysSessions
+import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.PlannedWorkout
 import com.spartan.domain.model.WorkoutType
 import com.spartan.ui.components.DetailScaffold
@@ -70,14 +72,16 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * The weekly plan: a row for each day, today's marked. A day opens to its sessions, where their
- * minutes change and one of them can be logged. The page ends with what to do about pain.
+ * The weekly plan: a row for each day, today's marked. Today's row holds today's real plan, the same
+ * one the Today tab shows, and leads there. Another day opens to its usual sessions, where their minutes
+ * change and one of them can be logged. The page ends with what to do about pain.
  */
 @Composable
 fun TrainingWeekScreen(
     state: MainUiState,
     onEditMinutes: (String, Int) -> Unit,
     onComplete: (PlannedWorkout) -> Unit,
+    onOpenToday: () -> Unit,
     onBack: () -> Unit,
     today: LocalDate = rememberCurrentDay(),
 ) {
@@ -95,7 +99,10 @@ fun TrainingWeekScreen(
         }
         item {
             RowGroup {
-                days.forEach { (day, sessions) -> DayRow(day, sessions, isToday = day == today.dayOfWeek, onOpen = { openDay = day }) }
+                days.forEach { (day, sessions) ->
+                    val isToday = day == today.dayOfWeek
+                    DayRow(day, if (isToday) todayInWords(state, today) else sessionsInWords(sessions), isToday, onOpen = { openDay = day })
+                }
             }
         }
         item {
@@ -109,10 +116,12 @@ fun TrainingWeekScreen(
 
     openDay?.let { day ->
         SpartanSheet(day.inFull(), onDismiss = { openDay = null }) {
-            days[day].orEmpty().forEachIndexed { i, workout ->
+            val isToday = day == today.dayOfWeek
+            if (isToday) TodaysSessions(state, onOpenToday = { openDay = null; onOpenToday() })
+            // Today's own plan stands in for the usual session. The weekly review is not in it, so it stays.
+            days[day].orEmpty().filter { !isToday || it.type == WorkoutType.REVIEW }.forEach { workout ->
                 PlannedSession(
                     workout,
-                    isNext = day == today.dayOfWeek && i == 0 && !gentle,
                     onEditMinutes = { onEditMinutes("${workout.day}-${workout.type.name}", it) },
                     onLog = { minutes -> openDay = null; onComplete(workout.copy(minutes = minutes)) },
                 )
@@ -121,13 +130,12 @@ fun TrainingWeekScreen(
     }
 }
 
-private fun DayOfWeek.inFull(): String = getDisplayName(TextStyle.FULL, Locale.getDefault())
+internal fun DayOfWeek.inFull(): String = getDisplayName(TextStyle.FULL, Locale.getDefault())
 
 /** A day and what it holds. Today's lies on the pale band and says so, beside the sun's dot. */
 @Composable
-private fun DayRow(day: DayOfWeek, sessions: List<PlannedWorkout>, isToday: Boolean, onOpen: () -> Unit) {
+private fun DayRow(day: DayOfWeek, words: String, isToday: Boolean, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val words = sessionsInWords(sessions)
     // Large text leaves "Today" no room at the end of the row, so it starts the second line instead.
     val todayAtEnd = isToday && LocalDensity.current.fontScale <= 1.3f
     val todayMark = @Composable {
@@ -146,9 +154,33 @@ private fun DayRow(day: DayOfWeek, sessions: List<PlannedWorkout>, isToday: Bool
     )
 }
 
-/** One session of the open day: how hard, how to do it, its minutes, and a button that logs it, filled for the one that [isNext]. */
+/** Today's steps, named and timed as on Today, where they are done and checked off. */
 @Composable
-private fun PlannedSession(workout: PlannedWorkout, isNext: Boolean, onEditMinutes: (Int) -> Unit, onLog: (Int) -> Unit) {
+private fun TodaysSessions(state: MainUiState, onOpenToday: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val steps = state.todayActivities.todaysSessions()
+    if (steps.isEmpty()) {
+        Text(
+            todayWithoutSessions(state).replaceFirstChar { it.uppercase() },
+            style = MaterialTheme.typography.bodyLarge, color = colors.onSurface, modifier = Modifier.padding(top = Spacing.lg),
+        )
+    }
+    steps.forEach { step ->
+        Column(Modifier.padding(top = Spacing.xxl)) {
+            Text(step.title, style = MaterialTheme.typography.titleLarge, color = colors.onSurface, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(if (step.status == ActivityStatus.DONE) R.string.progress_plan_done else R.string.insights_minutes, step.estimatedMinutes),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            )
+            Text(step.whyItMatters, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(top = Spacing.xs))
+        }
+    }
+    PrimaryButton(stringResource(R.string.progress_plan_open_today), onOpenToday, Modifier.fillMaxWidth().padding(top = Spacing.xl))
+}
+
+/** One usual session of the open day: how hard, how to do it, its minutes, and a button that logs it. */
+@Composable
+private fun PlannedSession(workout: PlannedWorkout, onEditMinutes: (Int) -> Unit, onLog: (Int) -> Unit) {
     // Kept here while the day is open: a saved plan comes back a moment later, and quick presses must not wait for it.
     var minutes by remember(workout.day) { mutableIntStateOf(workout.minutes) }
     val colors = MaterialTheme.colorScheme
@@ -169,8 +201,7 @@ private fun PlannedSession(workout: PlannedWorkout, isNext: Boolean, onEditMinut
         }
         val log = stringResource(R.string.progress_plan_log)
         val spoken = stringResource(R.string.progress_plan_log_a11y, name.lowercase())
-        val button = Modifier.fillMaxWidth().semantics { contentDescription = spoken }
-        if (isNext) PrimaryButton(log, { onLog(minutes) }, button) else SecondaryButton(log, { onLog(minutes) }, button)
+        SecondaryButton(log, { onLog(minutes) }, Modifier.fillMaxWidth().semantics { contentDescription = spoken })
     }
 }
 
@@ -278,9 +309,43 @@ internal fun workoutTypeLabel(type: WorkoutType): String = when (type) {
 internal val PlannedWorkout.dayOfWeek: DayOfWeek
     get() = DayOfWeek.entries.first { it.name.startsWith(day.take(3), ignoreCase = true) }
 
-/** A day's sessions, to follow other words: "steady cardio, 35 min", or "recovery 20 min, weekly review 15 min". */
+/** A usual day's sessions, to follow other words: "steady cardio, 35 min", or "recovery 20 min, weekly review 15 min". */
 @Composable
-internal fun sessionsInWords(sessions: List<PlannedWorkout>): String {
+internal fun sessionsInWords(sessions: List<PlannedWorkout>): String =
+    namesAndMinutes(sessions.map { workoutTypeLabel(it.type) to it.minutes })
+
+/**
+ * What today holds, to follow "Today:", in the words of the Today tab. A weekly review due today is
+ * named too, since it belongs to the week and not to the day's plan.
+ */
+@Composable
+internal fun todayInWords(state: MainUiState, today: LocalDate): String {
+    val steps = state.todayActivities.todaysSessions()
+    if (steps.isEmpty() || state.todayActivities.isGentlePlan()) return todayWithoutSessions(state)
+    val review = state.weeklyPlan?.workouts.orEmpty().filter { it.type == WorkoutType.REVIEW && it.dayOfWeek == today.dayOfWeek }
+    return namesAndMinutes(steps.map { it.title to it.estimatedMinutes } + review.map { workoutTypeLabel(it.type) to it.minutes })
+}
+
+/** The weekly plan's line on Progress and You. Null until today's plan is ready. */
+@Composable
+internal fun weeklyPlanLine(state: MainUiState, today: LocalDate): String? = when {
+    state.todayActivities.isEmpty() -> null
+    state.todayActivities.isGentlePlan() -> stringResource(R.string.progress_plan_gentle)
+    else -> stringResource(R.string.progress_plan_today, todayInWords(state, today))
+}
+
+/** Why today names no session: its plan is not ready, it stays gentle, or its sessions were skipped. */
+@Composable
+private fun todayWithoutSessions(state: MainUiState): String = stringResource(
+    when {
+        state.todayActivities.isEmpty() -> R.string.progress_plan_not_ready
+        state.todayActivities.isGentlePlan() -> R.string.progress_plan_stays_gentle
+        else -> R.string.progress_plan_no_session
+    },
+)
+
+@Composable
+private fun namesAndMinutes(sessions: List<Pair<String, Int>>): String {
     val pattern = if (sessions.size == 1) R.string.progress_session else R.string.progress_session_of_two
-    return sessions.map { stringResource(pattern, workoutTypeLabel(it.type).lowercase(), it.minutes) }.joinToString(", ")
+    return sessions.map { (name, minutes) -> stringResource(pattern, name.replaceFirstChar { it.lowercase() }, minutes) }.joinToString(", ")
 }

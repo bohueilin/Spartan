@@ -25,14 +25,44 @@ data class Scene(
     val hills: List<Color>,
     val trees: Color,
     val page: Color,
-) {
-    /** The colour [fraction] of the way down the sky and on to the page: what shows behind the clock as the picture scrolls away. */
-    fun behindClock(fraction: Float): Color {
-        val stops = sky + page
-        val at = fraction.coerceIn(0f, 1f) * stops.lastIndex
-        val i = at.toInt().coerceAtMost(stops.lastIndex - 1)
-        return lerp(stops[i], stops[i + 1], at - i)
+)
+
+/** The poster at the top of Today: one solid color and the one ink that is read on it. */
+@Immutable
+internal data class TodayColors(val fill: Color, val ink: Color)
+
+/**
+ * The zone's own color, pale paper while there is no score, and a [neutral] one while loading or when
+ * the plan is held back, so a green score never seems to argue with rest. In the dark the color is in
+ * the words and the ground stays deep, so the screen never glares.
+ */
+internal fun todayBlockColors(zone: RecoveryZone?, neutral: Boolean, dark: Boolean, calm: Boolean): TodayColors {
+    val ink = LightColors.onSurface
+    val colors = when {
+        neutral -> if (dark) TodayColors(Color(0xFF1C2B27), DarkColors.onSurface) else TodayColors(Color(0xFFE4ECE9), ink)
+        zone == null -> if (dark) TodayColors(Color(0xFF16302A), Color.White) else TodayColors(Color(0xFFFFF3D6), ink)
+        zone == RecoveryZone.GREEN -> if (dark) TodayColors(Color(0xFF0F3523), Color(0xFF5CE09D)) else TodayColors(Color(0xFF0A6B4C), Color.White)
+        zone == RecoveryZone.YELLOW -> if (dark) TodayColors(Color(0xFF2C2205), Color(0xFFF7C628)) else TodayColors(Color(0xFFFFC72E), ink)
+        else -> if (dark) TodayColors(Color(0xFF381510), Color(0xFFFF8E7A)) else TodayColors(Color(0xFFB3321D), Color.White)
     }
+    return if (!calm || neutral || zone == null) colors else colors.calmed(dark)
+}
+
+/** The block at the top of Progress. Teal means done, and no zone uses it, so it never reads as a score. */
+internal fun weekBlockColors(dark: Boolean, calm: Boolean): TodayColors {
+    val colors = TodayColors(if (dark) Color(0xFF16302A) else LightColors.primary, Color.White)
+    return if (calm) colors.calmed(dark) else colors
+}
+
+/** The block at the top of Insights: the page's ink turned round, because its readings carry no zone and no verdict. */
+internal fun insightsBlockColors(dark: Boolean, calm: Boolean): TodayColors {
+    val colors = if (dark) TodayColors(Color(0xFF1C2B27), DarkColors.onSurface) else TodayColors(LightColors.onSurface, Color.White)
+    return if (calm) colors.calmed(dark) else colors
+}
+
+private fun TodayColors.calmed(dark: Boolean): TodayColors {
+    val page = if (dark) CalmDarkColors else CalmLightColors
+    return TodayColors(lerp(fill, page.background, 0.76f), page.onSurface)
 }
 
 /**
@@ -132,7 +162,7 @@ private fun Scene.quietedIf(calm: Boolean) = if (!calm) this else copy(
     sky = sky.map { it.quieter() }, hills = hills.map { it.quieter() }, trees = trees.quieter(),
 )
 
-/** Today's picture for a recovery [zone], or for no reading at all. */
+/** Landscape for the welcome screen, goal choices and unscored illustrations. */
 @Composable
 fun dayScene(zone: RecoveryZone?): Scene {
     val dark = isSystemInDarkTheme()

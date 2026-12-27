@@ -18,7 +18,6 @@ import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.ui.screens.FirstActionReason
-import com.spartan.ui.screens.MainUiState
 import com.spartan.ui.screens.RECOVERY_CATEGORIES
 import com.spartan.ui.screens.TRAINING_CATEGORIES
 import com.spartan.ui.screens.TodayNextStep
@@ -167,15 +166,15 @@ class TodayNextStepTest {
     fun allSkipped_isNotFinished_andHasNoPrimaryStep() {
         val skipped = listOf(activity("a", ActivityStatus.SKIPPED), activity("b", ActivityStatus.SKIPPED))
 
-        assertFalse(planFinished(MainUiState(todayActivities = skipped)))
+        assertFalse(planFinished(skipped))
         assertNull(todayNextStep(skipped, bedtime, noon))
     }
 
     @Test
     fun planFinished_needsEverythingResolvedAndOneThingDone() {
-        assertTrue(planFinished(MainUiState(todayActivities = listOf(activity("a", ActivityStatus.DONE), activity("b", ActivityStatus.SKIPPED)))))
-        assertFalse(planFinished(MainUiState(todayActivities = listOf(activity("a", ActivityStatus.DONE), activity("b")))))
-        assertFalse(planFinished(MainUiState()))
+        assertTrue(planFinished(listOf(activity("a", ActivityStatus.DONE), activity("b", ActivityStatus.SKIPPED))))
+        assertFalse(planFinished(listOf(activity("a", ActivityStatus.DONE), activity("b"))))
+        assertFalse(planFinished(emptyList()))
     }
 
     // --- Copy ---

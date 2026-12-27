@@ -47,6 +47,7 @@ import com.spartan.data.profile.ProfileCrop
 import com.spartan.data.profile.ProfilePhotoUiState
 import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.AvoidOption
+import com.spartan.domain.engine.CoachingEngine
 import com.spartan.domain.engine.Goal
 import com.spartan.domain.engine.GoalPreset
 import com.spartan.domain.engine.GoalType
@@ -63,6 +64,8 @@ import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.PlannedWorkout
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.domain.model.TimeOfDay
 import com.spartan.domain.model.WeeklyPlan
 import com.spartan.domain.model.WorkoutType
@@ -71,11 +74,10 @@ import com.spartan.ui.screens.ProfilePhotoCropDialog
 import com.spartan.ui.screens.WhoopImportInfo
 import com.spartan.ui.screens.YouScreen
 import com.spartan.ui.screens.profileInitials
-import com.spartan.ui.screens.sessionOn
+import com.spartan.ui.screens.dayOfWeek
 import com.spartan.ui.theme.SpartanTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -93,7 +95,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 
 /**
- * You: who Spartan is for, then three open groups (Plan, Your data, App). Each row says how things
+ * You: who Spartan is for, then three open groups (Your data, Plan, App). Each row says how things
  * stand now and opens the page or sheet it is named after. No health values, version or licence
  * text here. The window is tall enough that the whole list composes.
  */
@@ -197,7 +199,7 @@ class YouScreenTest {
         show()
 
         val headings = composeRule.onAllNodes(isHeading(), useUnmergedTree = true).fetchSemanticsNodes().map { it.text() }
-        assertEquals(listOf("Your plan and settings", "Plan", "Your data", "App"), headings)
+        assertEquals(listOf("Your plan and settings", "Your data", "Plan", "App"), headings)
     }
 
     @Test
@@ -206,8 +208,8 @@ class YouScreenTest {
 
         val expected = listOf(
             "You", "Your plan and settings", "Add your name",
-            "Plan", "Goal", "Weekly plan", "Plan settings", "Reminders", "High-pressure windows",
             "Your data", "WHOOP data", "Privacy",
+            "Plan", "Goal", "Weekly plan", "Plan settings", "Reminders", "High-pressure windows",
             "App", "Calmer theme", "Wallpaper colors", "About", "Diagnostics",
         )
         assertEquals(expected, allTexts().filter { it in expected })
@@ -302,19 +304,21 @@ class YouScreenTest {
     // --- How things stand ---
 
     @Test
-    fun weeklyPlan_saysTodaysSession() {
+    fun weeklyPlan_saysTodaysRealPlan_notTheUsualWeeks() {
         val everyDay = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun AM").map { PlannedWorkout(it, WorkoutType.MOBILITY, 20, "Gentle", "") }
+        val usual = loaded.copy(weeklyPlan = WeeklyPlan(everyDay, "", ""))
+        fun planFor(score: Int) = CoachingEngine().buildPlan(ReadinessSnapshot(1L, recoveryScore = score, band = ReadinessBand.fromRecovery(score))).activities
         show()
 
-        assertStatus("Weekly plan", "Today: mobility, 20 min", loaded.copy(weeklyPlan = WeeklyPlan(everyDay, "", "")))
-        assertStatus("Weekly plan", null, loaded.copy(weeklyPlan = null))
+        assertStatus("Weekly plan", "Today: strength session, 35\u00a0min", usual.copy(todayActivities = planFor(80)))
+        assertStatus("Weekly plan", "Today: loosen hips and shoulders 10\u00a0min, take an easy walk 15\u00a0min", usual.copy(todayActivities = planFor(20)))
+        assertStatus("Weekly plan", null, usual.copy(todayActivities = emptyList()))
     }
 
     @Test
-    fun todaysSession_isFoundOnEveryDayOfTheRealPlan() {
+    fun aUsualSession_isFoundOnEveryDayOfTheRealPlan() {
         val plan = PlanEngine().defaultPlan()
-        val monday = LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
-        val week = (0L..6L).map { plan.sessionOn(monday.plusDays(it))?.type }
+        val week = DayOfWeek.entries.map { day -> plan.workouts.first { it.dayOfWeek == day }.type }
 
         assertEquals(
             listOf(
@@ -393,6 +397,12 @@ class YouScreenTest {
         assertStatus("WHOOP data", "Imported through Jan 5", through(thisYear))
         val old = thisYear.minusYears(1)
         assertStatus("WHOOP data", "Imported through Jan 5, ${old.year}", through(old))
+        // Files that kept their time show both facts, never merged into one.
+        val at = LocalDate.of(2026, 12, 26).atTime(10, 12).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        state.value = through(LocalDate.of(2026, 12, 25)).let { it.copy(whoopImportInfo = it.whoopImportInfo!!.copy(importedAtMillis = at)) }
+        val (imported, newest) = row("WHOOP data").fetchSemanticsNode().config[SemanticsProperties.Text][1].text.split("\n")
+        assertTrue(imported, imported.startsWith("Last import Sat, Dec 26, "))
+        assertEquals("Newest reading Fri, Dec 25", newest)
         assertStatus("WHOOP data", "Signed in", loaded.copy(whoopSignedIn = true, whoopSource = WhoopSource.LIVE))
         assertStatus("WHOOP data", "Sign in again to sync", through(thisYear).copy(whoopNeedsReauth = true))
     }

@@ -78,7 +78,7 @@ class AboutScreenTest {
     @Test
     fun licences_waitInAClosedRow() {
         composeRule.setContent { SpartanTheme { AboutScreen(onBack = {}) } }
-        val licence = "Set in Inter, used under the SIL Open Font License."
+        val licence = "Set in Inter and Archivo, used under the SIL Open Font License."
 
         composeRule.onNodeWithText(licence).assertDoesNotExist()
         composeRule.onNodeWithText("Licenses").performClick()

@@ -1,5 +1,7 @@
 package com.spartan.robolectric
 
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.engine.CoachingOptions
 import android.Manifest
 import android.app.Application
 import android.app.NotificationChannel
@@ -353,9 +355,22 @@ class MorningRefreshTest {
         assertNull(morningRetryAt(stale, at(7)))
         assertNull(morningRetryAt(stale.copy(superseded = true), at(4)))
         assertNull(morningRetryAt(sample, at(4)))
-        assertTrue(digestTitle(context, sample.plan!!, WhoopSource.SAMPLE, false).contains("Sample data"))
-        assertTrue(digestTitle(context, plan, WhoopSource.IMPORT, true).contains("import", ignoreCase = true))
-        assertFalse(digestTitle(context, plan, WhoopSource.LIVE, false).contains("Sample"))
+    }
+
+    /** The morning reminder says what Today says, so the two never disagree, and names where the readings came from. */
+    @Test
+    fun theMorningTitle_isTodaysOwnAnswer() {
+        fun title(readiness: ReadinessSnapshot, source: WhoopSource, options: CoachingOptions = CoachingOptions()): String {
+            val plan = CoachingEngine().buildPlan(readiness, options)
+            return digestTitle(context, plan, DailyPlanSync.Outcome(readiness, plan, null, failed = false, source = source))
+        }
+        val low = ReadinessSnapshot(day, recoveryScore = 20, band = ReadinessBand.fromRecovery(20))
+        val high = ReadinessSnapshot(day, recoveryScore = 90, band = ReadinessBand.fromRecovery(90))
+        assertEquals("Make room for rest", title(low, WhoopSource.LIVE))
+        assertEquals("Sample data: Make room for rest", title(low, WhoopSource.SAMPLE))
+        assertEquals("From your import: Make room for rest", title(low, WhoopSource.IMPORT))
+        assertEquals("Make room for rest", title(high, WhoopSource.LIVE, CoachingOptions(painFlag = true)))
+        assertEquals("From your import: No score for today yet", title(high.copy(isStale = true, cycleEpochDay = day - 1), WhoopSource.IMPORT))
     }
 
     @Test

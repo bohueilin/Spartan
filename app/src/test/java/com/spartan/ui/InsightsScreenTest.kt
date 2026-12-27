@@ -1,5 +1,6 @@
 package com.spartan.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
 import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -41,6 +42,17 @@ import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.engine.SignalPosition
 import com.spartan.domain.engine.StrainZone
 import com.spartan.domain.engine.WeekdayEffect
+import com.spartan.data.whoop.WhoopSource
+import com.spartan.domain.engine.RecoveryZone
+import com.spartan.domain.engine.RuleIds
+import com.spartan.domain.model.ActivityCategory
+import com.spartan.domain.model.ActivityPriority
+import com.spartan.domain.model.ActivityStatus
+import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.Intensity
+import com.spartan.domain.model.ReadinessBand
+import com.spartan.domain.model.TimeOfDay
+import com.spartan.ui.screens.WhoopImportInfo
 import com.spartan.domain.model.MetricAssessment
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
@@ -123,15 +135,25 @@ class InsightsScreenTest {
 
     private fun headings(): List<String> = composeRule.onAllNodes(isHeading()).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text }
 
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aWideWindow_putsTheAnswerBesideTheReadings() {
+        show(realData)
+        val answer = composeRule.onNodeWithText("One reading is outside your usual").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rows = composeRule.onNodeWithText("In your usual").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$rows beside $answer", rows.left >= answer.right)
+    }
+
     // --- The readings ---
 
     @Test
-    fun theAnswerComesFirst_thenEveryReadingInItsPlace() {
+    fun theAnswerComesFirst_thenWhatIsOutside_thenTheRest() {
         show(realData)
-        assertEquals(listOf("One reading is outside your usual"), headings())
+        assertEquals(listOf("One reading is outside your usual", "In your usual"), headings())
         composeRule.onNodeWithText("Resting heart rate is higher.").assertExists()
-        // The order never follows the news, so people learn where each reading is.
-        val tops = listOf("Recovery", "HRV", "Resting heart rate", "Sleep performance", "Sleep debt")
+        // What is outside comes first and says which way in words; the rest keep their order.
+        composeRule.onNodeWithText("Above your usual, 60 to 61 bpm", useUnmergedTree = true).assertExists()
+        val tops = listOf("Resting heart rate", "Recovery", "HRV", "Sleep performance", "Sleep debt")
             .map { composeRule.onNode(hasText(it) and hasClickAction()).getUnclippedBoundsInRoot().top.value }
         assertEquals(tops.sorted(), tops)
         composeRule.onAllNodesWithText("Open any reading for its history.").assertCountEquals(1)
@@ -156,6 +178,56 @@ class InsightsScreenTest {
         assertEquals(realData.signals.map { it.metric }, opened)
     }
 
+    // --- What the readings changed ---
+
+    private fun step(title: String, rule: String, metric: MetricType?, status: ActivityStatus = ActivityStatus.PLANNED) = DailyActivity(
+        id = title, title = title, category = ActivityCategory.ZONE2, priority = ActivityPriority.RECOMMENDED, whyItMatters = "", relatedMetric = metric,
+        estimatedMinutes = 15, intensity = Intensity.EASY, bestTimeOfDay = TimeOfDay.ANYTIME, status = status, ruleId = rule,
+    )
+    private val easyWalk = step("Take an easy walk", RuleIds.ELEVATED_RHR_TREND, MetricType.RESTING_HEART_RATE)
+    private val planned = realData.copy(
+        verdict = MorningVerdict.Ready(today.toEpochDay(), 64, RecoveryZone.YELLOW, ReadinessBand.BALANCED, null, strainTarget = null),
+        todayActivities = listOf(easyWalk, step("Drink water", RuleIds.DAILY_HABIT, MetricType.RECOVERY_SCORE), step("Wind down", RuleIds.POOR_SLEEP, MetricType.SLEEP_PERFORMANCE)),
+    )
+
+    @Test
+    fun whatThisChanged_namesOnlyTheStepsAnOutsideReadingPutInTodaysPlan() {
+        show(planned)
+        assertEquals(listOf("One reading is outside your usual", "What this changed today", "In your usual"), headings())
+        composeRule.onNode(hasText("Resting heart rate") and hasText("In your plan: Take an easy walk")).assertExists()
+        // Water answers no reading, and sleep is inside its usual.
+        assertEquals(1, composeRule.everythingSaid().count { it.startsWith("In your plan") })
+    }
+
+    @Test
+    fun whatThisChanged_isAbsentWhenNothingDid() {
+        var state by mutableStateOf(planned)
+        composeRule.setContent { SpartanTheme { InsightsScreen(state, {}, {}, {}) } }
+        composeRule.onNodeWithText("What this changed today").assertExists()
+        mapOf(
+            "skipped" to planned.copy(todayActivities = listOf(easyWalk.copy(status = ActivityStatus.SKIPPED))),
+            "no plan" to planned.copy(todayActivities = emptyList()),
+            "held back for pain" to planned.copy(todayActivities = planned.todayActivities + step("Rest", RuleIds.PAIN_DELOAD, null)),
+            "no score" to planned.copy(verdict = MorningVerdict.Pending(PendingReason.STALE)),
+            "yesterday's plan" to planned.copy(contextEpochDay = today.toEpochDay() - 1),
+            "yesterday's reading" to planned.copy(signals = listOf(recovery, rhr.from(today.minusDays(1)))),
+            "inside the usual" to planned.copy(signals = listOf(recovery, sleep)),
+        ).forEach { (why, now) ->
+            composeRule.runOnIdle { state = now }
+            composeRule.waitForIdle()
+            assertTrue(why, composeRule.everythingSaid().none { "changed today" in it || "In your plan" in it })
+        }
+    }
+
+    @Test
+    fun filesInUse_showBothDates_andOpenTheirPage() {
+        var opened = 0
+        val files = WhoopImportInfo(9, today.toEpochDay() - 9, today.toEpochDay() - 1, null)
+        show(realData.copy(whoopSource = WhoopSource.IMPORT, whoopImportInfo = files), onOpenConnections = { opened++ })
+        composeRule.onNode(hasText("Last import") and hasText("Newest reading") and hasClickAction()).performClick()
+        assertEquals(1, opened)
+    }
+
     @Test
     fun nothingGradesAReading_orBorrowsWhatOtherScreensSay() {
         // 64% is above this usual and still in the Yellow zone: no good day, and no zone on this page.
@@ -171,7 +243,7 @@ class InsightsScreenTest {
     fun olderReadings_sayTheirDay_andAreNeverCalledTodays() {
         val day = today.minusDays(3)
         show(realData.copy(signals = listOf(recovery.from(day), rhr.from(day))))
-        assertEquals(listOf("Your last readings are from ${weekday(day)}"), headings())
+        assertEquals(listOf("Your last readings are from ${weekday(day)}", "In your usual"), headings())
         composeRule.onNodeWithText("Resting heart rate was higher.").assertExists()
         composeRule.onNodeWithContentDescription("Recovery 64%, from ${weekday(day)}, within your usual of 49 to 78%").assertExists()
         assertTrue(composeRule.everythingSaid().none { it.contains("today", ignoreCase = true) })
@@ -183,7 +255,7 @@ class InsightsScreenTest {
     fun oneOlderReadingAmongTodays_carriesItsOwnDay() {
         val day = today.minusDays(2)
         show(realData.copy(signals = listOf(recovery, hrv.from(day))))
-        assertEquals(listOf("Your readings look like your usual"), headings())
+        assertEquals(listOf("Your readings look like your usual", "In your usual"), headings())
         composeRule.onNodeWithText("HRV from ${weekday(day)}", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("Recovery", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithContentDescription("HRV 33 ms, from ${weekday(day)}, within your usual of 28 to 38 ms").assertExists()

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -52,7 +53,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spartan.BuildConfig
@@ -63,9 +63,6 @@ import com.spartan.domain.engine.GoalPreset
 import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.PlanConstraints
 import com.spartan.domain.engine.SexAtBirth
-import com.spartan.domain.engine.isGentlePlan
-import com.spartan.domain.model.PlannedWorkout
-import com.spartan.domain.model.WeeklyPlan
 import com.spartan.ui.components.DetailPage
 import com.spartan.ui.components.DisclosureRow
 import com.spartan.ui.components.GroupRow
@@ -78,7 +75,6 @@ import com.spartan.ui.components.TabHeader
 import com.spartan.ui.theme.Spacing
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
 
 /**
@@ -123,10 +119,10 @@ fun YouScreen(
     // Before this there is nothing to say about any row, so none of them says anything.
     val loaded = state.takeIf { it.profile != null }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(tabPage()).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = PageWidth).fillMaxSize(),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = Spacing.section),
+            contentPadding = PaddingValues(horizontal = PageGutter),
         ) {
             item(key = "title") {
                 TabHeader(
@@ -135,6 +131,13 @@ fun YouScreen(
                 )
             }
             item(key = "profile") { ProfileRow(state, onEdit = { showProfileSheet = true }) }
+            item(key = "data") {
+                SectionHeader(stringResource(R.string.you_section_your_data))
+                RowGroup {
+                    SettingsRow(stringResource(R.string.you_whoop), loaded?.let { whoopStatus(it) }, Icons.Outlined.Watch, onOpenConnections)
+                    SettingsRow(stringResource(R.string.you_section_privacy), stringResource(R.string.you_privacy_status), Icons.Outlined.Lock, onOpenPrivacy)
+                }
+            }
             item(key = "plan") {
                 SectionHeader(stringResource(R.string.you_section_plan))
                 RowGroup {
@@ -142,19 +145,12 @@ fun YouScreen(
                     SettingsRow(stringResource(R.string.you_goal), loaded?.let { goalStatus(it) }, Icons.Outlined.Flag) {
                         if (noGoal) showWizard = true else onOpenProgress()
                     }
-                    SettingsRow(stringResource(R.string.plan_title), loaded?.let { weeklyPlanStatus(it) }, Icons.AutoMirrored.Outlined.EventNote, onOpenTraining)
+                    SettingsRow(stringResource(R.string.plan_title), loaded?.let { weeklyPlanLine(it, rememberCurrentDay()) }, Icons.AutoMirrored.Outlined.EventNote, onOpenTraining)
                     SettingsRow(stringResource(R.string.wizard_plan_settings_title), loaded?.let { limitsStatus(it.planConstraints) }, Icons.Outlined.Tune) {
                         showPlanSettings = true
                     }
                     SettingsRow(stringResource(R.string.settings_reminders), loaded?.let { remindersStatus(it) }, Icons.Outlined.Notifications, onOpenReminders)
                     SettingsRow(stringResource(R.string.you_windows), loaded?.let { windowsStatus(it) }, Icons.Outlined.Schedule, onOpenWindows)
-                }
-            }
-            item(key = "data") {
-                SectionHeader(stringResource(R.string.you_section_your_data))
-                RowGroup {
-                    SettingsRow(stringResource(R.string.you_whoop), loaded?.let { whoopStatus(it) }, Icons.Outlined.Watch, onOpenConnections)
-                    SettingsRow(stringResource(R.string.you_section_privacy), stringResource(R.string.you_privacy_status), Icons.Outlined.Lock, onOpenPrivacy)
                 }
             }
             item(key = "app") {
@@ -173,6 +169,7 @@ fun YouScreen(
                     onOpenDiagnostics?.let { SettingsRow(stringResource(R.string.settings_diagnostics), null, Icons.Outlined.BugReport, it) }
                 }
             }
+            pageEnd()
         }
     }
     if (showProfileSheet) {
@@ -243,18 +240,6 @@ private fun goalStatus(state: MainUiState): String {
 
 private fun goalName(type: GoalType): String = GoalPreset.forGoalType(type)?.label ?: "Manage weight"
 
-/** Today's session, unless today is a gentle day: after pain or a referral nothing suggests training. */
-@Composable
-private fun weeklyPlanStatus(state: MainUiState): String? {
-    if (state.todayActivities.isGentlePlan()) return stringResource(R.string.you_weekly_gentle)
-    val session = state.weeklyPlan?.sessionOn(rememberCurrentDay()) ?: return null
-    return stringResource(R.string.you_weekly_today, workoutTypeLabel(session.type).replaceFirstChar { it.lowercase() }, session.minutes)
-}
-
-/** The session for [day]. The plan names its days in English, Sunday twice: "Mon", "Sun AM", "Sun PM". */
-internal fun WeeklyPlan.sessionOn(day: LocalDate): PlannedWorkout? =
-    workouts.firstOrNull { it.day.startsWith(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)) }
-
 /** The first two limits that are set, as one short line. */
 @Composable
 private fun limitsStatus(limits: PlanConstraints): String {
@@ -294,7 +279,7 @@ private fun whoopStatus(state: MainUiState): String {
     return when {
         state.whoopNeedsReauth -> stringResource(R.string.you_whoop_sign_in_again)
         state.whoopSignedIn -> stringResource(R.string.you_whoop_signed_in)
-        imported != null -> importedWhen(imported)?.let { stringResource(R.string.import_last_at, it) }
+        imported != null -> importedWhen(imported)?.let { stringResource(R.string.you_whoop_dates, it, shortDay(imported.lastDayEpoch)) }
             ?: stringResource(R.string.you_whoop_imported, shortDate(LocalDate.ofEpochDay(imported.lastDayEpoch)))
         state.whoopSource == WhoopSource.SAMPLE -> stringResource(R.string.checkin_sample_data)
         else -> stringResource(R.string.you_whoop_none)

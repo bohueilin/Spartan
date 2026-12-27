@@ -49,6 +49,7 @@ import com.spartan.domain.engine.SignalEngine
 import com.spartan.domain.model.MetricReading
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.DetailScaffold
+import com.spartan.ui.components.saidAlready
 import com.spartan.ui.components.GroupRow
 import com.spartan.ui.components.PageGutter
 import com.spartan.ui.components.PageWidth
@@ -154,8 +155,8 @@ internal fun ValueRow(title: String, lines: List<String>, spoken: String, onClic
         verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
     ) {
         Column(Modifier.padding(end = Spacing.lg).align(Alignment.CenterVertically)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+            Text(title, Modifier.saidAlready(), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            lines.forEach { Text(it, Modifier.saidAlready(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
         Box(Modifier.align(Alignment.CenterVertically)) { value() }
     }

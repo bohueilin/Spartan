@@ -8,11 +8,6 @@
     <string name="you_section_your_data">Your data</string>
     <string name="you_section_app">App</string>
 
-    <!-- %1$s is a kind of session in lower case ("mobility"), %2$d its minutes. -->
-    <string name="you_weekly_today">Today: %1$s, %2$d min</string>
-    <!-- After pain or a referral, in place of the session. -->
-    <string name="you_weekly_gentle">Today stays gentle</string>
-
     <!-- Plan settings: the first two that are set, joined with a comma, the first letter raised. -->
     <string name="you_limits_none">No limits set</string>
     <string name="you_limits_minutes">%1$d min a day</string>
@@ -34,6 +29,8 @@
     <string name="you_windows_count">%1$d set</string>
 
     <string name="you_whoop">WHOOP data</string>
+    <!-- When files last came in, then the newest day they hold: two facts, on two lines. -->
+    <string name="you_whoop_dates">Last import %1$s\nNewest reading %2$s</string>
     <string name="you_whoop_none">Nothing added yet</string>
     <string name="you_whoop_imported">Imported through %1$s</string>
     <string name="you_whoop_signed_in">Signed in</string>

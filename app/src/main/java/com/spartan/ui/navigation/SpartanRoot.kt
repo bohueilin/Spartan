@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import com.spartan.ui.theme.rememberReducedMotion
@@ -24,6 +23,8 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -307,9 +308,11 @@ fun SpartanRoot(
                 Box(Modifier.fillMaxSize().consumeWindowInsets(suiteInsets)) {
                     Scaffold(
                         containerColor = colors.background,
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        snackbarHost = { SnackbarHost(snackbarHostState, if (onTabRoot) Modifier.navigationBarsPadding() else Modifier) },
                         // Each destination keeps clear of the status bar itself ([page]), so Today's sky can run behind it.
-                        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars),
+                        // Beside a rail a tab also runs behind the gesture bar, and ends its rows above it.
+                        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars)
+                            .let { if (onTabRoot) it.exclude(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else it },
                     ) { padding ->
                         NavHost(
                             navController = navController,
@@ -343,7 +346,7 @@ fun SpartanRoot(
                                     onSavePlanConstraints = viewModel::savePlanConstraints,
                                 )
                             }
-                            page("insights") {
+                            tab("insights") {
                                 InsightsScreen(
                                     state, openMetric,
                                     onOpenLabs = { navController.navigate("labs") },
@@ -358,7 +361,7 @@ fun SpartanRoot(
                                     onBack = back,
                                 )
                             }
-                            page("progress") {
+                            tab("progress") {
                                 ProgressScreen(
                                     state = state,
                                     onSaveGoal = viewModel::saveGoal,
@@ -372,7 +375,7 @@ fun SpartanRoot(
                                     onOpenConnections = { navController.navigate("connections") },
                                 )
                             }
-                            page("you") {
+                            tab("you") {
                                 YouScreen(
                                     state = state,
                                     onSaveDemographics = viewModel::updateDemographics,
@@ -428,6 +431,7 @@ fun SpartanRoot(
                                     state = state,
                                     onEditMinutes = viewModel::savePlanMinutes,
                                     onComplete = { workout -> navController.navigate("complete/${workout.type.name}/${workout.minutes}") },
+                                    onOpenToday = { navController.popBackStack("today", inclusive = false) },
                                     onBack = back,
                                 )
                             }
@@ -490,7 +494,10 @@ fun SpartanRoot(
     }
 }
 
-/** A destination that stays below the status bar: every one but Today. */
+/** A tab whose top runs behind the status bar, which it keeps its own words clear of. */
+private fun NavGraphBuilder.tab(route: String, content: @Composable () -> Unit) = composable(route) { content() }
+
+/** A destination that stays below the status bar. */
 private fun NavGraphBuilder.page(route: String, deepLinks: List<NavDeepLink> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
     composable(route, deepLinks = deepLinks) { entry -> Box(Modifier.fillMaxSize().statusBarsPadding()) { content(entry) } }
 

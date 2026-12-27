@@ -7,14 +7,12 @@
 <resources>
     <!-- Insights, the headline: how much of the newest day sits outside the usual. -->
     <string name="insights_headline_usual">Today looks like your usual</string>
-    <string name="insights_headline_most">Most of today is outside your usual</string>
     <plurals name="insights_headline_outside">
         <item quantity="one">One reading is outside your usual</item>
         <item quantity="other">%1$d readings are outside your usual</item>
     </plurals>
     <!-- For readings from different days, so that no older one is said to be from today. -->
     <string name="insights_headline_usual_mixed">Your readings look like your usual</string>
-    <string name="insights_headline_most_mixed">Most readings are outside your usual</string>
     <!-- %1$s is "Tuesday" or "Dec 12" -->
     <string name="insights_headline_from">Your last readings are from %1$s</string>
 
@@ -61,6 +59,11 @@
     <string name="insights_row_from">%1$s from %2$s</string>
     <!-- Read out after a value: "Recovery 42%, from Tuesday, below your usual of 56 to 63%" -->
     <string name="insights_from_day">from %1$s</string>
+    <!-- %1$s is the usual, as "52 to 68%". -->
+    <string name="insights_above">Above your usual, %1$s</string>
+    <string name="insights_below">Below your usual, %1$s</string>
+    <string name="insights_changed">What this changed today</string>
+    <string name="insights_inside">In your usual</string>
     <string name="insights_open_hint">Open any reading for its history.</string>
 
     <!-- Insights, what repeats over the weeks. %1$s is a weekday; %1$d recovery points, %2$d mornings. -->

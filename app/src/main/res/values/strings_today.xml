@@ -7,6 +7,9 @@
 
     <!-- Freshness: where today's numbers come from and how far they reach. Only a WHOOP CSV import
          stamps a time, so the time is labelled as an import, never as a sync. -->
+    <string name="today_newest_reading">Newest reading</string>
+    <string name="today_import_a11y">Last import: %1$s. Newest reading: %2$s.</string>
+    <string name="today_import_unknown">Date unavailable</string>
     <string name="today_fresh_sample">Sample data</string>
     <string name="today_fresh_imported">Imported %1$s</string>
     <string name="today_fresh_through_today">Data through today\'s cycle</string>
@@ -16,7 +19,7 @@
     <!-- Ready verdict: one headline per band, then colour + word + number. A plan holding back for a
          pain flag or a check-in prompt gets the gentle headline whatever the band. -->
     <string name="today_verdict_balanced">A steady day</string>
-    <string name="today_verdict_easy">An easier day</string>
+    <string name="today_verdict_easy">Go easier today</string>
     <string name="today_zone_a11y">Recovery %1$s, %2$d percent</string>
     <string name="today_vs_up">Up from %1$d%% yesterday</string>
     <string name="today_vs_down">Down from %1$d%% yesterday</string>
@@ -27,16 +30,6 @@
     <!-- Today's plan -->
     <string name="today_plan_show_more">Show %1$d more</string>
     <string name="today_plan_show_less">Show less</string>
-
-    <!-- The line under the verdict, in the words a person would use. %1$s is the zone word. -->
-    <string name="today_line">%1$s recovery.</string>
-    <string name="today_line_above">%1$s recovery, above your usual.</string>
-    <string name="today_line_within">%1$s recovery, in your usual range.</string>
-    <string name="today_line_below">%1$s recovery, below your usual.</string>
-    <string name="today_line_learning">%1$s recovery. Still learning your usual.</string>
-    <string name="today_line_up">%1$s recovery, up from %2$d%% yesterday.</string>
-    <string name="today_line_down">%1$s recovery, down from %2$d%% yesterday.</string>
-    <string name="today_line_same">%1$s recovery, same as yesterday.</string>
 
     <!-- The parts of the day, above the first stop of each. Guidance for pain or a reading comes first. -->
     <string name="today_part_first">Start here</string>
@@ -50,7 +43,6 @@
 
     <!-- Why today? -->
     <string name="today_why_hide">Hide</string>
-    <string name="today_why_title">Why today looks like this</string>
     <string name="today_why_expand">Show why</string>
     <string name="today_why_collapse">Hide why</string>
     <string name="today_why_expanded">Expanded</string>
