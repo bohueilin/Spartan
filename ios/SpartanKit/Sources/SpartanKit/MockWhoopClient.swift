@@ -11,14 +11,12 @@ public final class MockWhoopClient: WhoopClient {
 
     public let isMock: Bool = true
 
-    public init() {}
+    private let today: Int
+
+    /// `today` is the local calendar day the sample ends on.
+    public init(today: Int = localEpochDay(Date())) { self.today = today }
 
     public func fetchRecentDays(days: Int) -> [WhoopSnapshot] {
-        // Days since 1970-01-01 computed in UTC. Simplification vs the Android original
-        // (LocalDate.now().toEpochDay(), which uses the local calendar date): within a few hours
-        // of local midnight the two can differ by one day. Acceptable for clearly-labeled sample
-        // data; the real client will carry proper local dates.
-        let today = Int(Date().timeIntervalSince1970 / 86_400)
         // recovery, hrv, rhr, sleepPerf, sleepHrs, sleepDebtHrs, resp, strain, kcal
         let series: [Sample] = [
             Sample(recovery: 72, hrv: 78.0, rhr: 52.0, sleepPerf: 88, sleepHours: 7.6, sleepDebt: 0.2, resp: 14.2, strain: 12.4, kcal: 2450.0),

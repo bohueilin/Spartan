@@ -1,25 +1,9 @@
-# SpartanApp — XcodeGen project spec for the iOS app layer.
-#
-# Generate the Xcode project with:
-#   brew install xcodegen
+# The Xcode project of the iOS app, made with XcodeGen:
 #   cd ios/SpartanApp && xcodegen generate && open SpartanApp.xcodeproj
 #
-# Honest status: this app layer is source-complete but awaits one xcodegen + xcodebuild
-# pass on a machine with Xcode + the iOS SDK (this repo was authored on a machine with
-# Command Line Tools only). SpartanKit (../SpartanKit) builds and tests on macOS.
-#
-# Info.plist notes (item: "Info.plist additions"):
-# - Mock mode needs NO NS*UsageDescription keys: the WHOOP source is the sample-data
-#   MockWhoopClient and the calendar is StubCalendarClient — no HealthKit, no EventKit,
-#   no network. Local notifications use UNUserNotificationCenter, which prompts at
-#   runtime and requires no Info.plist key.
-# - Later, when real integrations land, add under `info.properties` below:
-#     NSHealthShareUsageDescription:  "Spartan reads recovery, sleep, and heart data to personalize your daily plan."
-#     NSHealthUpdateUsageDescription: "Spartan writes workouts you log back to Health."  (only if we ever write)
-#     NSCalendarsFullAccessUsageDescription:      "Spartan reads free/busy times to find open windows for activities."
-#     NSCalendarsWriteOnlyAccessUsageDescription: "Spartan adds activities you schedule to your calendar."
-#   (WHOOP OAuth is plain HTTPS + ASWebAuthenticationSession: no plist key, but register
-#   the redirect URL scheme under CFBundleURLTypes when that ships.)
+# The app is a small shell. Its screens (SpartanUI) and rules (SpartanKit) are in ../SpartanKit.
+# It needs no permission text in Info.plist: files come through the system's file browser, and
+# notifications ask at runtime.
 
 name: SpartanApp
 
@@ -37,7 +21,7 @@ settings:
   base:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
-    SWIFT_VERSION: "5.9"
+    SWIFT_VERSION: "5.0"
 
 targets:
   SpartanApp:
@@ -55,6 +39,7 @@ targets:
       - path: Assets.xcassets
     dependencies:
       - package: SpartanKit
+        product: SpartanUI
     info:
       path: Sources/Info.plist
       properties:
@@ -66,7 +51,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
-        # NS*UsageDescription keys intentionally absent in mock mode — see header note.
+        # The approved public https address. Its link in the app stays hidden while this is empty.
+        SpartanPrivacyPolicyURL: ""
     settings:
       base:
         # Shipping bundle id — must match the App ID and the App Store Connect record

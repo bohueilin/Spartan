@@ -57,6 +57,7 @@ public struct WhoopCycleRow: Equatable {
     public let sleepDebtHours: Double?
     public let bedMinuteOfDay: Int?
     public let wakeMinuteOfDay: Int?
+    public let sleepNeedHours: Double?
 
     public init(
         cycleStartRaw: String,
@@ -71,7 +72,8 @@ public struct WhoopCycleRow: Equatable {
         sleepDurationHours: Double?,
         sleepDebtHours: Double?,
         bedMinuteOfDay: Int?,
-        wakeMinuteOfDay: Int?
+        wakeMinuteOfDay: Int?,
+        sleepNeedHours: Double? = nil
     ) {
         self.cycleStartRaw = cycleStartRaw
         self.dateEpochDay = dateEpochDay
@@ -86,6 +88,7 @@ public struct WhoopCycleRow: Equatable {
         self.sleepDebtHours = sleepDebtHours
         self.bedMinuteOfDay = bedMinuteOfDay
         self.wakeMinuteOfDay = wakeMinuteOfDay
+        self.sleepNeedHours = sleepNeedHours
     }
 }
 
@@ -100,6 +103,7 @@ public struct WhoopSleepRow: Equatable {
     public let sleepDebtHours: Double?
     public let bedMinuteOfDay: Int?
     public let wakeMinuteOfDay: Int?
+    public let sleepNeedHours: Double?
 
     public init(
         cycleStartRaw: String,
@@ -110,7 +114,8 @@ public struct WhoopSleepRow: Equatable {
         sleepDurationHours: Double?,
         sleepDebtHours: Double?,
         bedMinuteOfDay: Int?,
-        wakeMinuteOfDay: Int?
+        wakeMinuteOfDay: Int?,
+        sleepNeedHours: Double? = nil
     ) {
         self.cycleStartRaw = cycleStartRaw
         self.dateEpochDay = dateEpochDay
@@ -121,6 +126,7 @@ public struct WhoopSleepRow: Equatable {
         self.sleepDebtHours = sleepDebtHours
         self.bedMinuteOfDay = bedMinuteOfDay
         self.wakeMinuteOfDay = wakeMinuteOfDay
+        self.sleepNeedHours = sleepNeedHours
     }
 }
 
@@ -196,6 +202,7 @@ public struct WhoopCycleRecord: Codable, Equatable {
     public let journalAlcohol: Bool?
     public let journalLateMeal: Bool?
     public let importedAtMillis: Int
+    public let sleepNeedHours: Double?
 
     public init(
         dateEpochDay: Int,
@@ -213,7 +220,8 @@ public struct WhoopCycleRecord: Codable, Equatable {
         journalCaffeine: Bool? = nil,
         journalAlcohol: Bool? = nil,
         journalLateMeal: Bool? = nil,
-        importedAtMillis: Int = 0
+        importedAtMillis: Int = 0,
+        sleepNeedHours: Double? = nil
     ) {
         self.dateEpochDay = dateEpochDay
         self.recoveryScore = recoveryScore
@@ -231,6 +239,7 @@ public struct WhoopCycleRecord: Codable, Equatable {
         self.journalAlcohol = journalAlcohol
         self.journalLateMeal = journalLateMeal
         self.importedAtMillis = importedAtMillis
+        self.sleepNeedHours = sleepNeedHours
     }
 
     /// The wearable-agnostic snapshot this record feeds into the coaching engine. Real imported
@@ -249,7 +258,33 @@ public struct WhoopCycleRecord: Codable, Equatable {
             energyKcal: energyKcal,
             bedMinuteOfDay: bedMinuteOfDay,
             wakeMinuteOfDay: wakeMinuteOfDay,
-            isMock: false
+            isMock: false,
+            sleepNeedHours: sleepNeedHours
+        )
+    }
+
+    /// Separate files can describe the same wake-up day. New measurements replace older ones, but a
+    /// sleep-only file cannot retract a recovery score or journal answer it never carried.
+    public func withEarlierFields(_ old: WhoopCycleRecord?) -> WhoopCycleRecord {
+        guard let old = old else { return self }
+        return WhoopCycleRecord(
+            dateEpochDay: dateEpochDay,
+            recoveryScore: recoveryScore ?? old.recoveryScore,
+            hrvMs: hrvMs ?? old.hrvMs,
+            restingHeartRate: restingHeartRate ?? old.restingHeartRate,
+            sleepPerformance: sleepPerformance ?? old.sleepPerformance,
+            sleepDurationHours: sleepDurationHours ?? old.sleepDurationHours,
+            sleepDebtHours: sleepDebtHours ?? old.sleepDebtHours,
+            respiratoryRate: respiratoryRate ?? old.respiratoryRate,
+            dayStrain: dayStrain ?? old.dayStrain,
+            energyKcal: energyKcal ?? old.energyKcal,
+            bedMinuteOfDay: bedMinuteOfDay ?? old.bedMinuteOfDay,
+            wakeMinuteOfDay: wakeMinuteOfDay ?? old.wakeMinuteOfDay,
+            journalCaffeine: journalCaffeine ?? old.journalCaffeine,
+            journalAlcohol: journalAlcohol ?? old.journalAlcohol,
+            journalLateMeal: journalLateMeal ?? old.journalLateMeal,
+            importedAtMillis: importedAtMillis,
+            sleepNeedHours: sleepNeedHours ?? old.sleepNeedHours
         )
     }
 }
@@ -347,9 +382,17 @@ public struct WhoopImportData: Equatable {
 ///  - Sleep debt / asleep durations are exported in minutes; Spartan models hours.
 public enum WhoopCsvParser {
 
-    /// Detects the file kind from the header and parses it, or nil if this isn't a WHOOP CSV.
+    /// One file on its own. Nil if this isn't a WHOOP CSV, or it can't be read whole.
     public static func parse(_ text: String) -> ParsedWhoopFile? {
-        let rows = tokenize(text)
+        var budget = CsvBudget()
+        return try? parse(Data(text.utf8), budget: &budget)
+    }
+
+    /// Detects the file kind from the header and parses it, or nil if this isn't a WHOOP CSV.
+    /// `budget` is shared by every file of one selection.
+    static func parse(_ data: Data, budget: inout CsvBudget) throws -> ParsedWhoopFile? {
+        try budget.bytes(data.count)
+        let rows = try tokenize(String(decoding: data, as: UTF8.self), budget: &budget)
         guard let headerRow = rows.first else { return nil }
         let header = headerRow.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         let body = rows.dropFirst().filter { row in row.contains { !isBlank($0) } }
@@ -359,18 +402,24 @@ public enum WhoopCsvParser {
             return value.isEmpty ? nil : value
         }
 
-        if header.contains("question text") {
+        let isJournal = header.contains("question text")
+        if !isJournal, ["workout start time", "nap", "recovery score %"].contains(where: header.contains) {
+            try budget.historyRows(body.count)
+        }
+        if isJournal {
             return ParsedWhoopFile(
                 kind: .journalEntries,
                 journal: body.compactMap { row in
                     guard let start = cell(row, "cycle start time"),
                           let question = cell(row, "question text"),
-                          let day = stamp(start)?.epochDay else { return nil }
+                          let day = stamp(start)?.epochDay,
+                          let answer = cell(row, "answered yes")?.lowercased(),
+                          answer == "true" || answer == "false" else { return nil }
                     return WhoopJournalRow(
                         cycleStartRaw: start,
                         dateEpochDay: day,
                         questionText: question,
-                        answeredYes: cell(row, "answered yes")?.lowercased() == "true"
+                        answeredYes: answer == "true"
                     )
                 }
             )
@@ -391,7 +440,7 @@ public enum WhoopCsvParser {
                         energyKcal: doubleValue(cell(row, "energy burned (cal)")),
                         maxHr: intValue(cell(row, "max hr (bpm)")),
                         averageHr: intValue(cell(row, "average hr (bpm)")),
-                        hrZonePercents: (1...5).map { zone in doubleValue(cell(row, "hr zone \(zone) %")) }
+                        hrZonePercents: (1...5).map { zone in percentValue(cell(row, "hr zone \(zone) %")) }
                     )
                 }
             )
@@ -409,12 +458,13 @@ public enum WhoopCsvParser {
                         cycleStartRaw: cycleStart,
                         dateEpochDay: day,
                         nap: cell(row, "nap")?.lowercased() == "true",
-                        sleepPerformance: intValue(cell(row, "sleep performance %")),
+                        sleepPerformance: percentValue(cell(row, "sleep performance %")).map { Int($0) },
                         respiratoryRate: doubleValue(cell(row, "respiratory rate (rpm)")),
                         sleepDurationHours: minutesToHours(cell(row, "asleep duration (min)")),
                         sleepDebtHours: minutesToHours(cell(row, "sleep debt (min)")),
                         bedMinuteOfDay: onset?.minuteOfDay,
-                        wakeMinuteOfDay: wake?.minuteOfDay
+                        wakeMinuteOfDay: wake?.minuteOfDay,
+                        sleepNeedHours: minutesToHours(cell(row, "sleep need (min)"))
                     )
                 }
             )
@@ -433,17 +483,18 @@ public enum WhoopCsvParser {
                     return WhoopCycleRow(
                         cycleStartRaw: cycleStart,
                         dateEpochDay: day,
-                        recoveryScore: intValue(cell(row, "recovery score %")),
+                        recoveryScore: percentValue(cell(row, "recovery score %")).map { Int($0) },
                         restingHeartRate: doubleValue(cell(row, "resting heart rate (bpm)")),
                         hrvMs: doubleValue(cell(row, "heart rate variability (ms)")),
                         dayStrain: doubleValue(cell(row, "day strain")),
                         energyKcal: doubleValue(cell(row, "energy burned (cal)")),
-                        sleepPerformance: intValue(cell(row, "sleep performance %")),
+                        sleepPerformance: percentValue(cell(row, "sleep performance %")).map { Int($0) },
                         respiratoryRate: doubleValue(cell(row, "respiratory rate (rpm)")),
                         sleepDurationHours: minutesToHours(cell(row, "asleep duration (min)")),
                         sleepDebtHours: minutesToHours(cell(row, "sleep debt (min)")),
                         bedMinuteOfDay: onset?.minuteOfDay,
-                        wakeMinuteOfDay: wake?.minuteOfDay
+                        wakeMinuteOfDay: wake?.minuteOfDay,
+                        sleepNeedHours: minutesToHours(cell(row, "sleep need (min)"))
                     )
                 }
             )
@@ -455,7 +506,7 @@ public enum WhoopCsvParser {
     // MARK: Value helpers
 
     private static func doubleValue(_ cell: String?) -> Double? {
-        guard let cell = cell, let value = Double(cell), value.isFinite else { return nil }
+        guard let cell = cell, let value = Double(cell), value.isFinite, value >= 0, value <= Double(Int32.max) else { return nil }
         return value
     }
 
@@ -464,9 +515,14 @@ public enum WhoopCsvParser {
         doubleValue(cell).map { Int($0) }
     }
 
+    /// Percentages above 100 are malformed cells, not scores.
+    private static func percentValue(_ cell: String?) -> Double? {
+        doubleValue(cell).flatMap { $0 <= 100 ? $0 : nil }
+    }
+
     /// Minutes → hours, rounded to 2 decimals so 83 min reads as 1.38 h, not 1.3833333333333333.
     private static func minutesToHours(_ cell: String?) -> Double? {
-        doubleValue(cell).map { ($0 / 60.0 * 100.0).rounded() / 100.0 }
+        doubleValue(cell).map { ($0 / 60.0 * 100.0).rounded(.toNearestOrEven) / 100.0 }
     }
 
     private static func isBlank(_ value: String) -> Bool {
@@ -510,38 +566,134 @@ public enum WhoopCsvParser {
 
     // MARK: CSV tokenizer (RFC 4180: quoted fields may contain commas, quotes, and newlines)
 
-    private static func tokenize(_ text: String) -> [[String]] {
+    private static func tokenize(_ text: String, budget: inout CsvBudget) throws -> [[String]] {
         var rows: [[String]] = []
         var field = ""
+        var fieldLength = 0
         var row: [String] = []
         var inQuotes = false
         var i = 0
-        let stripped = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         // Unicode scalars, not Characters: "\r\n" must stay two units for CRLF handling.
-        let src = Array(stripped.unicodeScalars)
+        let src = Array((text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text).unicodeScalars)
 
-        func endField() { row.append(field); field = "" }
-        func endRow() { endField(); rows.append(row); row = [] }
+        func endField(_ budget: inout CsvBudget) throws {
+            try budget.cell(column: row.count)
+            row.append(field)
+            field = ""
+            fieldLength = 0
+        }
+        func endRow(_ budget: inout CsvBudget) throws {
+            try endField(&budget)
+            try budget.row()
+            if row.contains(where: { !isBlank($0) }) { rows.append(row) }
+            row = []
+        }
 
         while i < src.count {
             let ch = src[i]
             if inQuotes && ch == "\"" && i + 1 < src.count && src[i + 1] == "\"" {
                 field.append("\"")
+                fieldLength += 1
                 i += 1
             } else if ch == "\"" {
                 inQuotes.toggle()
             } else if !inQuotes && ch == "," {
-                endField()
+                try endField(&budget)
             } else if !inQuotes && (ch == "\n" || ch == "\r") {
                 if ch == "\r" && i + 1 < src.count && src[i + 1] == "\n" { i += 1 }
-                endRow()
+                try endRow(&budget)
             } else {
                 field.unicodeScalars.append(ch)
+                fieldLength += 1
             }
+            if fieldLength > CsvBudget.maxFieldLength { throw WhoopImportError.tooLarge }
             i += 1
         }
-        if !field.isEmpty || !row.isEmpty { endRow() }
-        return rows.filter { r in r.contains { !isBlank($0) } }
+        if inQuotes { throw WhoopImportError.unreadable }
+        if !field.isEmpty || !row.isEmpty { try endRow(&budget) }
+        return rows
+    }
+}
+
+/// One budget for the entire selection. A decade of daily cycles, sleeps and workouts fits beside a
+/// much larger journal. Empty rows and cells count too, before blank input is filtered.
+struct CsvBudget {
+    static let maxFieldLength = 16_384
+    private var bytesLeft = 16 * 1024 * 1024
+    private var rowsLeft = 100_000
+    private var cellsLeft = 2_000_000
+    private var historyRowsLeft = 24_000
+
+    mutating func bytes(_ count: Int) throws { try Self.spend(&bytesLeft, count) }
+    mutating func row() throws { try Self.spend(&rowsLeft, 1) }
+    mutating func historyRows(_ count: Int) throws { try Self.spend(&historyRowsLeft, count) }
+    mutating func cell(column: Int) throws {
+        if column >= 128 { throw WhoopImportError.tooLarge }
+        try Self.spend(&cellsLeft, 1)
+    }
+
+    private static func spend(_ left: inout Int, _ count: Int) throws {
+        left -= count
+        if left < 0 { throw WhoopImportError.tooLarge }
+    }
+}
+
+// MARK: - Reading a selection
+
+public enum WhoopImportError: Error, Equatable {
+    /// None of the picked files looked like a WHOOP export CSV.
+    case noWhoopData
+    /// Files were recognized (a journal alone, say) but held nothing a plan can run on.
+    case noUsableData
+    case unreadable
+    case tooLarge
+}
+
+public enum WhoopCsvReader {
+    public static let maxFiles = 16
+
+    public struct Staged: Equatable {
+        public let data: WhoopImportData
+        public let recognizedFiles: [String]
+        public let skippedFiles: [String]
+
+        public init(data: WhoopImportData, recognizedFiles: [String], skippedFiles: [String]) {
+            self.data = data
+            self.recognizedFiles = recognizedFiles
+            self.skippedFiles = skippedFiles
+        }
+    }
+
+    /// Parses and merges a selection, writing nothing. Unknown files are skipped. One unreadable or
+    /// oversized file fails the whole selection, so a partial import never passes for a complete one.
+    /// `read` loads one file; anything it throws reads as `unreadable`, never with a path attached.
+    public static func read<File>(
+        _ files: [File], name: (File) -> String, nowMillis: Int, read: (File) throws -> Data
+    ) throws -> Staged {
+        if files.count > maxFiles { throw WhoopImportError.tooLarge }
+        var budget = CsvBudget()
+        var parsed: [ParsedWhoopFile] = []
+        var recognized: [String] = []
+        var skipped: [String] = []
+        for file in files {
+            do {
+                if let result = try WhoopCsvParser.parse(try read(file), budget: &budget) {
+                    parsed.append(result)
+                    recognized.append(name(file))
+                } else {
+                    skipped.append(name(file))
+                }
+            } catch let error as WhoopImportError {
+                throw error
+            } catch {
+                throw WhoopImportError.unreadable
+            }
+        }
+        let data = WhoopCsvMerger.merge(files: parsed, importedAtMillis: nowMillis)
+        if data.cycles.isEmpty && data.workouts.isEmpty {
+            throw recognized.isEmpty ? WhoopImportError.noWhoopData : WhoopImportError.noUsableData
+        }
+        return Staged(data: data, recognizedFiles: recognized, skippedFiles: skipped)
     }
 }
 
@@ -592,10 +744,10 @@ public enum WhoopCsvMerger {
                 recoveryScore: c.recoveryScore,
                 hrvMs: c.hrvMs,
                 restingHeartRate: c.restingHeartRate,
-                sleepPerformance: c.sleepPerformance,
-                sleepDurationHours: c.sleepDurationHours,
-                sleepDebtHours: c.sleepDebtHours,
-                respiratoryRate: c.respiratoryRate,
+                sleepPerformance: c.sleepPerformance ?? sleep?.sleepPerformance,
+                sleepDurationHours: c.sleepDurationHours ?? sleep?.sleepDurationHours,
+                sleepDebtHours: c.sleepDebtHours ?? sleep?.sleepDebtHours,
+                respiratoryRate: c.respiratoryRate ?? sleep?.respiratoryRate,
                 dayStrain: c.dayStrain,
                 energyKcal: c.energyKcal,
                 bedMinuteOfDay: sleep?.bedMinuteOfDay ?? c.bedMinuteOfDay,
@@ -603,7 +755,9 @@ public enum WhoopCsvMerger {
                 journalCaffeine: journal?.caffeine,
                 journalAlcohol: journal?.alcohol,
                 journalLateMeal: journal?.lateMeal,
-                importedAtMillis: importedAtMillis
+                importedAtMillis: importedAtMillis,
+                // The main sleep's own need, like its bed/wake; the cycle row's when sleeps.csv has none.
+                sleepNeedHours: sleep?.sleepNeedHours ?? c.sleepNeedHours
             )
         }
 
@@ -630,14 +784,19 @@ public enum WhoopCsvMerger {
                     journalCaffeine: journalByCycle[s.cycleStartRaw]?.caffeine,
                     journalAlcohol: journalByCycle[s.cycleStartRaw]?.alcohol,
                     journalLateMeal: journalByCycle[s.cycleStartRaw]?.lateMeal,
-                    importedAtMillis: importedAtMillis
+                    importedAtMillis: importedAtMillis,
+                    sleepNeedHours: s.sleepNeedHours
                 )
             }
 
         // One record per day: when two cycles land on the same date, keep the richer one.
         let cycles = Dictionary(grouping: fromCycles + fromSleepsOnly) { $0.dateEpochDay }
             .values
-            .compactMap { candidates in candidates.max { nonNullFieldCount($0) < nonNullFieldCount($1) } }
+            .compactMap { candidates in candidates.reduce(nil as WhoopCycleRecord?) { best, next in
+                // The first of equally rich records wins, as on Android.
+                guard let best = best else { return next }
+                return nonNullFieldCount(next) > nonNullFieldCount(best) ? next : best
+            } }
             .sorted { $0.dateEpochDay < $1.dateEpochDay }
 
         var seenWorkoutIds = Set<String>()
@@ -687,6 +846,7 @@ public enum WhoopCsvMerger {
             record.recoveryScore, record.hrvMs, record.restingHeartRate, record.sleepPerformance,
             record.sleepDurationHours, record.sleepDebtHours, record.respiratoryRate,
             record.dayStrain, record.energyKcal, record.bedMinuteOfDay, record.wakeMinuteOfDay,
+            record.sleepNeedHours,
         ]
         return fields.filter { $0 != nil }.count
     }

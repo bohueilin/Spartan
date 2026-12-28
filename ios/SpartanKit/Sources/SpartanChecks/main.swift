@@ -15,6 +15,12 @@ func run(_ name: String, _ body: () throws -> Void) {
     }
 }
 
+// `--write-parity <file>`: the full table, to compare with the one Parity/IosParityDump.kt writes.
+if let flag = CommandLine.arguments.firstIndex(of: "--write-parity"), flag + 1 < CommandLine.arguments.count {
+    try (ParityTable.lines().joined(separator: "\n") + "\n").write(toFile: CommandLine.arguments[flag + 1], atomically: true, encoding: .utf8)
+    exit(0)
+}
+
 print("SpartanKit checks — mirrored from the Android JVM suite\n")
 var testCount = 0
 
@@ -26,6 +32,13 @@ run("safety.sanitizeThrowsOnlyForBlocked") { safety.testSanitizeThrowsOnlyForBlo
 
 // --- CoachingEngineTests ---
 let engine = CoachingEngineTests()
+run("engine.theStrainTargetFollowsTheSessionPlanned") { engine.testTheStrainTargetFollowsTheSessionPlanned() }; testCount += 1
+run("engine.theWontDoListIsRespected") { engine.testTheWontDoListIsRespected() }; testCount += 1
+run("engine.aGoalAddsOneCardAndTheMatchingRuleWins") { try engine.testAGoalAddsOneCardAndTheMatchingRuleWins() }; testCount += 1
+run("engine.tonightsTargetIsInThePlanOnABusyDayToo") { try engine.testTonightsTargetIsInThePlanOnABusyDayToo() }; testCount += 1
+run("engine.theTimeBudgetDropsTheLeastImportantFirst") { try engine.testTheTimeBudgetDropsTheLeastImportantFirst() }; testCount += 1
+run("engine.aFeelPlanIsAFullDayNeverHardAndClaimsNoReading") { engine.testAFeelPlanIsAFullDayNeverHardAndClaimsNoReading() }; testCount += 1
+run("engine.feelingGoodNeverOverrulesPain") { engine.testFeelingGoodNeverOverrulesPain() }; testCount += 1
 run("engine.bandThresholds") { engine.testBandThresholdsMatchSpec() }; testCount += 1
 run("engine.lowRecoveryRequiredNoHard") { engine.testLowRecoveryProducesRequiredRecoveryAndNoHardTraining() }; testCount += 1
 run("engine.safetyBannerOnlyLowRecovery") { try engine.testSafetyBannerOnlyCautionsALowRecoveryDayNeverRepeatsTheDisclaimer() }; testCount += 1
@@ -101,6 +114,8 @@ run("gym.rewardMathHardGate") { gym.testRewardMathWeightsSumToOneAndSafetyIsAHar
 
 // --- WhoopCsvImportTests (WHOOP export parsing + per-day merge) ---
 let csv = WhoopCsvImportTests()
+run("csv.aSelectionSkipsUnknownFilesAndNamesThem") { try csv.testASelectionSkipsUnknownFilesAndNamesThem() }; testCount += 1
+run("csv.oneBadFileFailsTheWholeSelection") { csv.testOneBadFileFailsTheWholeSelection() }; testCount += 1
 run("csv.detectsAllFourKinds") { csv.testParseDetectsAllFourKinds() }; testCount += 1
 run("csv.unknownCsvReturnsNil") { csv.testParseUnknownCsvReturnsNil() }; testCount += 1
 run("csv.cyclesMapValuesMinutesToHours") { try csv.testCyclesMapValuesAndConvertMinutesToHours() }; testCount += 1
@@ -133,6 +148,7 @@ run("video.recommendCapsAtThree") { video.testRecommendCapsAtThreeGuides() }; te
 
 // --- CoachEnginesTests (reference ranges, goals, stress patterns) ---
 let coach = CoachEnginesTests()
+run("coach.sleepProgressWithoutReadingsHasNoStatusAndAsksForAnImport") { coach.testSleepProgressWithoutReadingsHasNoStatusAndAsksForAnImport() }; testCount += 1
 run("coach.epochDayWeekdayMath") { coach.testEpochDayWeekdayMathMatchesJavaTime() }; testCount += 1
 run("coach.referenceRangesTopFiveAgeSex") { try coach.testReferenceRangesCoverTopFiveAndAdjustByAgeAndSex() }; testCount += 1
 run("coach.referenceRangesCopySafe") { try coach.testReferenceRangesEducationCopyPassesSafetyEngine() }; testCount += 1
@@ -151,6 +167,97 @@ run("coach.weekdayEffectFindsStressor") { try coach.testWeekdayEffectFindsTheStr
 run("coach.weekdayEffectSilentOnThinData") { coach.testWeekdayEffectStaysSilentOnThinOrFlatData() }; testCount += 1
 run("coach.pressureWindowsAndNudge") { coach.testPressureWindowsMatchDaysAndNudgeFiresFiveMinutesEarly() }; testCount += 1
 run("coach.sundayBitAndMidnightClamp") { coach.testPressureWindowSundayBitAndMidnightClamp() }; testCount += 1
+
+// --- ParityTests ---
+let parityTests = ParityTests()
+run("parity.everyPlanAnswerAndGoalMatchesAndroids") { parityTests.testEveryPlanAnswerAndGoalMatchesAndroids() }; testCount += 1
+
+// --- SignalsTests ---
+let signalsTests = SignalsTests()
+run("signals.noReadingsMeansNoSignalAndLittleHistoryIsStillLearning") { try signalsTests.testNoReadingsMeansNoSignalAndLittleHistoryIsStillLearning() }; testCount += 1
+run("signals.yourUsualHoldsEightInTenOfPriorDays") { try signalsTests.testYourUsualHoldsEightInTenOfPriorDays() }; testCount += 1
+run("signals.aboveAndBelowAreADirectionWhicheverWayIsHealthy") { signalsTests.testAboveAndBelowAreADirectionWhicheverWayIsHealthy() }; testCount += 1
+run("signals.historyIsCappedToAMonthPlusTodayAndDatesFollowTheReadings") { try signalsTests.testHistoryIsCappedToAMonthPlusTodayAndDatesFollowTheReadings() }; testCount += 1
+run("signals.everyActionIsSafeAndClaimsNothingAboutTheBody") { signalsTests.testEveryActionIsSafeAndClaimsNothingAboutTheBody() }; testCount += 1
+run("signals.firstActionsNeverRepeatAcrossTheCards") { signalsTests.testFirstActionsNeverRepeatAcrossTheCards() }; testCount += 1
+run("signals.anActionBecomesAStablePlanItemAndIsKnownByTitleOrId") { try signalsTests.testAnActionBecomesAStablePlanItemAndIsKnownByTitleOrId() }; testCount += 1
+run("signals.sleepNeedIsNeverInvented") { signalsTests.testSleepNeedIsNeverInvented() }; testCount += 1
+run("signals.lightsOutComesFromTheUsersOwnNeed") { try signalsTests.testLightsOutComesFromTheUsersOwnNeed() }; testCount += 1
+run("signals.theUsersBedtimeWins") { try signalsTests.testTheUsersBedtimeWins() }; testCount += 1
+run("signals.pastLightsOutCoversTheNightButNotTheNextDay") { try signalsTests.testPastLightsOutCoversTheNightButNotTheNextDay() }; testCount += 1
+
+// --- TodayVerdictTests ---
+let verdictTests = TodayVerdictTests()
+run("verdict.zonesUseWhoopsBands") { verdictTests.testZonesUseWhoopsBands() }; testCount += 1
+run("verdict.hoursAndMinutesRoundToTheNearestMinute") { verdictTests.testHoursAndMinutesRoundToTheNearestMinute() }; testCount += 1
+run("verdict.aScoreIsOnlyEverTodays") { verdictTests.testAScoreIsOnlyEverTodays() }; testCount += 1
+run("verdict.headlineFollowsTheBandAndTurnsGentleOnPainAndCheckInDays") { verdictTests.testHeadlineFollowsTheBandAndTurnsGentleOnPainAndCheckInDays() }; testCount += 1
+run("verdict.whyTodayReadsAsOneShortExplanation") { verdictTests.testWhyTodayReadsAsOneShortExplanation() }; testCount += 1
+run("verdict.readingsAreOnlyComparedWithTheUsersUsual") { verdictTests.testReadingsAreOnlyComparedWithTheUsersUsual() }; testCount += 1
+run("verdict.nothingIsCalledYesterdayAfterADayWithoutTheStrap") { verdictTests.testNothingIsCalledYesterdayAfterADayWithoutTheStrap() }; testCount += 1
+run("verdict.theConclusionFollowsThePlanAndPain") { verdictTests.testTheConclusionFollowsThePlanAndPain() }; testCount += 1
+run("verdict.anOlderDayNeverQuotesItsScore") { verdictTests.testAnOlderDayNeverQuotesItsScore() }; testCount += 1
+run("verdict.noDataInvitesAnImport") { verdictTests.testNoDataInvitesAnImport() }; testCount += 1
+
+// --- DayPlanTests ---
+let dayplanTests = DayPlanTests()
+run("dayplan.theDayReadsFromMorningToLightsOut") { dayplanTests.testTheDayReadsFromMorningToLightsOut() }; testCount += 1
+run("dayplan.theNextStepBelongsToNowAndAMissedMorningIsNeverLost") { dayplanTests.testTheNextStepBelongsToNowAndAMissedMorningIsNeverLost() }; testCount += 1
+run("dayplan.bedtimeWaitsForEverythingElseAndWaterForASession") { dayplanTests.testBedtimeWaitsForEverythingElseAndWaterForASession() }; testCount += 1
+run("dayplan.todaysSessionsAreTheOnesTodayShowsAtEveryScore") { dayplanTests.testTodaysSessionsAreTheOnesTodayShowsAtEveryScore() }; testCount += 1
+run("dayplan.olderDataIsCarriedToTheDayAndMarkedStaleAndLaterDataIsClamped") { dayplanTests.testOlderDataIsCarriedToTheDayAndMarkedStaleAndLaterDataIsClamped() }; testCount += 1
+run("dayplan.anOlderNightIsNotLastNight") { dayplanTests.testAnOlderNightIsNotLastNight() }; testCount += 1
+run("dayplan.aHoldingPlanGivesWayOnceTodaysScoreArrives") { dayplanTests.testAHoldingPlanGivesWayOnceTodaysScoreArrives() }; testCount += 1
+run("dayplan.painEasesThreeDaysThenLifts") { dayplanTests.testPainEasesThreeDaysThenLifts() }; testCount += 1
+
+// --- MetricGlossaryTests ---
+let glossaryTests = MetricGlossaryTests()
+run("glossary.theSevenDailySignalsEachHaveSafeWords") { try glossaryTests.testTheSevenDailySignalsEachHaveSafeWords() }; testCount += 1
+run("glossary.aTrendNeedsFourReadingsAndMoreThanThreePercent") { glossaryTests.testATrendNeedsFourReadingsAndMoreThanThreePercent() }; testCount += 1
+run("glossary.aWindowIsDaysWhenThereAreDates") { glossaryTests.testAWindowIsDaysWhenThereAreDates() }; testCount += 1
+run("glossary.theTwoGroupsAreSplitByCount") { try glossaryTests.testTheTwoGroupsAreSplitByCount() }; testCount += 1
+run("glossary.yesterdayIsOnlyTheDayBefore") { glossaryTests.testYesterdayIsOnlyTheDayBefore() }; testCount += 1
+
+// --- GoalPlanningTests ---
+let goalplanTests = GoalPlanningTests()
+run("goalplan.presetsMapOneToOneOntoGoalTypes") { goalplanTests.testPresetsMapOneToOneOntoGoalTypes() }; testCount += 1
+run("goalplan.baselinesStayUnknownUntilThereIsData") { goalplanTests.testBaselinesStayUnknownUntilThereIsData() }; testCount += 1
+run("goalplan.sleepDraftAimsForTheNextChoiceAboveTheUsual") { goalplanTests.testSleepDraftAimsForTheNextChoiceAboveTheUsual() }; testCount += 1
+run("goalplan.theSavedGoalReadsAsTheTargetThatWasOffered") { goalplanTests.testTheSavedGoalReadsAsTheTargetThatWasOffered() }; testCount += 1
+run("goalplan.sessionDraftsStartFromTheUsual") { goalplanTests.testSessionDraftsStartFromTheUsual() }; testCount += 1
+run("goalplan.everyDraftIsSafeForAnyInput") { goalplanTests.testEveryDraftIsSafeForAnyInput() }; testCount += 1
+run("goalplan.theWeeklyReviewComesOnceAWeek") { goalplanTests.testTheWeeklyReviewComesOnceAWeek() }; testCount += 1
+
+// --- DayStoreTests ---
+let storeTests = DayStoreTests()
+run("store.todayAsksHowYouFeelOnlyWithoutAScore") { try storeTests.testTodayAsksHowYouFeelOnlyWithoutAScore() }; testCount += 1
+run("store.anAnswerGivesTheHeadlineButNeverAScore") { try storeTests.testAnAnswerGivesTheHeadlineButNeverAScore() }; testCount += 1
+run("store.aPainDayNeitherAsksNorPromotesTraining") { try storeTests.testAPainDayNeitherAsksNorPromotesTraining() }; testCount += 1
+run("store.aFinishedDayAndABedtime") { try storeTests.testAFinishedDayAndABedtime() }; testCount += 1
+run("store.anUnusualReadingComesBeforeTheAnswer") { try storeTests.testAnUnusualReadingComesBeforeTheAnswer() }; testCount += 1
+run("store.aChangeMadeRightAfterMidnightStillPlansTheNewDay") { try storeTests.testAChangeMadeRightAfterMidnightStillPlansTheNewDay() }; testCount += 1
+run("store.workoutsAloneLeaveTheSampleDayInPlace") { try storeTests.testWorkoutsAloneLeaveTheSampleDayInPlace() }; testCount += 1
+run("store.insightsCountsAndNamesTheReadingsOutside") { storeTests.testInsightsCountsAndNamesTheReadingsOutside() }; testCount += 1
+run("store.numbersReadAsOnAndroid") { storeTests.testNumbersReadAsOnAndroid() }; testCount += 1
+run("store.withNoDataAnAnswerGivesAPlanAndALaterSyncKeepsIt") { try storeTests.testWithNoDataAnAnswerGivesAPlanAndALaterSyncKeepsIt() }; testCount += 1
+run("store.changingTheAnswerReplansTheDay") { try storeTests.testChangingTheAnswerReplansTheDay() }; testCount += 1
+run("store.yesterdaysAnswerNeverPlansToday") { try storeTests.testYesterdaysAnswerNeverPlansToday() }; testCount += 1
+run("store.oldFilesAreReplacedByTheAnswerAndAScoreReplacesTheAnswer") { try storeTests.testOldFilesAreReplacedByTheAnswerAndAScoreReplacesTheAnswer() }; testCount += 1
+run("store.onceAScorePlannedTheDayTheAnswerNeverComesBack") { try storeTests.testOnceAScorePlannedTheDayTheAnswerNeverComesBack() }; testCount += 1
+run("store.aLaterSyncKeepsWhatWasSkipped") { try storeTests.testALaterSyncKeepsWhatWasSkipped() }; testCount += 1
+run("store.aPainReportComesBeforeTheAnswer") { try storeTests.testAPainReportComesBeforeTheAnswer() }; testCount += 1
+run("store.doneSnoozedAndUndone") { try storeTests.testDoneSnoozedAndUndone() }; testCount += 1
+run("store.anAddedStepSurvivesANewPlan") { try storeTests.testAnAddedStepSurvivesANewPlan() }; testCount += 1
+run("store.theTwoImportDatesStayApartAndEarlierDaysStay") { try storeTests.testTheTwoImportDatesStayApartAndEarlierDaysStay() }; testCount += 1
+run("store.anImportTakesThePlaceOfTheSampleAndTheSampleIsNeverExported") { try storeTests.testAnImportTakesThePlaceOfTheSampleAndTheSampleIsNeverExported() }; testCount += 1
+run("store.aFailedWriteChangesNothing") { try storeTests.testAFailedWriteChangesNothing() }; testCount += 1
+run("store.aDamagedFileIsNeverTakenForAnEmptyOne") { try storeTests.testADamagedFileIsNeverTakenForAnEmptyOne() }; testCount += 1
+run("store.deleteEverythingLeavesNoFileAndNoAnswer") { try storeTests.testDeleteEverythingLeavesNoFileAndNoAnswer() }; testCount += 1
+run("store.theExportKeepsAPersonsOwnWordsInOneCell") { try storeTests.testTheExportKeepsAPersonsOwnWordsInOneCell() }; testCount += 1
+run("store.oneGoalAtATime") { try storeTests.testOneGoalAtATime() }; testCount += 1
+run("store.aSessionCheckedOffAndLoggedCountsOnce") { try storeTests.testASessionCheckedOffAndLoggedCountsOnce() }; testCount += 1
+run("store.remindersNameNothingPrivateAndTheEveningOneNeedsAnOpenStep") { try storeTests.testRemindersNameNothingPrivateAndTheEveningOneNeedsAnOpenStep() }; testCount += 1
+run("store.aSnoozeThatEndsInQuietHoursStaysSilent") { try storeTests.testASnoozeThatEndsInQuietHoursStaysSilent() }; testCount += 1
 
 print("\n\(testCount) tests, \(shimAssertionCount) assertions, \(shimFailureCount) failures")
 if shimFailureCount > 0 {

@@ -235,4 +235,39 @@ final class WhoopCsvImportTests: XCTestCase {
         XCTAssertEqual(2, merged.workouts.count)
         XCTAssertEqual([day("2030-01-10"): 41], merged.exerciseMinutesByDay)
     }
+
+    // MARK: - Reading a selection
+
+    private func read(_ files: [String]) -> Result<WhoopCsvReader.Staged, Error> {
+        Result { try WhoopCsvReader.read(files, name: { String($0.prefix(8)) }, nowMillis: 0) { Data($0.utf8) } }
+    }
+
+    private func failure(_ files: [String]) -> WhoopImportError? {
+        if case .failure(let error) = read(files) { return error as? WhoopImportError }
+        return nil
+    }
+
+    private let oneSleep = "2030-01-10 00:40:00,2030-01-11 01:00:00,UTC-07:00,2030-01-10 00:40:00,2030-01-10 07:18:00,"
+        + "61,16.0,283,304,100,115,68,21,579,126,95,83,false\n"
+
+    func testASelectionSkipsUnknownFilesAndNamesThem() throws {
+        let staged = try read(["a,b\n1,2", sleepsHeader + "\n" + oneSleep]).get()
+        XCTAssertEqual(1, staged.data.cycles.count)
+        XCTAssertEqual(["a,b\n1,2"], staged.skippedFiles)
+        XCTAssertEqual(1, staged.recognizedFiles.count)
+        XCTAssertEqual(.noWhoopData, failure(["a,b\n1,2"]))
+        XCTAssertEqual(.noUsableData, failure([sleepsHeader]))
+    }
+
+    func testOneBadFileFailsTheWholeSelection() {
+        let good = sleepsHeader + "\n" + oneSleep
+        XCTAssertEqual(.unreadable, failure([good, sleepsHeader + "\n\"never closed"]))
+        XCTAssertEqual(.tooLarge, failure(Array(repeating: good, count: 17)))
+        XCTAssertEqual(.tooLarge, failure([good, String(repeating: "x", count: 16_385)]))
+        XCTAssertEqual(.tooLarge, failure([good, String(repeating: ",", count: 128)]))
+        XCTAssertEqual(.tooLarge, failure([sleepsHeader + "\n" + String(repeating: oneSleep, count: 24_001)]))
+        XCTAssertThrowsError(try WhoopCsvReader.read([1], name: { "\($0)" }, nowMillis: 0) { _ in throw CocoaError(.fileNoSuchFile) }) {
+            XCTAssertEqual(.unreadable, $0 as? WhoopImportError)
+        }
+    }
 }

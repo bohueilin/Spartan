@@ -1,4 +1,3 @@
-import Foundation
 import XCTest
 @testable import SpartanKit
 
@@ -143,7 +142,7 @@ final class ProjectionAndExplainerChecks: XCTestCase {
     func testExplainersCoverAllNineMetrics() {
         XCTAssertEqual(MetricExplainers.all.count, 9)
         XCTAssertEqual(Set(MetricExplainers.all.map { $0.metric }).count, 9, "explainer metrics must be unique")
-        for type in MetricType.allCases {
+        for type in MetricType.whoop {
             let explainer = MetricExplainers.forMetric(type)
             XCTAssertNotNil(explainer, "missing explainer for \(type.rawValue)")
             if let explainer = explainer {
@@ -151,7 +150,6 @@ final class ProjectionAndExplainerChecks: XCTestCase {
                 XCTAssertFalse(explainer.title.isEmpty)
                 XCTAssertFalse(explainer.whatItIs.isEmpty)
                 XCTAssertFalse(explainer.whatMovesIt.isEmpty)
-                XCTAssertFalse(explainer.whatGoodLooksLike.isEmpty)
                 XCTAssertFalse(explainer.howSpartanUsesIt.isEmpty)
             }
         }
@@ -161,7 +159,7 @@ final class ProjectionAndExplainerChecks: XCTestCase {
         let explainer = try XCTUnwrap(MetricExplainers.forMetric(.respiratoryRate))
         XCTAssertTrue(explainer.howSpartanUsesIt.contains("clinician"),
                       "respiratory-rate explainer must carry the non-diagnostic clinician note")
-        XCTAssertTrue(explainer.howSpartanUsesIt.contains("never diagnoses"),
+        XCTAssertTrue(explainer.howSpartanUsesIt.lowercased().contains("does not diagnose"),
                       "respiratory-rate explainer must state that Spartan does not diagnose")
     }
 
@@ -205,8 +203,6 @@ final class ProjectionAndExplainerChecks: XCTestCase {
             for item in explainer.whatMovesIt {
                 XCTAssertTrue(safety.validateCopy(item), "whatMovesIt failed safety: '\(item)'")
             }
-            XCTAssertTrue(safety.validateCopy(explainer.whatGoodLooksLike),
-                          "whatGoodLooksLike failed safety for \(explainer.title)")
             XCTAssertTrue(safety.validateCopy(explainer.howSpartanUsesIt),
                           "howSpartanUsesIt failed safety for \(explainer.title)")
         }

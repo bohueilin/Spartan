@@ -96,13 +96,8 @@ public struct TrainingProfile: Equatable {
 /// beginner, low-impact, well-cued sessions rather than random HIIT. Metrics whose guidance belongs
 /// to a clinician first (ApoB, Lp(a), CAC) deliberately get no training block.
 ///
-/// Faithful port of `com.spartan.domain.engine.VideoLibrary` (Android): same 18-video shelf, same
-/// per-metric ordering, same age/off-target ranking, same activity-slug map, same intro copy. The
-/// Android catalog additionally maps lab/lifestyle metrics (exercise minutes, fasting glucose,
-/// lipids, blood pressure, body composition, vitamin D, strength sessions); those `MetricType`
-/// cases don't exist in SpartanKit yet, so their training blocks stay Android-only until the Swift
-/// metric catalog grows. Every guide still lives in `allGuides` — only the metric→training mapping
-/// is trimmed to the nine Swift metrics.
+/// Port of Android's `VideoLibrary.kt`: same shelf, order, ranking, activity map and words, for the
+/// metrics `MetricType` carries.
 public enum VideoLibrary {
 
     private static func yt(_ id: String) -> String { "https://www.youtube.com/watch?v=\(id)" }
@@ -200,54 +195,46 @@ public enum VideoLibrary {
 
     private static let trainings: [MetricType: MetricTraining] = [
         .restingHeartRate: MetricTraining(
-            intro: "Consistent easy aerobic work is the most reliable lever for a lower resting heart rate "
-                + "over 6–12 weeks. Two weekly strength sessions add to the effect.",
+            intro: "For an easy movement break, try a walk at a pace that lets you chat.",
             guides: [walkLowImpact30, cardioStanding20, walkHappy15, strengthFb28]
         ),
         .hrvRmssd: MetricTraining(
-            intro: "Slow breathing acutely supports HRV; a steady aerobic base and good sleep raise its "
-                + "floor over time.",
+            intro: "Choose a quiet breathing practice or a short walk, depending on how you feel.",
             guides: [breath5, meditationStress15, yogaWinddown12, walkLowImpact30]
         ),
         .recoveryScore: MetricTraining(
-            intro: "On low-recovery days, gentle movement supports blood flow without adding strain — that "
-                + "is what tends to bring tomorrow's score back.",
+            intro: "If you feel like moving, try a gentle stretch or an easy walk. Rest is an option too.",
             guides: [stretchFb10, mobilityYoga11, walkHappy15, breath5]
         ),
         .sleepPerformance: MetricTraining(
-            intro: "A consistent wind-down helps you fall asleep faster and sleep deeper; daytime movement "
-                + "supports it from the other side.",
+            intro: "Pick a short routine that fits the time you have before bed.",
             guides: [yogaBedtime20, yogaWinddown12, breath5]
         ),
         .sleepDuration: MetricTraining(
-            intro: "Protect the runway into bed: a short wind-down at a consistent time is the "
-                + "highest-leverage habit for longer sleep.",
+            intro: "Try a wind-down you can repeat at about the same time each night.",
             guides: [yogaBedtime20, yogaWinddown12, breath5]
         ),
         .sleepDebt: MetricTraining(
-            intro: "Paying down sleep debt is mostly about earlier, calmer nights — a wind-down routine "
-                + "makes the earlier bedtime actually stick.",
+            intro: "For a quieter evening, set aside a few minutes for a breathing or stretching break.",
             guides: [yogaWinddown12, yogaBedtime20, breath5]
         ),
         .respiratoryRate: MetricTraining(
-            intro: "Slow-paced breathing practice supports a calm nighttime respiratory pattern.",
+            intro: "Choose a quiet pause. Keep your breathing comfortable throughout.",
             guides: [breath5, meditationStress15, yogaWinddown12]
         ),
         .dayStrain: MetricTraining(
-            intro: "If strain runs low, add structured low-impact cardio; if it spikes, swap one for an "
-                + "easy walk or mobility. Consistency beats intensity.",
+            intro: "Choose the effort that fits your day. A short stretch is an option after a busy one.",
             guides: [walkLowImpact30, cardioStanding20, stretchFb10]
         ),
         .energyKcal: MetricTraining(
-            intro: "Daily energy burned follows activity volume — steady aerobic work and strength sessions "
-                + "raise it sustainably.",
+            intro: "Pick a session by how you feel and how much time you have.",
             guides: [strengthJuicetoya30, walkLowImpact30, strengthFb28]
         ),
-        // Android additionally maps EXERCISE_MINUTES, FASTING_GLUCOSE, TRIGLYCERIDES, HDL_C,
-        // TG_HDL_RATIO, SYSTOLIC_BP, DIASTOLIC_BP, WEIGHT, BMI, WAIST_CIRCUMFERENCE,
-        // WAIST_TO_HEIGHT_RATIO, VITAMIN_D_25OH, and STRENGTH_SESSIONS — cases the Swift
-        // MetricType doesn't carry yet.
-        // ApoB, Lp(a), CAC, custom: clinician-first territory — no training block on purpose.
+        .weight: MetricTraining(
+            intro: "Pick a walk or a strength routine you would enjoy repeating.",
+            guides: [strengthJuicetoya30, cardioStanding20, walkLowImpact30]
+        ),
+        // Android's lab and lifestyle metrics have no Swift cases, so their training blocks stay there.
     ]
 
     private static let maxGuides = 3

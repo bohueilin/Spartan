@@ -89,15 +89,23 @@ final class CoachingEngineTests: XCTestCase {
     }
 
     func testTrendCheckInsSpeakOfYourUsualNeverAStressSign() throws {
-        let rhr = try XCTUnwrap(engine.buildPlan(readiness: readiness(recovery: 55, rhr: 66.0, rhrBase: 58.0))
-            .activities.first { $0.ruleId == RuleIds.elevatedRhrTrend })
-        XCTAssertEqual(
-            "Resting heart rate is above your usual — a good cue to hydrate, ease intensity, and check how you slept.",
-            rhr.whyItMatters
-        )
-        let breathing = try XCTUnwrap(engine.buildPlan(readiness: readiness(recovery: 55, hrv: 48.0, hrvBase: 60.0))
-            .activities.first { $0.ruleId == RuleIds.lowHrvTrend })
-        XCTAssertEqual("Your HRV is below your usual. Slow breathing is an easy way to downshift tonight.", breathing.whyItMatters)
+        let prior = WhoopSnapshot(dateEpochDay: day - 1, hrvMs: 50, restingHeartRate: 60)
+        let latest = WhoopSnapshot(dateEpochDay: day, recoveryScore: 55, hrvMs: 40, restingHeartRate: 66)
+        func why(_ snapshot: ReadinessSnapshot, _ rule: String) -> String? {
+            engine.buildPlan(readiness: snapshot).activities.first { $0.ruleId == rule }?.whyItMatters
+        }
+        // One night behind it, or an older day: the card keeps its rule and claims no "usual".
+        let learning = ReadinessSnapshot.from(today: latest, history: [prior])
+        let week = (1...7).map { WhoopSnapshot(dateEpochDay: day - $0, hrvMs: 50, restingHeartRate: 60) }
+        let established = ReadinessSnapshot.from(today: latest, history: week)
+        var stale = established
+        stale.isStale = true
+        for snapshot in [learning, stale] {
+            XCTAssertEqual("Slow breathing gives you a few quiet minutes to wind down tonight.", why(snapshot, RuleIds.lowHrvTrend))
+            XCTAssertEqual("Take a moment to check how you slept and how you feel today.", why(snapshot, RuleIds.elevatedRhrTrend))
+        }
+        let current = try XCTUnwrap(why(established, RuleIds.elevatedRhrTrend))
+        XCTAssertTrue(current.contains("above your usual"), current)
     }
 
     func testConcerningRespiratoryRateAddsNonDiagnosticClinicianReferral() throws {
@@ -110,7 +118,7 @@ final class CoachingEngineTests: XCTestCase {
             referral.instructions.joined(separator: " ").lowercased().contains("clinician")
         )
         // A wellness check-in, never an illness signal: how you feel, in plain words.
-        XCTAssertEqual("Notice how you feel today — energy, sleep, anything unusual.", referral.instructions.first)
+        XCTAssertEqual("Notice how you feel today: energy, sleep, anything unusual.", referral.instructions.first)
         let said = ([referral.title, referral.whyItMatters] + referral.instructions).joined(separator: " ").lowercased()
         for word in ["illness", "sick"] {
             XCTAssertFalse(said.contains(word), "\"\(word)\" in: \(said)")
@@ -307,5 +315,90 @@ final class CoachingEngineTests: XCTestCase {
             snap.trendNotes.contains { $0.contains("HRV") },
             "HRV should read as below baseline"
         )
+    }
+
+    // MARK: Options
+
+    private func ids(_ plan: DailyPlan) -> [String] { plan.activities.map { String($0.id.drop { $0 != ":" }.dropFirst()) } }
+    /// Recovery 25 after a 15-strain day with poor sleep: a full low-recovery plan.
+    private func busyLowDay() -> ReadinessSnapshot { readiness(recovery: 25, sleepPerf: 55, strainPrior: 15) }
+    private func bedtime() throws -> BedtimePlan {
+        try XCTUnwrap(SleepPlanner.tonight(wakeMinuteOfDay: 420, sleepDebtHours: 0, needHours: 8 + 10.0 / 60))
+    }
+
+    func testTheStrainTargetFollowsTheSessionPlanned() {
+        for (recovery, zone) in [(80, StrainZone.high), (60, .moderate), (40, .light), (20, .light)] {
+            XCTAssertEqual(zone, engine.buildPlan(readiness: readiness(recovery: recovery)).strainTarget)
+        }
+        XCTAssertEqual(.light, engine.buildPlan(readiness: readiness(recovery: 80), options: CoachingOptions(painFlag: true)).strainTarget)
+        XCTAssertNil(engine.buildPlan(readiness: readiness(recovery: nil)).strainTarget)
+    }
+
+    func testTheWontDoListIsRespected() {
+        let noStrength = engine.buildPlan(readiness: readiness(recovery: 80), options: CoachingOptions(constraints: PlanConstraints(avoid: [.strengthTraining])))
+        XCTAssertFalse(noStrength.activities.contains { $0.category == .strength || $0.intensity == .hard })
+        XCTAssertEqual(.moderate, noStrength.strainTarget)
+        let calm = engine.buildPlan(readiness: readiness(recovery: 60, hrv: 45, hrvBase: 70),
+                                    options: CoachingOptions(goalType: .stressResilience, constraints: PlanConstraints(avoid: [.breathwork])))
+        XCTAssertFalse(calm.activities.contains { $0.category == .breathwork })
+        let noMornings = engine.buildPlan(readiness: readiness(recovery: 80), options: CoachingOptions(goalType: .recovery, constraints: PlanConstraints(avoid: [.morningSessions])))
+        XCTAssertEqual(.midday, byId(noMornings, "mobility")?.bestTimeOfDay)
+    }
+
+    func testAGoalAddsOneCardAndTheMatchingRuleWins() throws {
+        for (goal, slug) in [(GoalType.sleepRecovery, "winddown"), (.stressResilience, "breathing"), (.recovery, "mobility")] {
+            let card = try XCTUnwrap(byId(engine.buildPlan(readiness: readiness(recovery: 80), options: CoachingOptions(goalType: goal)), slug))
+            XCTAssertEqual(RuleIds.goalFocus, card.ruleId)
+            XCTAssertTrue(card.whyItMatters.hasPrefix("Part of your "), card.whyItMatters)
+        }
+        let poorSleep = engine.buildPlan(readiness: readiness(recovery: 80, sleepPerf: 55), options: CoachingOptions(goalType: .sleepRecovery))
+        XCTAssertEqual(1, ids(poorSleep).filter { $0 == "winddown" }.count)
+        XCTAssertEqual(RuleIds.poorSleep, byId(poorSleep, "winddown")?.ruleId)
+    }
+
+    func testTonightsTargetIsInThePlanOnABusyDayToo() throws {
+        let plan = engine.buildPlan(readiness: busyLowDay(), options: CoachingOptions(bedtime: try bedtime()))
+        XCTAssertEqual(["mobility", "sleep-anchor", "stretch", "winddown"], ids(plan))
+        let anchor = try XCTUnwrap(byId(plan, "sleep-anchor"))
+        XCTAssertEqual("In bed by 10:50 PM", anchor.title)
+        XCTAssertEqual("Gives you about 8h 10m of sleep, your estimated need.", anchor.whyItMatters)
+        XCTAssertEqual("Start winding down at 10:05 PM.", anchor.instructions.first)
+        let late = engine.buildPlan(readiness: busyLowDay(), options: CoachingOptions(bedtime: try bedtime(), use24HourClock: true))
+        XCTAssertEqual("In bed by 22:50", byId(late, "sleep-anchor")?.title)
+    }
+
+    func testTheTimeBudgetDropsTheLeastImportantFirst() throws {
+        func plan(_ r: ReadinessSnapshot, _ minutes: Int, bedtime: BedtimePlan? = nil) -> DailyPlan {
+            engine.buildPlan(readiness: r, options: CoachingOptions(bedtime: bedtime, constraints: PlanConstraints(minutesPerDay: minutes)))
+        }
+        let bed = try bedtime()
+        XCTAssertEqual(["mobility", "sleep-anchor"], ids(plan(busyLowDay(), 15, bedtime: bed)))
+        XCTAssertEqual(["strength"], ids(plan(readiness(recovery: 80), 10)))
+        XCTAssertEqual(["clinician", "zone2-walk"], ids(plan(readiness(recovery: 55, resp: 19, respBase: 15), 5)))
+        XCTAssertEqual(["connect-whoop"], ids(plan(readiness(recovery: nil), 5)))
+    }
+
+    // MARK: Planned from how the person feels
+
+    func testAFeelPlanIsAFullDayNeverHardAndClaimsNoReading() {
+        for feel in DayFeel.allCases {
+            let plan = engine.buildPlan(readiness: ReadinessSnapshot(dateEpochDay: day, band: feel.band, feel: feel),
+                                        options: CoachingOptions(maxActivities: 5, minActivities: 3))
+            XCTAssertEqual(feel, plan.feel)
+            XCTAssertTrue(plan.activities.count >= 3)
+            let sessions = plan.activities.filter { $0.ruleId == RuleIds.feelCheckIn }
+            XCTAssertFalse(sessions.isEmpty, "\(feel) has no session")
+            XCTAssertTrue(sessions.allSatisfy { $0.relatedMetric == nil })
+            XCTAssertFalse(plan.activities.contains { $0.intensity == .hard })
+            XCTAssertFalse(plan.activities.contains { [RuleIds.staleDataFallback, RuleIds.clinicianReferral].contains($0.ruleId) })
+            let words = (sessions.map { $0.whyItMatters } + [plan.safetyBanner ?? ""]).joined(separator: " ").lowercased()
+            XCTAssertFalse(words.contains("recovery"), words)
+        }
+    }
+
+    func testFeelingGoodNeverOverrulesPain() {
+        let plan = engine.buildPlan(readiness: ReadinessSnapshot(dateEpochDay: day, band: DayFeel.good.band, feel: .good), options: CoachingOptions(painFlag: true))
+        XCTAssertTrue(plan.activities.contains { $0.ruleId == RuleIds.painDeload })
+        XCTAssertFalse(plan.activities.contains { $0.ruleId == RuleIds.feelCheckIn })
     }
 }

@@ -4,32 +4,29 @@ The engineer's step-by-step path from this repo to a live App Store listing.
 
 Scope: **Spartan iOS 1.0.0** (bundle id `com.spartan`, build 1 — keep the bundle id identical to
 whatever `ios/SpartanApp/project.yml` declares; they must match App Store Connect exactly).
-Companion documents: [APP_STORE_LISTING.md](APP_STORE_LISTING.md) (store copy, counts verified),
+Companion documents: [APP_STORE_LISTING.md](APP_STORE_LISTING.md) (store copy, matched to the app on 2026-12-28),
 [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md) (App Privacy answers + privacy
 manifest), [docs/PRIVACY_POLICY.md](../../docs/PRIVACY_POLICY.md) (must be iOS-adapted and hosted
 at a public URL), and the Android counterpart
-[docs/RELEASE_CHECKLIST.md](../../docs/RELEASE_CHECKLIST.md) (shared decisions: sample-data
-default, OAuth production lead times, no-crash-SDK posture).
+[docs/RELEASE_CHECKLIST.md](../../docs/RELEASE_CHECKLIST.md).
 
-Contact email used throughout: `support@spartan.app` — **placeholder; replace with a monitored
-mailbox before submission.**
+**The owner must supply a monitored support contact, a support page and a public privacy-policy address.
+None exists yet, and no placeholder may be submitted.**
 
 ---
 
-## 0. Honest "launch tomorrow" feasibility
+## 0. Where this stands
 
-**Submit tomorrow: achievable. Live on the store tomorrow: not in your control.**
+The app has **not been compiled with Xcode or run on an iPhone or in the Simulator**. On a Mac with
+Command Line Tools only, the following was checked on 2026-12-28:
 
-- **Submittable in a day** if all of the following are already true: an Apple Developer Program
-  membership is **active** (enrollment itself can take 24–48 hours or more — see §1; if it has
-  not started, tomorrow is off), a Mac with full Xcode can archive (`SpartanKit` builds and tests
-  on Command Line Tools alone, but archiving `SpartanApp` needs Xcode + the iOS SDK), the privacy
-  policy is hosted at a real URL, the support URL and email are real, and the screenshots exist.
-- **Live on the store** depends on App Review: typically 24–48 hours for most submissions, and
-  health-category first submissions sometimes take longer (§9). Any rejection adds a full round
-  trip. Plan "submitted tomorrow, live within the week" and treat anything faster as a gift.
-- The sample-data build helps here: reviewers can exercise the entire app with no credentials,
-  no demo account, and no network — one less rejection class.
+- The rules, words and storage pass their tests, and 1,500 made-up days give the same plan as Android.
+- Every screen compiles for macOS and was drawn and looked at in light, dark and large text, 320 and
+  393 points wide.
+- The iOS-only code type-checks against the Mac's own copy of UIKit. That is not an iOS build.
+
+App Review usually takes a day or two, and longer for some first submissions. Its timing and its answer
+are not in our control.
 
 ## 1. Apple Developer Program enrollment
 
@@ -58,9 +55,8 @@ mailbox before submission.**
 
 ## 3. Pre-flight code checklist
 
-- [ ] **SpartanKit green.** From `ios/SpartanKit`: `swift build && swift test` — includes the
-      ported coaching eval harness (generated plans checked against safety/correctness
-      invariants). This is the gate on everything the app tells a user to do.
+- [ ] **SpartanKit green.** From `ios/SpartanKit`: `swift run SpartanChecks`, and `swift test` where
+      Xcode is installed (it has not been run yet: the same tests, through XCTest).
 - [ ] **Generate and build the app.** Requires a Mac with full Xcode (not just Command Line
       Tools):
   ```bash
@@ -70,33 +66,44 @@ mailbox before submission.**
   open SpartanApp.xcodeproj
   ```
   Build for a simulator, then for "Any iOS Device (arm64)".
-- [ ] **Data sources confirmed.** 1.0 ships on the labeled mock WHOOP source and stub
-      calendar — the same honest decision as Android 1.0 — plus the on-device WHOOP CSV import
-      (Connections → "Import WHOOP export (.csv)"), which replaces the sample series with the
-      user's own exported data, parsed and stored entirely on-device. The UI must label sample
-      data plainly (and drop the label once real data is imported), and the app must make
-      **zero network requests** (verify with Xcode's network instrument or a proxy, and include
-      one CSV import in that airplane-mode/zero-network verification). Do not enable live OAuth
-      integrations until §6 completes.
+- [ ] **Data sources confirmed.** 1.0 reads only the WHOOP CSV files the person picks, or the sample day
+      they ask for, which is labeled on every tab that shows it. Confirm **zero network requests** with
+      Xcode's network instrument, including one import.
+- [x] **App icon replaced** with full-bleed artwork, from `docs/assets/store/source/icon.html`. Still to
+      see: how it looks on a real Home Screen.
+- [ ] **Privacy policy address set** in `SpartanPrivacyPolicyURL` in `project.yml`, and its link on the
+      Privacy page opens it.
 - [ ] **No secrets tracked.** Same rule as the repo root: only `.env.example` placeholders may be
       committed. `git ls-files | grep -iE '\.env$|\.env\.local|\.p8|\.p12|\.mobileprovision'`
       must come back empty.
 - [ ] **Version/build set.** Marketing version `1.0.0`, build `1`. Every subsequent upload to the
       same version needs a strictly higher build number.
 - [ ] **Privacy manifest present** (`PrivacyInfo.xcprivacy`) and consistent with
-      [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md) §4 — missing required-reason API
+      [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md) — missing required-reason API
       declarations are an automatic upload rejection.
 - [ ] **SafetyEngine copy pass.** Spot-check generated plan text on a device or simulator:
       wellness framing only, no diagnosis, the clinician-referral nudge renders as "talk to a
       clinician", never a diagnosis. Same rule ids, thresholds, and copy as Android — if the two
       platforms disagree, stop and fix before shipping either.
-- [ ] **Manual device smoke list** (mirror of the Android §6.3 list, adapted): fresh install →
-      onboarding → Today screen renders a labeled sample plan with no network; check off an
-      activity → force-quit → relaunch → state persisted; notification tap opens Today; snooze
-      fires at the snoozed time and respects quiet hours; skip/reschedule proposes a free/busy
-      gap; delete-all-data returns to first-run state; dark/light both readable; VoiceOver can
-      complete onboarding → Today → check-off with sensible labels and 44pt targets; airplane
-      mode end-to-end (the local-first claim must be literally true).
+- [ ] **What only an iPhone can show**, on a small and a large one, in light, dark and the largest text:
+  - The clock and signal stay readable over each tab's color, and pulling past the top or bottom shows
+    that color.
+  - The date and "Sample data" in the top bar are not cut or restyled by the system.
+  - Import from Files and from iCloud Drive: one file, all four, an unzipped folder's files, a wrong file,
+    and Cancel. Both dates on Today are right afterwards.
+  - Turning reminders on asks once. Allow, deny, then allow in Settings. The morning and evening notes and
+    a snoozed step arrive on time, nothing arrives between 10 PM and 7 AM, and a locked phone shows only
+    the generic words.
+  - Check off a workout from its sheet: the sheet closes and "How was it?" opens.
+  - Snooze, Skip and Add each offer Undo, above the tab bar.
+  - Force-quit and reopen: everything is as it was. Leave it open past midnight: the new day appears.
+  - Export opens the share sheet with `spartan-export.csv`. Delete returns to the welcome page and
+    clears pending reminders.
+  - Lock the phone during an import. Nothing is lost.
+  - VoiceOver can go from the welcome page to a checked-off step, reads the chart day by day, and the
+    steppers adjust with a swipe. Reduce Motion shows the score in place.
+  - Restore a backup to another phone: no Spartan data comes with it.
+  - Airplane mode, start to finish.
 
 ## 4. Archive and upload
 
@@ -117,20 +124,17 @@ mailbox before submission.**
 
 ## 5. App Store Connect setup
 
-- [ ] **Reconcile the listing first.** [APP_STORE_LISTING.md](APP_STORE_LISTING.md) still
-      follows the July Play text (its header): check each field against
-      [docs/PLAY_STORE_LISTING.md](../../docs/PLAY_STORE_LISTING.md) and correct the file before
-      the steps below, as the name is reserved when the app record is created.
+- [ ] **Read the listing against the build** once more. The name is reserved when the record is created.
 - [ ] **Create the app record.** App Store Connect → My Apps → "+" → New App: platform iOS,
-      name from APP_STORE_LISTING.md §1 (reserved at creation; if taken, fall back per §1),
+      name from APP_STORE_LISTING.md,
       primary language en-US, bundle id `com.spartan`, SKU `spartan-ios-001`, price **free**.
-- [ ] **Store listing.** Copy every field verbatim from the reconciled
+- [ ] **Store listing.** Copy every field from
       [APP_STORE_LISTING.md](APP_STORE_LISTING.md) — name, subtitle, promotional text,
-      description, keywords, screenshots (6.7" + 6.1" sets), What's New. Do not improvise copy;
+      description, keywords, screenshots, What's New. Do not improvise copy;
       it is written to the same safety constraints as the app.
 - [ ] **App Privacy.** Answer per [APP_STORE_PRIVACY_LABELS.md](APP_STORE_PRIVACY_LABELS.md):
       Data Not Collected; tracking No; privacy policy URL live and iOS-accurate.
-- [ ] **Age rating** per APP_STORE_LISTING.md §7 (expected 4+).
+- [ ] **Age rating** answered from the real app (APP_STORE_LISTING.md).
 - [ ] **Category** Health & Fitness; support URL and marketing URL fields filled (support URL is
       required).
 - [ ] **App Review information**: contact name/phone/email; **no demo account needed** — state it
@@ -138,7 +142,7 @@ mailbox before submission.**
 
 ## 6. OAuth production readiness (before any live-integration release — not 1.0)
 
-Skip for the 1.0 sample-data release, but start the clocks now; both lead times are external.
+None of this is in the iOS app today, and 1.0 does not need it.
 
 - [ ] **WHOOP developer app (production).** Redirect URI `spartan://oauth/whoop` (must match the
       iOS URL scheme registered in Info.plist and the Android build verbatim). Read-only scopes:
@@ -150,8 +154,8 @@ Skip for the 1.0 sample-data release, but start the clocks now; both lead times 
       hosted privacy policy, scope justification, often a demo video — **budget weeks, not
       days**; until verified, consent is capped at 100 test users with a warning screen.
 - [ ] Redirect URI `spartan://oauth/google` via AppAuth-iOS (ASWebAuthenticationSession under the
-      hood); tokens land in the Keychain, never in logs or files.
-- [ ] Re-verify the App Privacy answers per APP_STORE_PRIVACY_LABELS.md §3 before shipping the
+      hood); tokens must go to the Keychain, never to logs or files.
+- [ ] Re-verify the App Privacy answers per APP_STORE_PRIVACY_LABELS.md before shipping the
       live build.
 
 ## 7. TestFlight
@@ -163,8 +167,8 @@ Skip for the 1.0 sample-data release, but start the clocks now; both lead times 
 - [ ] **External testing** (optional for 1.0, up to 10,000 testers): the first build in an
       external group goes through **Beta App Review** (usually about a day — health apps can get
       the same extra scrutiny as §9). Because the product is a daily loop, hold at least a few
-      days of real daily use here or internally: one session does not exercise snooze, missed,
-      and reschedule paths.
+      days of real daily use here or internally: one session does not exercise snoozed and missed
+      steps.
 - [ ] TestFlight builds expire after 90 days — irrelevant for a fast launch, relevant if the
       submission slips.
 
@@ -177,35 +181,25 @@ Skip for the 1.0 sample-data release, but start the clocks now; both lead times 
       answer it before it is asked):
 
   ```
-  Review notes — Spartan 1.0.0
+  Review notes: Spartan 1.0.0
 
-  • No login, no demo account needed. The app ships in a clearly labeled SAMPLE DATA mode:
-    a built-in mock data source provides realistic recovery/sleep/HRV values so every screen
-    and flow (daily plan, check-off, snooze, reschedule, privacy controls) can be exercised
-    with zero credentials and zero network access.
-  • Optionally, the user can import their own WHOOP data using WHOOP's official CSV Data
-    Export (Connections → "Import WHOOP export (.csv)"). The import is parsed entirely
-    on-device, stored with iOS complete file protection, excluded from iCloud backup,
-    deletable in-app, and never transmitted anywhere — the app still makes zero network
-    requests, so App Privacy remains "Data Not Collected" (nothing leaves the device).
-    Live WHOOP and Google Calendar OAuth connections remain disabled in this build; the
-    connections screen demonstrates the consent UX.
-  • Health posture (Guideline 5.1.3): Spartan is a consumer wellness app. It provides
-    fitness/wellness guidance only — no medical advice, no diagnosis, no treatment claims;
-    a rules-based safety filter over all generated coaching copy enforces this. Concerning
-    readings produce only a suggestion to consult a qualified clinician. The app does not use
-    HealthKit. Health data is stored on-device only and is never used for advertising, data
-    mining, or disclosure to third parties; the developer operates no servers and collects
-    no data (App Privacy: Data Not Collected).
-  • WHOOP is referenced descriptively for compatibility; the description carries an explicit
-    non-affiliation statement.
+  • No login and no demo account. On the first screen choose "Explore a sample day": every screen then
+    works with made-up readings, labeled "Sample data".
+  • People can import their own CSV files from WHOOP's data export (You, WHOOP data). The files are read
+    on the device, stored with complete file protection, left out of backups, and can be deleted in the
+    app (You, Privacy). The app itself makes no network requests. Video links open outside the app.
+  • Spartan is a general wellness app. It gives no medical advice, diagnosis or treatment, and shows
+    readings only against the person's own history. It does not use HealthKit. The developer has no
+    server and collects no data.
+  • WHOOP is named only to describe which files can be imported. The description says that Spartan is
+    independent.
   ```
 
 - [ ] Guidelines worth pre-reading, in likely order of reviewer interest: **5.1.3** (health data),
       **5.1.1/5.1.2** (privacy, permissions — only notification permission is requested, in
-      context), **2.3.7** (metadata/keywords — WHOOP fallback ready per APP_STORE_LISTING.md §5),
-      **4.2** (minimum functionality — the sample-data app is a complete, working daily planner,
-      not a demo shell; the listing says sample data plainly, so expectations match).
+      context), **2.3.7** (metadata: WHOOP is not in the name, subtitle or keywords),
+      **4.2** (minimum functionality — the sample day is a complete, working plan, and the listing says
+      plainly that it is sample data).
 
 ## 9. Review timelines and release options
 

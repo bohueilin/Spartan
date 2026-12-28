@@ -97,6 +97,9 @@ public struct WhoopSnapshot: Codable, Equatable {
     public let bedMinuteOfDay: Int?
     public let wakeMinuteOfDay: Int?
     public let isMock: Bool
+    /// WHOOP's own sleep need for the night, in hours, when the data carries it (the export's
+    /// "Sleep need (min)"). Nil otherwise; `SleepNeed.forSnapshot` falls back to an estimate.
+    public let sleepNeedHours: Double?
 
     public init(
         dateEpochDay: Int,
@@ -111,7 +114,8 @@ public struct WhoopSnapshot: Codable, Equatable {
         energyKcal: Double? = nil,
         bedMinuteOfDay: Int? = nil,
         wakeMinuteOfDay: Int? = nil,
-        isMock: Bool = false
+        isMock: Bool = false,
+        sleepNeedHours: Double? = nil
     ) {
         self.dateEpochDay = dateEpochDay
         self.recoveryScore = recoveryScore
@@ -126,19 +130,30 @@ public struct WhoopSnapshot: Codable, Equatable {
         self.bedMinuteOfDay = bedMinuteOfDay
         self.wakeMinuteOfDay = wakeMinuteOfDay
         self.isMock = isMock
+        self.sleepNeedHours = sleepNeedHours
     }
 }
 
-/// The personal-baseline learning period. Mirrors Android's `SignalEngine.MIN_BASELINE_DAYS`.
-public enum SignalEngine {
-    /// Prior nights a baseline needs before Spartan reads it as the user's usual.
-    public static let minBaselineDays = 5
+/// How the person says they feel, asked only on a day without a score. It picks the plan's band and
+/// stops at a steady day: feeling good is no reading, so it never leads to a hard session.
+public enum DayFeel: String, Codable, CaseIterable {
+    case wornOut = "WORN_OUT"
+    case tired = "TIRED"
+    case good = "GOOD"
+
+    public var band: ReadinessBand {
+        switch self {
+        case .wornOut: return .rest
+        case .tired: return .easy
+        case .good: return .balanced
+        }
+    }
 }
 
 /// The CoachingEngine input. Wearable-agnostic: built from a `WhoopSnapshot` today plus recent
 /// history via `from(today:history:)`. Carries derived trend deltas and the resolved `band`.
 public struct ReadinessSnapshot: Codable, Equatable {
-    public let dateEpochDay: Int
+    public var dateEpochDay: Int
     public let recoveryScore: Int?
     public let hrvMs: Double?
     public let hrvVsBaseline: Double?
@@ -151,13 +166,26 @@ public struct ReadinessSnapshot: Codable, Equatable {
     public let respiratoryRateBaseline: Double?
     public let band: ReadinessBand
     public let trendNotes: [String]
-    public let isStale: Bool
+    public var isStale: Bool
     public let isMock: Bool
     /// Prior nights behind `respiratoryRateBaseline` (0 without one). The clinician check-in reads a
     /// baseline as "your usual" only from `SignalEngine.minBaselineDays` nights on.
     public let rrBaselineDays: Int
     /// Prior nights behind the resting-heart-rate baseline `rhrVsBaseline` is measured from (0 without one).
     public let rhrBaselineDays: Int
+    /// Yesterday's recovery score, for "up from 58% yesterday"; nil when unknown or when the newest
+    /// earlier cycle is not from the day before (a day without the strap is not "yesterday").
+    public let previousRecoveryScore: Int?
+    /// Hours asleep last night (the sleep that opens this cycle); nil when unknown.
+    public let sleepDurationHours: Double?
+    /// Wake day of the WHOOP cycle these values come from. Equal to `dateEpochDay` until the
+    /// snapshot is carried forward to a later day, where it still names the original cycle.
+    public let cycleEpochDay: Int
+    /// Wake day of the newest earlier cycle (the one `dayStrainPrior` comes from), so copy can say
+    /// "yesterday" only when it really was the day before; nil without history.
+    public let previousCycleEpochDay: Int?
+    /// Set when the day is planned from the person's own answer, with no reading behind `band`.
+    public let feel: DayFeel?
 
     public init(
         dateEpochDay: Int,
@@ -176,7 +204,12 @@ public struct ReadinessSnapshot: Codable, Equatable {
         isStale: Bool = false,
         isMock: Bool = false,
         rrBaselineDays: Int = 0,
-        rhrBaselineDays: Int = 0
+        rhrBaselineDays: Int = 0,
+        previousRecoveryScore: Int? = nil,
+        sleepDurationHours: Double? = nil,
+        cycleEpochDay: Int? = nil,
+        previousCycleEpochDay: Int? = nil,
+        feel: DayFeel? = nil
     ) {
         self.dateEpochDay = dateEpochDay
         self.recoveryScore = recoveryScore
@@ -195,6 +228,11 @@ public struct ReadinessSnapshot: Codable, Equatable {
         self.isMock = isMock
         self.rrBaselineDays = rrBaselineDays
         self.rhrBaselineDays = rhrBaselineDays
+        self.previousRecoveryScore = previousRecoveryScore
+        self.sleepDurationHours = sleepDurationHours
+        self.cycleEpochDay = cycleEpochDay ?? dateEpochDay
+        self.previousCycleEpochDay = previousCycleEpochDay
+        self.feel = feel
     }
 
     /// Build a readiness snapshot for `today` using `history` (older snapshots, any order)
@@ -214,7 +252,9 @@ public struct ReadinessSnapshot: Codable, Equatable {
         let hrvBaseline = average(priorSorted.compactMap { $0.hrvMs })
         let rhrBaseline = average(rhrPrior)
         let rrBaseline = average(rrPrior)
-        let priorStrain = priorSorted.last?.dayStrain
+        let prior = priorSorted.last
+        // Only the day before counts as "yesterday": after a day without the strap there is none.
+        let yesterday = prior.flatMap { $0.dateEpochDay == today.dateEpochDay - 1 ? $0 : nil }
 
         var notes: [String] = []
         var hrvDelta: Double? = nil
@@ -243,7 +283,7 @@ public struct ReadinessSnapshot: Codable, Equatable {
             rhrVsBaseline: rhrDelta,
             sleepPerformance: today.sleepPerformance,
             sleepDebtHours: today.sleepDebtHours,
-            dayStrainPrior: priorStrain,
+            dayStrainPrior: prior?.dayStrain,
             respiratoryRate: today.respiratoryRate,
             respiratoryRateBaseline: rrBaseline,
             band: ReadinessBand.fromRecovery(today.recoveryScore),
@@ -251,15 +291,20 @@ public struct ReadinessSnapshot: Codable, Equatable {
             isStale: today.recoveryScore == nil,
             isMock: today.isMock,
             rrBaselineDays: rrPrior.count,
-            rhrBaselineDays: rhrPrior.count
+            rhrBaselineDays: rhrPrior.count,
+            previousRecoveryScore: yesterday?.recoveryScore,
+            sleepDurationHours: today.sleepDurationHours,
+            previousCycleEpochDay: prior?.dateEpochDay
         )
     }
 }
 
-/// The WHOOP-derived metrics a coaching activity can reference (the subset of Android's
-/// MetricType the coaching layer uses; the lab-metric catalog remains Android-only for now).
+/// The nine WHOOP-derived metrics a coaching activity can reference, plus weight, which a goal can
+/// be set on. Android's lab and body-measurement catalog has no Swift cases.
 /// Raw values match the Android enum names for cross-platform data parity.
-public enum MetricType: String, Codable, CaseIterable {
+public enum MetricType: String, Codable, CaseIterable, Identifiable {
+    public var id: String { rawValue }
+
     case recoveryScore = "RECOVERY_SCORE"
     case hrvRmssd = "HRV_RMSSD"
     case sleepPerformance = "SLEEP_PERFORMANCE"
@@ -269,6 +314,39 @@ public enum MetricType: String, Codable, CaseIterable {
     case restingHeartRate = "RESTING_HEART_RATE"
     case sleepDuration = "SLEEP_DURATION"
     case energyKcal = "ENERGY_KCAL"
+    case weight = "WEIGHT"
+
+    /// The nine metrics a WHOOP export carries.
+    public static let whoop: [MetricType] = allCases.filter { $0 != .weight }
+
+    public var label: String {
+        switch self {
+        case .recoveryScore: return "Recovery"
+        case .hrvRmssd: return "HRV"
+        case .sleepPerformance: return "Sleep performance"
+        case .sleepDebt: return "Sleep debt"
+        case .respiratoryRate: return "Respiratory rate"
+        case .dayStrain: return "Day strain"
+        case .restingHeartRate: return "Resting heart rate"
+        case .sleepDuration: return "Sleep duration"
+        case .energyKcal: return "Energy"
+        case .weight: return "Weight"
+        }
+    }
+
+    public var unit: String {
+        switch self {
+        case .recoveryScore, .sleepPerformance: return "%"
+        case .hrvRmssd: return "ms"
+        case .sleepDebt: return "h"
+        case .respiratoryRate: return "rpm"
+        case .dayStrain: return ""
+        case .restingHeartRate: return "bpm"
+        case .sleepDuration: return "hours"
+        case .energyKcal: return "kcal"
+        case .weight: return "kg"
+        }
+    }
 }
 
 /// One concrete, actionable item in a daily plan.
@@ -282,7 +360,7 @@ public struct DailyActivity: Codable, Equatable, Identifiable {
     public let instructions: [String]
     public let estimatedMinutes: Int
     public let intensity: Intensity
-    public let bestTimeOfDay: TimeOfDay
+    public var bestTimeOfDay: TimeOfDay
     public var status: ActivityStatus
     public let ruleId: String
     public var scheduledEpochMinute: Int?
@@ -335,6 +413,10 @@ public struct DailyPlan: Codable, Equatable {
     public var activities: [DailyActivity]
     public let safetyBanner: String?
     public let isMock: Bool
+    /// Today's strain target, matching the plan's main training session; nil when the plan sets none.
+    public let strainTarget: StrainZone?
+    /// The answer this plan was built from, on a day without a score; nil when readings built it.
+    public let feel: DayFeel?
 
     public init(
         dateEpochDay: Int,
@@ -342,7 +424,9 @@ public struct DailyPlan: Codable, Equatable {
         band: ReadinessBand,
         activities: [DailyActivity],
         safetyBanner: String? = nil,
-        isMock: Bool = false
+        isMock: Bool = false,
+        strainTarget: StrainZone? = nil,
+        feel: DayFeel? = nil
     ) {
         self.dateEpochDay = dateEpochDay
         self.headline = headline
@@ -350,6 +434,8 @@ public struct DailyPlan: Codable, Equatable {
         self.activities = activities
         self.safetyBanner = safetyBanner
         self.isMock = isMock
+        self.strainTarget = strainTarget
+        self.feel = feel
     }
 
     public var totalEstimatedMinutes: Int {
@@ -378,5 +464,53 @@ public struct TimeWindow: Codable, Equatable {
 
     public var durationMinutes: Int {
         max(endEpochMinute - startEpochMinute, 0)
+    }
+}
+
+/// How a day felt, self-reported. Deliberately three neutral options with no ranking or score:
+/// context for the weekly review, never a grade and never a clinical signal.
+public enum ReflectionMood: String, Codable, CaseIterable {
+    case tough = "TOUGH"
+    case okay = "OKAY"
+    case strong = "STRONG"
+}
+
+/// One reading of one metric on one local calendar day.
+public struct MetricReading: Codable, Equatable {
+    public let type: MetricType
+    public let value: Double?
+    public let recordedAtEpochDay: Int
+
+    public init(type: MetricType, value: Double?, recordedAtEpochDay: Int) {
+        self.type = type
+        self.value = value
+        self.recordedAtEpochDay = recordedAtEpochDay
+    }
+}
+
+public enum WorkoutType: String, Codable, CaseIterable {
+    case zone2 = "ZONE_2"
+    case strength = "STRENGTH"
+    case mobility = "MOBILITY"
+    case recovery = "RECOVERY"
+    case review = "REVIEW"
+}
+
+/// One session the user logged after doing it, with how hard it felt and whether anything hurt.
+public struct WorkoutLog: Codable, Equatable {
+    public let type: WorkoutType
+    public let completedAtEpochDay: Int
+    public let plannedMinutes: Int
+    public let completedMinutes: Int
+    public let rpe: Int
+    public let painFlag: Bool
+
+    public init(type: WorkoutType, completedAtEpochDay: Int, plannedMinutes: Int, completedMinutes: Int, rpe: Int, painFlag: Bool) {
+        self.type = type
+        self.completedAtEpochDay = completedAtEpochDay
+        self.plannedMinutes = plannedMinutes
+        self.completedMinutes = completedMinutes
+        self.rpe = rpe
+        self.painFlag = painFlag
     }
 }

@@ -10,16 +10,6 @@ import XCTest
 ///    `java.time.LocalDate.ofEpochDay(...).dayOfWeek` (epoch day 0 = Thursday 1970-01-01).
 final class CoachEnginesTests: XCTestCase {
 
-    // Days-from-civil (proleptic Gregorian), the mirror of java.time's epoch-day arithmetic.
-    private func epochDay(_ y: Int, _ m: Int, _ d: Int) -> Int {
-        let year = m <= 2 ? y - 1 : y
-        let era = (year >= 0 ? year : year - 399) / 400
-        let yearOfEra = year - era * 400
-        let dayOfYear = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
-    }
-
     // MARK: - Epoch-day weekday math (Swift-only pin; Android gets this from java.time)
 
     func testEpochDayWeekdayMathMatchesJavaTime() {
@@ -138,7 +128,7 @@ final class CoachEnginesTests: XCTestCase {
         let v = GoalEngine.validate(goal(.weightLoss, target: 10.0, weeks: 4))
         let (adjusted, why) = try XCTUnwrap(asAdjusted(v))
         XCTAssertEqual(20000 + 5 * 7, adjusted.targetEpochDay)
-        XCTAssertTrue(why.contains("1–2 lb"))
+        XCTAssertTrue(why.contains("1 to 2 lb"))
         try SafetyEngine().sanitize(why)
     }
 
@@ -178,7 +168,13 @@ final class CoachEnginesTests: XCTestCase {
         let g = goal(.sleepRecovery, target: 10.0, weeks: 3, baseline: 70.0)
         let p = GoalEngine.progress(g, readings: readings, todayEpochDay: today)
         XCTAssertEqual(1.0, p.fraction, accuracy: 0.01) // 70→77 = +10%
-        XCTAssertTrue(p.onTrack)
+        XCTAssertEqual(true, p.onTrack)
+    }
+
+    func testSleepProgressWithoutReadingsHasNoStatusAndAsksForAnImport() {
+        let p = GoalEngine.progress(goal(.sleepRecovery, target: 10, weeks: 3), readings: [], todayEpochDay: 20014)
+        XCTAssertNil(p.onTrack) // nothing measured: neither on track nor behind
+        XCTAssertEqual("Import a recent WHOOP export to track this goal.", p.summary)
     }
 
     func testStressGoalIsAHabitGoalCountingCalmSessions() {
@@ -189,7 +185,7 @@ final class CoachEnginesTests: XCTestCase {
     }
 
     func testGoalSummariesSayWhatChangedSinceTheGoalStarted() {
-        func week(_ type: GoalMetric, _ value: Double, today: Int) -> [MetricReading] {
+        func week(_ type: MetricType, _ value: Double, today: Int) -> [MetricReading] {
             (0...6).map { MetricReading(type: type, value: value, recordedAtEpochDay: today - $0) }
         }
         // Weight up 1 kg from the start: the direction the data moved, against the goal's start.
@@ -202,7 +198,7 @@ final class CoachEnginesTests: XCTestCase {
         let calm = GoalEngine.progress(goal(.stressResilience, target: 5.0, weeks: 3, baseline: 35.0),
                                        readings: week(.hrvRmssd, 36.5, today: 20007), todayEpochDay: 20007,
                                        breathworkThisWeek: 3)
-        XCTAssertEqual("3 of 5 calm sessions this week · HRV +1.5 ms since your goal started", calm.summary)
+        XCTAssertEqual("3 of 5 calm sessions this week · HRV up 1.5 ms since your goal started", calm.summary)
         // "Baseline" is never said on screen, where "your usual" is the personal range.
         for summary in [weight.summary, sleep.summary, calm.summary] {
             XCTAssertFalse(summary.contains("baseline"), summary)

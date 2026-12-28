@@ -1,14 +1,13 @@
 import Foundation
 
-/// Plain-language education card for one WHOOP metric: what it is, what moves it, what a good
-/// pattern looks like, and how Spartan actually uses it. Calm, non-diagnostic wellness copy only —
+/// Plain-language education card for one WHOOP metric: what it is, what moves it, and
+/// how Spartan's coaching uses it. A reading is only ever placed against the user's own usual. Calm, non-diagnostic wellness copy only —
 /// every string is run through `SafetyEngine` before it can be shown.
 public struct MetricExplainer: Codable, Equatable {
     public let metric: MetricType
     public let title: String
     public let whatItIs: String
     public let whatMovesIt: [String]
-    public let whatGoodLooksLike: String
     public let howSpartanUsesIt: String
 
     public init(
@@ -16,19 +15,17 @@ public struct MetricExplainer: Codable, Equatable {
         title: String,
         whatItIs: String,
         whatMovesIt: [String],
-        whatGoodLooksLike: String,
         howSpartanUsesIt: String
     ) {
         self.metric = metric
         self.title = title
         self.whatItIs = whatItIs
         self.whatMovesIt = whatMovesIt
-        self.whatGoodLooksLike = whatGoodLooksLike
         self.howSpartanUsesIt = howSpartanUsesIt
     }
 }
 
-/// The static explainer catalog — one entry per `MetricType` case. iOS port of the Android
+/// The static explainer catalog — one entry per WHOOP metric. iOS port of the Android
 /// `MetricExplainers` object: same nine metrics, same voice.
 public enum MetricExplainers {
 
@@ -36,113 +33,114 @@ public enum MetricExplainers {
         MetricExplainer(
             metric: .recoveryScore,
             title: "Recovery",
-            whatItIs: "WHOOP's 0 to 100 read on how ready your body looks for load today. It blends heart rate variability, resting heart rate, sleep, and respiratory rate into one score.",
+            whatItIs: "Recovery is WHOOP's summary, from 0 to 100 percent, of how ready your body looks for load today. It blends overnight signals like HRV, resting heart rate and sleep into one morning number.",
             whatMovesIt: [
-                "Sleep amount and quality the night before",
-                "Training load from the past few days",
-                "Alcohol, late meals, and late screens",
-                "Stress, travel, and feeling unwell",
+                "Sleep quantity and quality the night before.",
+                "Training load from the previous day or two.",
+                "Alcohol, late meals, and dehydration.",
+                "Stress, travel, and irregular schedules.",
+                "Feeling unwell. Rest comes first on those days.",
             ],
-            whatGoodLooksLike: "Nobody is green every day. A healthy pattern cycles through green, yellow, and red across a week, with a weekly average that holds steady or drifts up.",
-            howSpartanUsesIt: "Recovery sets the intensity band for your daily plan: primed days green-light quality training, and low days shift the plan toward rest and recovery actions."
+            howSpartanUsesIt: "Recovery sets the tone of your daily plan. On low-recovery days Spartan steers you toward mobility and easy walking, mid-range days get steady cardio, and well-recovered days can carry a strength session."
         ),
         MetricExplainer(
             metric: .hrvRmssd,
-            title: "HRV",
-            whatItIs: "Heart rate variability: the tiny beat-to-beat differences in timing between heartbeats, measured in milliseconds during deep sleep. It shifts with sleep, training load and stress, so it is most useful read against your own recent days.",
+            title: "Heart rate variability (HRV)",
+            whatItIs: "HRV is short for heart rate variability: the small timing differences between your heartbeats, in milliseconds. It shifts with sleep, training load and stress, so it is most useful read against your own recent days.",
             whatMovesIt: [
-                "Hard training and accumulated fatigue",
-                "Sleep quality and consistency",
-                "Alcohol and late eating",
-                "Stress, dehydration, and feeling unwell",
+                "Sleep, especially consistency and how late you go to bed.",
+                "Alcohol, which often lowers HRV the following night.",
+                "Hard training, which can suppress HRV for a day or two.",
+                "Mental stress and overall life load.",
+                "Hydration, and feeling unwell.",
             ],
-            whatGoodLooksLike: "HRV is personal, so comparing yours with anyone else's is not useful. What matters is your own baseline and a trend that holds steady or climbs over weeks.",
-            howSpartanUsesIt: "Spartan watches HRV against your recent baseline. A sustained dip nudges the plan toward easier days and more recovery work."
-        ),
-        MetricExplainer(
-            metric: .sleepPerformance,
-            title: "Sleep performance",
-            whatItIs: "The share of your personal sleep need you actually got last night, as a percentage. Sleep need is estimated from your baseline plus recent strain and sleep debt.",
-            whatMovesIt: [
-                "Consistent bed and wake times",
-                "Accumulated sleep debt",
-                "Caffeine and alcohol timing",
-                "A cool, dark, quiet bedroom",
-            ],
-            whatGoodLooksLike: "Regularly meeting 85 percent or more of your sleep need, with bed and wake times that stay within about an hour night to night.",
-            howSpartanUsesIt: "Low sleep performance adds sleep-hygiene actions to your plan and softens training intensity until sleep recovers."
-        ),
-        MetricExplainer(
-            metric: .sleepDebt,
-            title: "Sleep debt",
-            whatItIs: "The running gap between the sleep your body needed and the sleep it got, in hours. It builds when short nights stack up.",
-            whatMovesIt: [
-                "A string of short nights builds it up",
-                "Earlier nights and naps pay it down",
-                "High-strain days raise the sleep your body asks for",
-            ],
-            whatGoodLooksLike: "Staying under about an hour of debt most of the week, and paying debt down within a few days instead of letting it snowball.",
-            howSpartanUsesIt: "Growing debt swaps training intensity for an earlier wind-down and recovery-first days until the gap closes."
-        ),
-        MetricExplainer(
-            metric: .respiratoryRate,
-            title: "Respiratory rate",
-            whatItIs: "How many breaths you take per minute while you sleep. For most people it sits in a narrow band and barely moves night to night.",
-            whatMovesIt: [
-                "Feeling unwell, or a run of short or disrupted nights",
-                "Altitude and heat",
-                "Alcohol close to bedtime",
-            ],
-            whatGoodLooksLike: "Stability. Staying within about one breath per minute of your own baseline is the pattern to expect.",
-            howSpartanUsesIt: "Because it is so stable, Spartan treats a sustained clear rise above your baseline as a signal to pause hard training and, if it persists, a pattern worth discussing with a clinician. Spartan flags trends; it never diagnoses."
-        ),
-        MetricExplainer(
-            metric: .dayStrain,
-            title: "Day strain",
-            whatItIs: "WHOOP's 0 to 21 measure of the total cardiovascular load your day put on your body. Workouts, commutes, and stressful hours all count toward it.",
-            whatMovesIt: [
-                "Workout length and intensity",
-                "All-day movement, not just training",
-                "Mental stress can add load too",
-            ],
-            whatGoodLooksLike: "Strain that roughly matches recovery: pushing on primed days, keeping it light on low days, and avoiding weeks where every day is maxed out.",
-            howSpartanUsesIt: "Yesterday's strain feeds today's plan, so big days are followed by enough recovery to absorb the work."
+            howSpartanUsesIt: "Spartan reads your HRV against your own usual, not one number for everybody. When it runs below that, your plan adds a short slow-breathing session and leans easier for the day."
         ),
         MetricExplainer(
             metric: .restingHeartRate,
             title: "Resting heart rate",
-            whatItIs: "Your heart's beats per minute during the deepest part of sleep. It is one of the clearest long-term markers of aerobic fitness.",
+            whatItIs: "Resting heart rate is how many times your heart beats per minute while you sleep. It is one of the simplest windows into how recovered you are.",
             whatMovesIt: [
-                "Consistent aerobic training gradually lowers it",
-                "Alcohol, late meals, and dehydration push it up for a night",
-                "Heat, stress, or feeling unwell can raise it temporarily",
+                "Aerobic fitness, which tends to lower it gradually over months.",
+                "Alcohol, late eating, and dehydration, which often raise it overnight.",
+                "Hard training or an unusually stressful day.",
+                "Heat, poor sleep, or feeling unwell.",
             ],
-            whatGoodLooksLike: "Small day-to-day wobble around your baseline, with a slow drift downward over months of consistent training.",
-            howSpartanUsesIt: "A resting heart rate clearly above your baseline adds a gentle check-in to your plan and tempers intensity for the day."
+            howSpartanUsesIt: "When your resting heart rate runs well above your usual, Spartan adds a hydration and easy-day check-in and softens the day's intensity. If a reading looks far outside your usual range, the plan also includes a gentle, non-diagnostic reminder to notice how you feel and to consider a qualified clinician if it persists."
+        ),
+        MetricExplainer(
+            metric: .sleepPerformance,
+            title: "Sleep performance",
+            whatItIs: "Sleep performance compares the sleep you actually got with the sleep WHOOP estimates your body needed, shown as a percentage.",
+            whatMovesIt: [
+                "Bedtime consistency and total time in bed.",
+                "Caffeine timing, especially in the afternoon and evening.",
+                "Alcohol and heavy late meals.",
+                "Screens, light, and room temperature near bedtime.",
+                "Higher sleep need after hard training or a string of short nights.",
+            ],
+            howSpartanUsesIt: "When your recent sleep performance drops below target, Spartan adds a wind-down routine to your plan: an earlier caffeine cutoff, dimmer screens and a consistent bedtime. Sleep is the biggest lever behind tomorrow's recovery."
         ),
         MetricExplainer(
             metric: .sleepDuration,
             title: "Sleep duration",
-            whatItIs: "Total time actually asleep, in hours — not just time in bed.",
+            whatItIs: "Sleep duration is the total hours you actually slept, which is usually less than the time you spent in bed.",
             whatMovesIt: [
-                "A consistent schedule is the biggest lever",
-                "Evening light, caffeine, and alcohol",
-                "A wind-down routine before bed",
+                "When you get into bed and how consistent that time is.",
+                "Evening light, screens, and stimulation.",
+                "Caffeine and alcohol earlier in the day.",
+                "Training load, which can raise how much sleep you need.",
+                "Stress and a busy mind at lights-out.",
             ],
-            whatGoodLooksLike: "Most adults do best somewhere around 7 to 9 hours, but your own sleep-need number is a better target than a universal rule.",
-            howSpartanUsesIt: "Duration feeds sleep performance and sleep debt; short nights tilt the next day's plan toward recovery."
+            howSpartanUsesIt: "Duration feeds your sleep performance and sleep debt, which Spartan reads together. When nights run short, your plan leans toward an earlier wind-down and lighter training until you catch back up."
+        ),
+        MetricExplainer(
+            metric: .sleepDebt,
+            title: "Sleep debt",
+            whatItIs: "Sleep debt is the gap between the sleep your body needed recently and the sleep you actually got, measured in hours.",
+            whatMovesIt: [
+                "Several short nights stacking up in a row.",
+                "Late nights followed by early alarms.",
+                "High training load raising your sleep need.",
+                "Travel, schedule changes, and weekend shifts in bedtime.",
+            ],
+            howSpartanUsesIt: "When sleep debt builds past about an hour and a half, Spartan treats sleep as the day's priority: your plan adds a wind-down routine and keeps training easier so the debt does not keep compounding."
+        ),
+        MetricExplainer(
+            metric: .respiratoryRate,
+            title: "Respiratory rate",
+            whatItIs: "Respiratory rate is how many breaths you take per minute during sleep. For most people it is one of the steadiest signals WHOOP tracks, so stability matters more than the number itself.",
+            whatMovesIt: [
+                "Feeling unwell, or a run of short or disrupted nights.",
+                "Alcohol and heavy late meals.",
+                "Sleeping at altitude or in a very warm room.",
+                "Unusually high stress or training load.",
+            ],
+            howSpartanUsesIt: "Spartan watches for sustained moves away from your usual. When your rate looks unusual, the plan pulls back on intensity and adds a check-in rather than an interpretation. Spartan does not diagnose. An unusual sustained change is worth mentioning to a qualified clinician, especially if it comes with symptoms or does not settle."
+        ),
+        MetricExplainer(
+            metric: .dayStrain,
+            title: "Day strain",
+            whatItIs: "Day strain is WHOOP's measure, from 0 to 21, of the total cardiovascular load you took on across the day, from workouts and everything in between.",
+            whatMovesIt: [
+                "Workout duration and intensity.",
+                "Time spent in higher heart-rate zones.",
+                "Everyday load like walking, stairs, and physical work.",
+                "Heat, stress, and a long day on your feet.",
+            ],
+            howSpartanUsesIt: "Spartan looks at yesterday's strain next to today's recovery. After a high-strain day that lands on low recovery, your plan swaps intensity for active recovery, like light stretching, easy walking and water, so the work you already did can turn into fitness."
         ),
         MetricExplainer(
             metric: .energyKcal,
-            title: "Energy",
-            whatItIs: "An estimate of the total energy your body burned across the day, in kilocalories, combining your baseline burn with activity.",
+            title: "Energy burned",
+            whatItIs: "Energy is WHOOP's estimate of the total calories you burned across the day: what your body uses at rest, with activity on top of it.",
             whatMovesIt: [
-                "Overall activity volume and strain",
-                "Body size and composition",
-                "High-intensity sessions add a modest afterburn",
+                "Overall activity and workout volume.",
+                "Body size and muscle mass.",
+                "Day-to-day movement outside workouts.",
+                "Estimation error. Treat it as an approximation, not a measurement.",
             ],
-            whatGoodLooksLike: "There is no score to chase here — it is context. Expect it to track your strain: higher on big days, lower on rest days.",
-            howSpartanUsesIt: "Spartan uses it as context for fueling and hydration reminders on high-output days, never as a target to hit."
+            howSpartanUsesIt: "Spartan uses energy as context alongside strain: on higher-output days, plans lean on protein and steady hydration so recovery has something to work with. Spartan never uses it to prescribe a diet or a calorie target."
         ),
     ])
 
@@ -159,7 +157,6 @@ public enum MetricExplainers {
             for item in explainer.whatMovesIt {
                 safety.sanitizeOrFatal(item)
             }
-            safety.sanitizeOrFatal(explainer.whatGoodLooksLike)
             safety.sanitizeOrFatal(explainer.howSpartanUsesIt)
         }
         return explainers

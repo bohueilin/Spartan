@@ -1,30 +1,37 @@
 # Spartan for iOS
 
-The iOS port of Spartan, structured for maximum verifiability:
+- **`SpartanKit/Sources/SpartanKit`**: the rules, words and storage. The Kotlin app is the source of truth,
+  and the same inputs must give the same plan, answer and words.
+- **`SpartanKit/Sources/SpartanUI`**: every screen, in SwiftUI. What differs between iOS and the Mac is in
+  `Platform.swift`.
+- **`SpartanApp`**: the app shell, icon and privacy manifest, made into an Xcode project with
+  [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+- **`docs`**: the App Store [listing](docs/APP_STORE_LISTING.md), [privacy answers](docs/APP_STORE_PRIVACY_LABELS.md)
+  and [release checklist](docs/IOS_RELEASE_CHECKLIST.md).
 
-- **`SpartanKit/`** — a pure-Swift package holding the entire domain core: models, the rules-based
-  `CoachingEngine` gated by `SafetyEngine` (same rule ids, thresholds, and coaching copy as
-  Android), the labeled sample-data `MockWhoopClient`, `AvailabilityService`, and the stub calendar
-  client. **Builds and unit-tests on macOS** (`swift build && swift test`) — including the ported
-  coaching **eval harness** (500+ generated plans checked against safety/correctness invariants) —
-  so the logic that decides what a user is told to do is verified even without Xcode.
-- **`SpartanApp/`** — the SwiftUI app layer (check-in hero screen at visual parity with Android,
-  consent/connections, onboarding, settings), local JSON persistence with seed-once semantics,
-  and quiet-hours-aware local notifications. Generated into an Xcode project with
-  [XcodeGen](https://github.com/yonaskolb/XcodeGen):
-  ```bash
-  brew install xcodegen
-  cd ios/SpartanApp && xcodegen generate && open SpartanApp.xcodeproj
-  ```
-- **`docs/`** — App Store listing copy, App Privacy (nutrition label) answers, and the iOS release
-  checklist (signing, TestFlight, App Review notes for health apps).
+## Checking it without Xcode
 
-## Honest build status
+From `ios/SpartanKit`, run the tests:
 
-| Layer | Status |
-|---|---|
-| SpartanKit (domain, data, tests) | ✅ `swift build` + `swift test` green on this machine |
-| SpartanApp (SwiftUI) | 🟡 source-complete; needs one `xcodegen + xcodebuild` pass on a machine with Xcode + iOS SDK (this machine has only Command Line Tools) |
+```bash
+swift run SpartanChecks
+```
 
-Same privacy posture as Android: local-first, no analytics/ads/trackers, sample data clearly
-labeled, wellness guidance only — not medical advice, not a medical device.
+Draw every screen from made-up data, then look at the pictures:
+
+```bash
+swift run SpartanPictures /tmp/spartan-pictures
+```
+
+The tests in `Tests/SpartanKitTests` are the same ones for `swift test`, which needs Xcode. The table in
+`ParityTable.swift` was printed by the Kotlin engines with [IosParityDump.kt](SpartanKit/Parity/IosParityDump.kt).
+
+## Building the app
+
+```bash
+cd ios/SpartanApp && xcodegen generate && open SpartanApp.xcodeproj
+```
+
+**Not done yet:** no Xcode build, Simulator run or iPhone run has been made of this version. The
+[checklist](docs/IOS_RELEASE_CHECKLIST.md) lists what only those can show, and the
+[listing](docs/APP_STORE_LISTING.md) names what Android has that iOS does not.

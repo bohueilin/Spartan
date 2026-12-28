@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, android-day-redesign]
   pull_request:
 
 # Mock mode builds with zero credentials, so CI needs no secrets.
@@ -114,3 +114,16 @@ jobs:
       - name: SpartanChecks
         working-directory: ios/SpartanKit
         run: swift run SpartanChecks
+
+  ios-app:
+    name: iOS app builds for the Simulator
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: brew install xcodegen && xcodegen generate --spec ios/SpartanApp/project.yml
+      - name: Build (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/SpartanApp/SpartanApp.xcodeproj -scheme SpartanApp \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO | tail -60
