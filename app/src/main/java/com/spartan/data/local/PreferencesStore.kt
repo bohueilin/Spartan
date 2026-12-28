@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.spartan.data.whoop.WhoopSource
 import com.spartan.domain.engine.AvoidOption
 import com.spartan.domain.engine.PlanConstraints
+import com.spartan.domain.model.DayFeel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -165,6 +166,28 @@ class PreferencesStore(private val context: Context) {
         context.dataStore.edit { it[MORNING_REVEAL_PLAYED_DAY] = epochDay }
     }
 
+    /** How the person said they feel on [day], asked when there is no score. Another day's answer never counts. */
+    suspend fun dayFeel(day: Long): DayFeel? = savedDayFeel.first()?.takeIf { it.first == day }?.second
+
+    /** The saved answer and its day, for the export. */
+    val savedDayFeel: Flow<Pair<Long, DayFeel>?> = context.dataStore.data.map { prefs ->
+        prefs[FEEL_DAY]?.let { day -> DayFeel.entries.firstOrNull { it.name == prefs[FEEL] }?.let { day to it } }
+    }
+
+    suspend fun setDayFeel(day: Long, feel: DayFeel) {
+        context.dataStore.edit {
+            it[FEEL_DAY] = day
+            it[FEEL] = feel.name
+        }
+    }
+
+    suspend fun clearDayFeel() {
+        context.dataStore.edit {
+            it.remove(FEEL_DAY)
+            it.remove(FEEL)
+        }
+    }
+
     /** The day of the last weekly goal check-in (kept, changed, paused, resumed, or a new goal). */
     val lastGoalReviewDay: Flow<Long?> = context.dataStore.data.map { it[LAST_GOAL_REVIEW_DAY] }
 
@@ -245,6 +268,8 @@ class PreferencesStore(private val context: Context) {
         val PLAN_WAKE_MINUTE = intPreferencesKey("plan_wake_minute")
         val PLAN_AVOID = stringSetPreferencesKey("plan_avoid")
         val MORNING_REVEAL_PLAYED_DAY = longPreferencesKey("morning_reveal_played_day")
+        val FEEL_DAY = longPreferencesKey("feel_day")
+        val FEEL = stringPreferencesKey("feel")
         val LAST_GOAL_REVIEW_DAY = longPreferencesKey("last_goal_review_day")
         val REFLECTION_DISMISSED_DAY = longPreferencesKey("reflection_dismissed_day")
         val CALMER_THEME = booleanPreferencesKey("calmer_theme")

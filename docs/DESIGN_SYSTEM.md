@@ -55,7 +55,7 @@ One question a page, one filled button a view. A fact is said once. Settings pag
 
 | Role | Light | Dark |
 |---|---|---|
-| Page, text, quiet text | `#F7FAF8`, `#12241F`, `#47574F` | `#0C1312`, `#EAF1EF`, `#A3B6B0` |
+| Page, text, quiet text | `#FFFFFF`, `#12241F`, `#47574F` | `#0C1312`, `#EAF1EF`, `#A3B6B0` |
 | Press or done | `#0B5D4E` | `#84D5C4` |
 | Blocks of rows | `#EBF2EE` | `#182220` |
 | Your usual | `#D3E8DF` | `primaryContainer` |

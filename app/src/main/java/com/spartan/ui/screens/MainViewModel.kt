@@ -7,6 +7,7 @@ import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spartan.R
+import com.spartan.domain.model.DayFeel
 import com.spartan.ui.widget.NextActivityWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.spartan.data.calendar.AvailabilityService
@@ -195,6 +196,8 @@ data class MainUiState(
     val verdict: MorningVerdict? = null,
     /** The expandable "Why today?" explanation; null until the first sync settles. */
     val whyToday: WhyToday? = null,
+    /** The answer today's plan was built from, on a day without a score; null when readings built it. */
+    val dayFeel: DayFeel? = null,
     /** Today's strain target zone from the plan; null when the plan sets none (pending/holding plan). */
     val strainTarget: StrainZone? = null,
     /**
@@ -663,6 +666,8 @@ data class CoachBundle(
     val windowRows: List<PressureWindowEntity> = emptyList(),
     /** The day of the last weekly goal check-in, for the export; null when there has been none. */
     val lastGoalReviewDay: Long? = null,
+    /** How the person last said the day felt, for the export. */
+    val dayFeel: Pair<Long, DayFeel>? = null,
 )
 
 private data class CheckInBundle(
@@ -784,6 +789,7 @@ class MainViewModel @Inject constructor(
         val logs: List<WorkoutLog>,
         val lastReviewDay: Long?,
         val constraints: PlanConstraints,
+        val dayFeel: Pair<Long, DayFeel>?,
     )
 
     private val goalInputs = combine(
@@ -791,7 +797,9 @@ class MainViewModel @Inject constructor(
         repository.workoutLogs(),
         preferencesStore.lastGoalReviewDay,
         preferencesStore.planConstraints,
-    ) { goals, logs, lastReviewDay, constraints -> GoalInputs(goals, logs, lastReviewDay, constraints) }
+        preferencesStore.savedDayFeel,
+        ::GoalInputs,
+    )
 
     /** Goals + pressure windows + stress patterns for the Coach hub, all reactive. */
     private val coachFlow = combine(
@@ -840,6 +848,7 @@ class MainViewModel @Inject constructor(
             goalRows = goalRows,
             windowRows = windows,
             lastGoalReviewDay = inputs.lastReviewDay,
+            dayFeel = inputs.dayFeel,
         )
     }
 
@@ -968,6 +977,7 @@ class MainViewModel @Inject constructor(
                     planConstraints = coach.planConstraints,
                     reflections = reflections,
                     lastGoalReviewDay = coach.lastGoalReviewDay,
+                    dayFeel = coach.dayFeel,
                 ),
             )
         }
@@ -1169,6 +1179,7 @@ class MainViewModel @Inject constructor(
                 )
             },
             strainTarget = planToday?.strainTarget,
+            dayFeel = planToday?.feel,
             planHasCheckIn = planToday?.activities.orEmpty().any { it.ruleId == RuleIds.CLINICIAN_REFERRAL },
             sleptHours = sleptHours,
             sleepNeedHours = sleepNeedHours,
@@ -1270,6 +1281,17 @@ class MainViewModel @Inject constructor(
         if (erasedSince(erasureGeneration, outcome)) return
         publishDay(outcome)
         runCatching { NextActivityWidget().updateAll(appContext) }
+    }
+
+    /** Plan today from how the person feels. A score that arrives later replaces it. */
+    fun planFromFeel(feel: DayFeel) {
+        if (erasing) return
+        val generation = repository.erasureGeneration
+        val day = today
+        viewModelScope.launch {
+            repository.writeUnlessErasedSince(generation) { preferencesStore.setDayFeel(day, feel) } ?: return@launch
+            refreshPlan(forceReseed = true, erasureGeneration = generation)
+        }
     }
 
     private fun publishDay(outcome: DailyPlanSync.Outcome) {

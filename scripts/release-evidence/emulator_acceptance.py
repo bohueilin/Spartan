@@ -1921,6 +1921,37 @@ def sc_sample_tabs(d, a):
     return res
 
 
+@scenario("feel")
+def sc_feel(d, a):
+    """No data: Today asks how you feel, plans from the answer without a number, keeps it after a restart, and a new answer replans."""
+    d.airplane(True)
+    d.fresh_install(a.apk)
+    d.launch()
+    d.wait_for("~A plan for the day ahead", 25)
+    d.tap_node(d.scroll_to("Continue without data", max_swipes=8), 2.5)
+    finish_onboarding(d)
+    asked = today_texts(d, "feel-asked")
+    d.to_top(3)
+    d.tap_node(d.scroll_to("Good", text_only=True), 2.5)
+    good = today_texts(d, "feel-good")
+    d.sh("am force-stop " + PKG)
+    d.launch()
+    again = today_texts(d, "feel-good-restarted")
+    d.to_top(3)
+    d.tap("Change my answer", wait=1.5, text_only=True)
+    d.tap_node(d.scroll_to("Worn out", text_only=True), 2.5)
+    worn = today_texts(d, "feel-worn-out")
+    question = "How do you feel today?"
+    return verdict({
+        "asks_without_data": question in asked and "Import my WHOOP export" in asked,
+        "good_plans_a_steady_day": "A steady day" in good and "Steady cardio" in good and question not in good,
+        "kept_after_restart": "A steady day" in again and "Steady cardio" in again,
+        "worn_out_replans": "Make room for rest" in worn and "Steady cardio" not in worn,
+        "never_a_number": not any(re.search(r"\d%", x) for x in good + again + worn),
+        "never_sample": not any(SAMPLE_LABEL in x for x in asked + good + worn),
+    }, d.crashes())
+
+
 @scenario("upgrade")
 def sc_upgrade(d, a):
     """In-place update from --from keeps onboarding, the dismissed reminder offer, reminders and the sample day."""
@@ -2282,7 +2313,7 @@ def sc_import(d, a):
     if score is None:
         res.update({"result": "INCONCLUSIVE", "note": "set A has no cycle that wakes on %s" % info["a_end"]})
         return res
-    expected_text = "%d%%" % score
+    expected_text = ", %d percent." % score  # the recovery line Today speaks
     d.airplane(True)
     d.cleanup_driver_files()
     extra = [n for n in d.sh("ls -A /sdcard/Download 2>/dev/null", check=False).split() if n != SYNTH]
@@ -2323,11 +2354,12 @@ def sc_import(d, a):
     docs_pick(d, *WHOOP_FILES)
     finish_onboarding(d)
     today_s = today_texts(d, "import-S-today")
+    today_s = [plain_spaces(x) for x in today_s]
     network = d.network_state()
-    holding_want = "Waiting on newer WHOOP data. The latest is from %s." % short_date(info["s_end"])
+    holding_want = "Your files end on %s. Spartan will not guess." % short_date(info["s_end"])
     res.update(verdict({
         "bad_file_message": bad_message,
-        "set_A_recovery_shown": expected_text in today_a,
+        "set_A_recovery_shown": any(expected_text in x for x in today_a),
         "set_A_not_sample": not any("SAMPLE" in x.upper() for x in today_a),
         "set_A_is_today": today_header(today) in today_a,
         "set_S_holding_note": holding_want in today_s,
@@ -2335,7 +2367,7 @@ def sc_import(d, a):
     }, crashes + d.crashes()))
     res.update({"expected_recovery_text": expected_text, "expected_from_cycle_starting": cycle,
                 "expected_holding_note": holding_want,
-                "holding_lines": [x for x in today_s if "Waiting on newer WHOOP data" in x][:2], "network": network})
+                "holding_lines": [x for x in today_s if "Your files end on" in x][:2], "network": network})
     return res
 
 

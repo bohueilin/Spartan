@@ -45,6 +45,7 @@ import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.engine.nextOpen
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.ReadinessBand
 import com.spartan.ui.screens.planFinished
 import com.spartan.ui.screens.todayAnswer
@@ -121,12 +122,13 @@ class NextActivityWidget : GlanceAppWidget() {
         }.getOrNull().orEmpty()
         val verdict = runCatching { currentWidgetVerdict(dao, prefs, today) }.getOrNull()
         val calm = runCatching { prefs.calmerTheme.first() }.getOrDefault(false)
-        provideContent { WidgetPoster(verdict, activities, calm, LocalTime.now().let { it.hour * 60 + it.minute }) }
+        val feel = runCatching { prefs.dayFeel(today) }.getOrNull()
+        provideContent { WidgetPoster(verdict, activities, calm, LocalTime.now().let { it.hour * 60 + it.minute }, feel) }
     }
 }
 
 @Composable
-internal fun WidgetPoster(verdict: WidgetVerdict?, activities: List<DailyActivity>, calm: Boolean, nowMinuteOfDay: Int) {
+internal fun WidgetPoster(verdict: WidgetVerdict?, activities: List<DailyActivity>, calm: Boolean, nowMinuteOfDay: Int, feel: DayFeel? = null) {
     val context = LocalContext.current
     val tall = LocalSize.current.height >= Tall.height
     // Snoozed means "remind me later", not done: it stays in the open set.
@@ -136,9 +138,9 @@ internal fun WidgetPoster(verdict: WidgetVerdict?, activities: List<DailyActivit
     val (light, dark) = block(false) to block(true)
     val ink = ColorProvider(light.ink, dark.ink)
     val small = TextStyle(ink, 13.sp)
-    val answer = context.getString(
-        todayAnswer(verdict?.let { VerdictEngine.headline(ReadinessBand.fromRecovery(it.recoveryScore), activities) }, activities, planFinished(activities)),
-    )
+    // A score comes first. On a day without one the person's own answer planned the day.
+    val band = verdict?.let { ReadinessBand.fromRecovery(it.recoveryScore) } ?: feel?.band
+    val answer = context.getString(todayAnswer(band?.let { VerdictEngine.headline(it, activities) }, activities, planFinished(activities)))
     Column(
         GlanceModifier.fillMaxSize().background(ColorProvider(light.fill, dark.fill)).cornerRadius(24.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp)

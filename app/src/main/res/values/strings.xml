@@ -129,7 +129,6 @@
     <string name="a11y_effort_slider">Effort, 1 to 10</string>
     <string name="notification_public_body">You have a reminder. Unlock to see it.</string>
     <string name="common_cancel">Cancel</string>
-    <string name="common_pending">pending</string>
     <string name="common_save">Save</string>
 
     <!-- Connections -->

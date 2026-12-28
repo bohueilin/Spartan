@@ -14,6 +14,7 @@ import com.spartan.domain.engine.AvoidOption
 import com.spartan.domain.engine.GoalStatus
 import com.spartan.domain.engine.GoalType
 import com.spartan.domain.engine.PlanConstraints
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.WorkoutType
 import org.junit.Assert.assertFalse
@@ -54,6 +55,7 @@ class LocalExportFormatterTest {
         constraints: PlanConstraints = PlanConstraints(),
         reflections: List<DailyReflectionEntity> = emptyList(),
         lastGoalReviewDay: Long? = null,
+        dayFeel: Pair<Long, DayFeel>? = null,
     ) = LocalExportFormatter.format(
         profile = null,
         metrics = emptyList(),
@@ -65,7 +67,14 @@ class LocalExportFormatterTest {
         planConstraints = constraints,
         reflections = reflections,
         lastGoalReviewDay = lastGoalReviewDay,
+        dayFeel = dayFeel,
     )
+
+    @Test
+    fun format_includesHowThePersonSaidTheDayFelt() {
+        assertTrue(exportWith(dayFeel = 20_000L to DayFeel.TIRED).contains("[How the day felt]\ndate,answer\n2024-10-04,TIRED\n"))
+        assertFalse(exportWith().contains("[How the day felt]"))
+    }
 
     @Test
     fun format_includesGoalsAndPressureWindows() {

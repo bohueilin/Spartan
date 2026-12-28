@@ -17,6 +17,7 @@ import com.spartan.domain.engine.CoachingOptions
 import com.spartan.domain.engine.RecoveryZone
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.model.ReadinessSnapshot
 import com.spartan.ui.theme.todayBlockColors
@@ -45,8 +46,8 @@ class WidgetPosterTest {
 
     private fun verdict(score: Int, sample: Boolean = false) = WidgetVerdict(RecoveryZone.of(score), score, sample)
 
-    private fun texts(size: DpSize, verdict: WidgetVerdict?, plan: List<DailyActivity>): List<TextView> {
-        val views = runBlocking { GlanceRemoteViews().compose(context, size) { WidgetPoster(verdict, plan, calm = false, nowMinuteOfDay = 9 * 60) } }
+    private fun texts(size: DpSize, verdict: WidgetVerdict?, plan: List<DailyActivity>, feel: DayFeel? = null): List<TextView> {
+        val views = runBlocking { GlanceRemoteViews().compose(context, size) { WidgetPoster(verdict, plan, calm = false, nowMinuteOfDay = 9 * 60, feel) } }
         fun all(view: View): List<TextView> =
             if (view is ViewGroup) (0 until view.childCount).flatMap { all(view.getChildAt(it)) } else listOfNotNull(view as? TextView)
         return all(views.remoteViews.apply(context, FrameLayout(context)))
@@ -73,6 +74,14 @@ class WidgetPosterTest {
             val words = texts(size, null, emptyList()).words()
             assertEquals(listOf("No score for today yet", "No plan yet"), words)
         }
+    }
+
+    @Test
+    fun plannedFromHowThePersonFeels_itGivesTodaysAnswer_andStillNoNumber() {
+        val plan = CoachingEngine().buildPlan(ReadinessSnapshot(1, band = DayFeel.TIRED.band, feel = DayFeel.TIRED)).activities
+        val words = texts(Tall, null, plan, DayFeel.TIRED).words()
+        assertEquals("Go easier today", words.first())
+        assertFalse("$words", words.any { "%" in it })
     }
 
     @Test

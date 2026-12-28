@@ -261,6 +261,7 @@ fun SpartanRoot(
         ),
     )
 
+    val labels = tabs.map { stringResource(it.labelRes) }
     // The suite's bar keeps M3's default 3dp tonal elevation, which would tint a `surface` bar with
     // the accent; tonal elevation is off for the suite and back on for the pages inside it.
     CompositionLocalProvider(LocalTonalElevationEnabled provides false) {
@@ -284,7 +285,7 @@ fun SpartanRoot(
                         },
                         // Decorative: the visible label already names the tab.
                         icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                        label = { NavLabel(stringResource(tab.labelRes)) },
+                        label = { NavLabel(stringResource(tab.labelRes), labels) },
                         colors = itemColors,
                     )
                 }
@@ -344,6 +345,7 @@ fun SpartanRoot(
                                     onAddAction = viewModel::addAction,
                                     onMorningRevealPlayed = viewModel::markMorningRevealPlayed,
                                     onSavePlanConstraints = viewModel::savePlanConstraints,
+                                    onFeel = viewModel::planFromFeel,
                                 )
                             }
                             tab("insights") {
@@ -505,23 +507,23 @@ private fun NavGraphBuilder.page(route: String, deepLinks: List<NavDeepLink> = e
  * A tab label on one line whose text follows the font scale up to [NAV_LABEL_MAX_FONT_SCALE], then
  * shrinks to fit its item: on a 320dp window a bar item leaves "Progress" about 66dp, too narrow
  * for it at 1.3x, so the label takes the largest scale whose single line fits, never below the
- * default size. Only a label too wide even at 1.0 ellipsizes. Only the label's density changes:
- * icons and the 48dp targets around them are unchanged.
+ * default size. The longest label sets the size for all, so none looks smaller. Only a label too
+ * wide even at 1.0 ellipsizes. Only the label's density changes: icons and the 48dp targets around them are unchanged.
  */
 @Composable
-private fun NavLabel(text: String) {
+private fun NavLabel(text: String, all: List<String>) {
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     BoxWithConstraints {
         val maxWidthPx = constraints.maxWidth
-        val fitted = remember(text, style, density, maxWidthPx) {
+        val fitted = remember(all, style, density, maxWidthPx) {
             // The user's own density whenever the scale is theirs, so Android 14's non-linear font
             // scaling still applies; a plain linear Density only for a scale reduced to fit.
             val densityAt = { scale: Float -> if (scale == density.fontScale) density else Density(density.density, scale) }
             densityAt(
                 navLabelFontScale(density.fontScale, maxWidthPx) { scale ->
-                    measurer.measure(text, style, maxLines = 1, density = densityAt(scale)).size.width
+                    all.maxOf { measurer.measure(it, style, maxLines = 1, density = densityAt(scale)).size.width }
                 },
             )
         }

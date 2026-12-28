@@ -6,6 +6,15 @@
     <string name="daybreak_today_adjusted">Plan adjusted</string>
     <string name="today_pain_note">You reported pain, so hard training is set aside.</string>
     <string name="today_files_end">Your files end on %1$s. Spartan will not guess.</string>
+    <!-- Asked only on a day without a score. -->
+    <string name="feel_title">How do you feel today?</string>
+    <string name="feel_body">Spartan can plan the day from your answer.</string>
+    <string name="feel_worn_out">Worn out</string>
+    <string name="feel_tired">A bit tired</string>
+    <string name="feel_good">Good</string>
+    <string name="feel_planned">Planned from how you feel: %1$s</string>
+    <string name="feel_no_score">There is no score for today yet.</string>
+    <string name="feel_change">Change my answer</string>
     <string name="today_no_score_mark">No score</string>
     <string name="today_next_part">Next, %1$s</string>
     <string name="daybreak_today_strength">A day for strength</string>

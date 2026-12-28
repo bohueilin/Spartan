@@ -1,6 +1,6 @@
 # Spartan — Google Play listing draft
 
-Prepared 2026-10-26 for the v2 local review. This is a draft, not a published listing. Confirm the candidate version in `app/build.gradle.kts` before submission. See [V2_STORE_READINESS.md](V2_STORE_READINESS.md) for the current submission gates and SDK inventory.
+Prepared 2026-10-26; revised 2026-12-28 for the "day" redesign. This is a draft, not a published listing. Confirm the candidate version in `app/build.gradle.kts` before submission. See [V2_STORE_READINESS.md](V2_STORE_READINESS.md) for the current submission gates and SDK inventory.
 
 **Submission blocked:** a real monitored support/privacy contact and a public privacy-policy URL have not been supplied. No placeholder address or invented URL is approved for publication.
 
@@ -27,6 +27,7 @@ Import the CSV files from your WHOOP data export, explore a clearly labeled samp
 
 What you can do
 • Build a daily activity plan from imported recovery, sleep, and strain data
+• On a day without a score, say how you feel and get a plan from that, never a hard session
 • Check activities off, snooze, skip, or reschedule them
 • See recorded values and changes against your own history
 • Set a personal goal and review completed actions

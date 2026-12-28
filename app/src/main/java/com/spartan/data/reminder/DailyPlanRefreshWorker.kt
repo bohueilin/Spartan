@@ -181,8 +181,10 @@ internal fun morningRetryAt(outcome: DailyPlanSync.Outcome, now: ZonedDateTime):
 /** The answer Today opens with, after where its readings came from when that is not a live sync. */
 internal fun digestTitle(context: Context, plan: DailyPlan, outcome: DailyPlanSync.Outcome): String {
     val ready = VerdictEngine.verdict(outcome.readiness, plan.strainTarget, outcome.failed) as? MorningVerdict.Ready
-    val answer = context.getString(todayAnswer(ready?.let { VerdictEngine.headline(it, plan.activities) }, plan.activities, planFinished(plan.activities)))
+    val band = ready?.band ?: plan.feel?.band
+    val answer = context.getString(todayAnswer(band?.let { VerdictEngine.headline(it, plan.activities) }, plan.activities, planFinished(plan.activities)))
     val from = when {
+        plan.feel != null -> return answer
         plan.isMock || outcome.source == WhoopSource.SAMPLE -> R.string.today_fresh_sample
         outcome.usedImportFallback || outcome.source == WhoopSource.IMPORT -> R.string.reminders_from_import
         else -> return answer

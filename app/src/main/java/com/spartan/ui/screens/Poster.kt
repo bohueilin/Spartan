@@ -58,10 +58,6 @@ import com.spartan.ui.theme.MinTouchTarget
 import com.spartan.ui.theme.Spacing
 import com.spartan.ui.theme.TodayColors
 
-/** The page under every tab: plain white, so the block of color above it is the loudest thing there. */
-@Composable
-internal fun tabPage(): Color = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface
-
 /**
  * A tab that opens on a block of color with its rows below. A wide window stands the block beside the rows,
  * from top to bottom, so the answer stays in sight and the page is not one phone column in an empty room.
@@ -76,7 +72,7 @@ internal fun PosterPage(
     poster: @Composable () -> Unit,
     rows: LazyListScope.() -> Unit,
 ) {
-    val page = tabPage()
+    val page = MaterialTheme.colorScheme.background
     val wide = isWideWindow()
     Box(Modifier.fillMaxSize()) {
         Row {

@@ -126,7 +126,7 @@ fun ProgressScreen(
         block, listState, spacing = Arrangement.spacedBy(Spacing.md),
         poster = {
             CompositionLocalProvider(LocalContentColor provides block.ink) {
-                Column(Modifier.padding(bottom = Spacing.sm).fillMaxWidth().background(block.fill).statusBarsPadding().pageGutter().padding(bottom = Spacing.xl)) {
+                Column(Modifier.padding(bottom = Spacing.sm).fillMaxWidth().background(block.fill).statusBarsPadding().padding(top = Spacing.xs).pageGutter().padding(bottom = Spacing.xl)) {
                     PosterTop(stringResource(R.string.progress_title), onOpenConnections.takeIf { state.whoopIsMock && goalShowsAReading })
                     WeekAnswer(if (loading) null else state.consistencyDays7)
                     if (!loading) WeekPicture(state.consistencyFlags, today, block)

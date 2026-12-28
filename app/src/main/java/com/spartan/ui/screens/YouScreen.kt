@@ -119,7 +119,7 @@ fun YouScreen(
     // Before this there is nothing to say about any row, so none of them says anything.
     val loaded = state.takeIf { it.profile != null }
 
-    Box(Modifier.fillMaxSize().background(tabPage()).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = PageWidth).fillMaxSize(),
             contentPadding = PaddingValues(horizontal = PageGutter),

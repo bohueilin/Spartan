@@ -109,7 +109,7 @@ class TokenContrastTest {
 
     @Test
     fun standardPalette_isTheDayPalette() {
-        assertEquals(Color(0xFFF7FAF8), LightColors.background)
+        assertEquals(Color(0xFFFFFFFF), LightColors.background)
         assertEquals(Color(0xFF12241F), LightColors.onSurface)
         assertEquals(Color(0xFF47574F), LightColors.onSurfaceVariant)
         assertEquals(Color(0xFF0B5D4E), LightColors.primary)

@@ -17,6 +17,7 @@ import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.DailyPlan
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.ReadinessBand
@@ -818,5 +819,31 @@ class CoachingEngineTest {
         ).forEach { assertTrue(it.title, ActionPlaybook.isPlanned(it, low)) }
         assertTrue(ActionPlaybook.isPlanned(suggestion(MetricType.HRV_RMSSD, "zone2"), planned(readiness(recovery = 60))))
         assertTrue(ActionPlaybook.isPlanned(suggestion(MetricType.STRENGTH_SESSIONS, "strength"), planned(readiness(recovery = 90))))
+    }
+
+    @Test
+    fun feelPlan_isAFullDay_neverHard_andClaimsNoReading() {
+        DayFeel.entries.forEach { feel ->
+            val plan = engine.buildPlan(
+                ReadinessSnapshot(day, band = feel.band, feel = feel), CoachingOptions(maxActivities = 5, minActivities = 3),
+            )
+            assertEquals(feel, plan.feel)
+            assertTrue(plan.activities.size >= 3)
+            val sessions = plan.activities.filter { it.ruleId == RuleIds.FEEL_CHECK_IN }
+            assertTrue("$feel has no session", sessions.isNotEmpty())
+            assertTrue(sessions.all { it.relatedMetric == null })
+            assertTrue(plan.activities.none { it.intensity == Intensity.HARD })
+            assertTrue(plan.activities.none { it.ruleId == RuleIds.STALE_DATA_FALLBACK || it.ruleId == RuleIds.CLINICIAN_REFERRAL })
+            val words = (sessions.map { it.whyItMatters } + listOfNotNull(plan.safetyBanner)).joinToString(" ").lowercase()
+            assertFalse("$feel claims a reading: $words", "recovery" in words)
+        }
+        assertEquals(StrainZone.MODERATE, engine.buildPlan(ReadinessSnapshot(day, band = DayFeel.GOOD.band, feel = DayFeel.GOOD)).strainTarget)
+    }
+
+    @Test
+    fun feelingGood_neverOverrulesPain() {
+        val plan = engine.buildPlan(ReadinessSnapshot(day, band = DayFeel.GOOD.band, feel = DayFeel.GOOD), CoachingOptions(painFlag = true))
+        assertTrue(plan.activities.any { it.ruleId == RuleIds.PAIN_DELOAD })
+        assertTrue(plan.activities.none { it.ruleId == RuleIds.FEEL_CHECK_IN })
     }
 }

@@ -16,6 +16,7 @@ import com.spartan.domain.engine.PlanConstraints
 import com.spartan.domain.engine.RuleIds
 import com.spartan.domain.engine.SleepNeed
 import com.spartan.domain.engine.SleepPlanner
+import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.DailyPlan
@@ -138,11 +139,16 @@ class DailyPlanSync @Inject constructor(
                     (response != null && source == WhoopSource.NONE)
                 // A saved pain report applies even when signed out or when a live request
                 // succeeded without returning readings. Never restore an old training prompt.
-                val revised = if (hasRecentPain(dateEpochDay)) {
-                    localDeload(dateEpochDay, null, null)
-                } else null
+                val pain = hasRecentPain(dateEpochDay)
+                val revised = if (pain) localDeload(dateEpochDay, null, null) else null
+                // Offline after today's score already made the plan: an answer never undoes that plan.
+                val scoredEarlier = response == null && !clear &&
+                    preferencesStore.verdictSource(dateEpochDay).first() != WhoopSource.NONE
+                val felt = if (pain || scoredEarlier) null else planFromFeel(dateEpochDay, null)
                 val reminders = when {
                     revised?.plan != null -> repository.reseedDailyPlan(revised.plan)
+                    felt?.plan != null && (forceReseed || (clear && previous != WhoopSource.NONE)) -> repository.reseedDailyPlan(felt.plan)
+                    felt?.plan != null -> emptyList<String>().also { repository.seedDailyPlanIfNeeded(felt.plan) }
                     clear -> repository.clearOpenPlan(dateEpochDay)
                     else -> emptyList()
                 }
@@ -150,7 +156,8 @@ class DailyPlanSync @Inject constructor(
                     dateEpochDay, if (clear) WhoopSource.NONE else previous ?: source, scored = false,
                 )
                 return@writeUnlessErasedSince empty.copy(
-                    failed = response == null, source = source, clearedPreviousPlan = clear, plan = revised?.plan,
+                    failed = response == null, source = source, clearedPreviousPlan = clear, plan = (revised ?: felt)?.plan,
+                    bedtime = felt?.bedtime,
                     replacedForPain = revised != null,
                     replacedReminderIds = reminders,
                 )
@@ -183,11 +190,19 @@ class DailyPlanSync @Inject constructor(
             dateEpochDay,
         )
         val pain = hasRecentPain(dateEpochDay)
-        val outcome = buildDay(readiness, latest, pain)
+        val scored = !readiness.isStale && readiness.recoveryScore != null
+        // A score settles the day, so the answer it replaces must not return when a later sync fails.
+        if (scored) preferencesStore.clearDayFeel()
+        val fromReadings = buildDay(readiness, latest, pain)
+        // A pain report or a check-in for an unusual reading comes before the answer too.
+        val settled = scored || fromReadings.plan?.activities.orEmpty().isGentlePlan()
+        val felt = if (settled) null else planFromFeel(dateEpochDay, latest)
+        val outcome = felt?.copy(readiness = readiness) ?: fromReadings
         val plan = checkNotNull(outcome.plan)
         val saved = repository.activitiesForDay(dateEpochDay)
         val replaceForPain = pain && (needsDeload(saved) || needsRestOfPlan(saved, plan))
-        val replaceHolding = !forceReseed && replacesHoldingPlan(saved, readiness, plan)
+        val undoesAnswer = settled && saved.any { it.ruleId == RuleIds.FEEL_CHECK_IN && it.status != ActivityStatus.DONE }
+        val replaceHolding = !forceReseed && (undoesAnswer || replacesHoldingPlan(saved, readiness, plan))
         val replacedReminderIds = if (forceReseed || replaceHolding || replaceForPain) {
             repository.reseedDailyPlan(plan)
         } else {
@@ -198,6 +213,16 @@ class DailyPlanSync @Inject constructor(
         return outcome.copy(
             replacedHoldingPlan = replaceHolding, replacedReminderIds = replacedReminderIds, replacedForPain = replaceForPain,
         )
+    }
+
+    /** Today planned from the person's own answer, or null when they gave none. No old reading comes along. */
+    private suspend fun planFromFeel(day: Long, latest: WhoopSnapshot?): Outcome? {
+        val feel = try {
+            preferencesStore.dayFeel(day)
+        } catch (_: IOException) {
+            null
+        } ?: return null
+        return buildDay(ReadinessSnapshot(day, band = feel.band, feel = feel), latest, pain = false).copy(readiness = null)
     }
 
     private suspend fun hasRecentPain(day: Long) =
@@ -345,14 +370,15 @@ class DailyPlanSync @Inject constructor(
          * ~04:00 refresh, or the midnight rollover) would otherwise outlive the morning's verdict,
          * and "It updates when today's cycle arrives" would never come true. True when:
          *  - [readiness] is today's completed cycle (not stale, with a recovery score); and
-         *  - [saved] still carries the stale-data stand-in ([RuleIds.STALE_DATA_FALLBACK]) not yet
+         *  - [saved] still carries the stand-in, for stale data ([RuleIds.STALE_DATA_FALLBACK]) or from
+         *    how the person said they feel ([RuleIds.FEEL_CHECK_IN]), not yet
          *    done — or, when the user already did it, [plan] has not been applied yet (some of its
          *    activities are not saved). A replacement removes every stand-in not done, so once
          *    [plan] is in, a completed stand-in kept as history never triggers another one.
          */
         fun replacesHoldingPlan(saved: List<DailyActivity>, readiness: ReadinessSnapshot, plan: DailyPlan): Boolean {
             if (readiness.isStale || readiness.recoveryScore == null) return false
-            val standIns = saved.filter { it.ruleId == RuleIds.STALE_DATA_FALLBACK }
+            val standIns = saved.filter { it.ruleId == RuleIds.STALE_DATA_FALLBACK || it.ruleId == RuleIds.FEEL_CHECK_IN }
             if (standIns.isEmpty()) return false
             if (standIns.any { it.status != ActivityStatus.DONE }) return true
             val savedIds = saved.mapTo(HashSet()) { it.id }

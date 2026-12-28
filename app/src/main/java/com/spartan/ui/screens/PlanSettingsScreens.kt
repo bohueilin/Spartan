@@ -218,7 +218,7 @@ fun HealthyRangesScreen(
                 MetricType.RESTING_HEART_RATE, MetricType.HRV_RMSSD, MetricType.SLEEP_DURATION, MetricType.SLEEP_PERFORMANCE, MetricType.RECOVERY_SCORE,
             ).forEach { metric ->
                 val signal = SignalEngine.signal(metric, state.readings)
-                val yours = signal?.latest?.let { stringResource(R.string.coach_range_yours, formatMetricValue(it, metric)) } ?: stringResource(R.string.common_pending)
+                val yours = signal?.latest?.let { stringResource(R.string.coach_range_yours, formatMetricValue(it, metric)) } ?: stringResource(R.string.daybreak_today_no_reading)
                 // Large text needs the whole width for the words, so the value joins them.
                 val beside = LocalDensity.current.fontScale <= 1.3f
                 val history = signal?.let { listOfNotNull(normalRangeLabel(it), trendLabel(it)) }.orEmpty()

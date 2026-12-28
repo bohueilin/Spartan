@@ -67,6 +67,7 @@ import com.spartan.domain.engine.nextOpen
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.PrimaryButton
 import com.spartan.ui.components.SpartanCard
@@ -181,6 +182,7 @@ fun CheckInScreen(
     onAddAction: (SuggestedAction, MetricType) -> Unit = { _, _ -> },
     onMorningRevealPlayed: (Long) -> Unit = {},
     onSavePlanConstraints: (PlanConstraints) -> Unit = {},
+    onFeel: (DayFeel) -> Unit = {},
 ) {
     // Device-local minute of day, re-read each minute so the next step and tonight follow the clock.
     val nowMinuteOfDay by produceState(initialValue = LocalTime.now().let { it.hour * 60 + it.minute }) {
@@ -198,6 +200,7 @@ fun CheckInScreen(
     var showAllActions by rememberSaveable { mutableStateOf(false) }
     // Plan settings, opened from the night's "Set your usual bedtime".
     var showPlanSettings by rememberSaveable { mutableStateOf(false) }
+    var changeFeel by rememberSaveable { mutableStateOf(false) }
     val toggle: (DailyActivity) -> Unit = { activity ->
         if (activity.status == ActivityStatus.DONE) onUncomplete(activity.id) else {
             onComplete(activity.id)
@@ -271,7 +274,7 @@ fun CheckInScreen(
                     if (ready != null && facts != null) {
                         ReadyHero(ready, state, facts, finished, onOpenRecoveryExplainer, onMorningRevealPlayed, block, explain)
                     } else if (!loading) {
-                        PendingHero(state, finished, onManageConnections)
+                        PendingHero(state, finished, onManageConnections, onChangeFeel = { changeFeel = true })
                     }
                     if (raised != null) Spacer(Modifier.height(PosterOverlap + Spacing.lg)) else if (ready != null) Spacer(Modifier.height(Spacing.xl))
                 }
@@ -287,6 +290,17 @@ fun CheckInScreen(
         }
     }
     val day: LazyListScope.() -> Unit = {
+        // A day held back for pain already has its answer, and so does a plan made before WHOOP went out of reach.
+        val answered = ordered.isGentlePlan() ||
+            (state.dayFeel == null && ordered.isNotEmpty() && (state.verdict as? MorningVerdict.Pending)?.reason == PendingReason.SYNC_FAILED)
+        if (ready == null && !loading && !finished && !answered && (state.dayFeel == null || changeFeel)) {
+            item(key = "feel") {
+                FeelQuestion(state.dayFeel) {
+                    changeFeel = false
+                    onFeel(it)
+                }
+            }
+        }
         if (ready == null && !loading) item(key = "holding") { HoldingExplanation(state, finished) }
         if (loading) {
             item(key = "loading") { Box(Modifier.pageGutter().fillMaxWidth()) { TabLoadingSkeleton() } }

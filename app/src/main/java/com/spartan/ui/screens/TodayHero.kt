@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -79,6 +80,7 @@ import com.spartan.domain.engine.isGentlePlan
 import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityStatus
 import com.spartan.domain.model.DailyActivity
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.MetricType
 import com.spartan.ui.components.RecoveryScale
 import com.spartan.ui.components.SampleLabel
@@ -139,7 +141,7 @@ internal fun DayHeader(
         result?.summary != null -> R.string.connections_import_success_title
         else -> null
     }
-    Column(Modifier.statusBarsPadding().pageGutter().fillMaxWidth()) {
+    Column(Modifier.statusBarsPadding().padding(top = Spacing.xs).pageGutter().fillMaxWidth()) {
         if (outcome != null) {
             Text(
                 stringResource(outcome), Modifier.padding(top = Spacing.xs).semantics { liveRegion = LiveRegionMode.Polite },
@@ -437,18 +439,24 @@ private fun Expandable(open: Boolean, content: @Composable () -> Unit) {
 
 /** A saved plan is still usable without a recovery reading. No marker, number or zone. */
 @Composable
-internal fun PendingHero(state: MainUiState, finished: Boolean, onManageConnections: () -> Unit) {
+internal fun PendingHero(state: MainUiState, finished: Boolean, onManageConnections: () -> Unit, onChangeFeel: () -> Unit) {
     val why = state.whyToday
     val reason = (state.verdict as? MorningVerdict.Pending)?.reason
     val saved = state.todayActivities.isNotEmpty()
     val files = state.importInUse
+    val feel = state.dayFeel
     Column(Modifier.pageGutter().fillMaxWidth().padding(bottom = Spacing.xl)) {
         Column(Modifier.testTag(TODAY_HERO_TAG).semantics(mergeDescendants = true) { heading() }) {
-            LoudText(stringResource(todayAnswer(null, state.todayActivities, finished)), TodayAnswer)
+            LoudText(stringResource(todayAnswer(feel?.let { VerdictEngine.headline(it.band, state.todayActivities) }, state.todayActivities, finished)), TodayAnswer)
             BoxWithConstraints {
                 val scale = posterScale(maxWidth)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        if (feel != null) {
+                            Text(stringResource(R.string.feel_planned, stringResource(feelLabel(feel)).lowercase()), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.feel_no_score), style = MaterialTheme.typography.bodyLarge)
+                            return@Column
+                        }
                         val stale = files?.takeIf { reason == PendingReason.STALE }
                         val note = stale?.let { stringResource(R.string.today_files_end, shortDay(it.lastDayEpoch).replace(' ', '\u00A0')) } ?: holdingPlanNote(state)
                         Text(note, style = MaterialTheme.typography.titleMedium)
@@ -460,8 +468,13 @@ internal fun PendingHero(state: MainUiState, finished: Boolean, onManageConnecti
                             }
                         }
                     }
-                    if (!finished && files != null && LocalDensity.current.fontScale <= 1.3f) NoScoreCircle(scale)
+                    if (!finished && feel == null && files != null && LocalDensity.current.fontScale <= 1.3f) NoScoreCircle(scale)
                 }
+            }
+        }
+        if (feel != null && !finished) {
+            TextButton(onChangeFeel, Modifier.heightIn(min = MinTouchTarget), contentPadding = NoPadding) {
+                Text(stringResource(R.string.feel_change), color = LocalContentColor.current, style = MaterialTheme.typography.labelLarge, textDecoration = TextDecoration.Underline)
             }
         }
         if (state.needsNewerExport) {
@@ -493,12 +506,37 @@ private val MainUiState.holding: Boolean
     }
 
 internal val MainUiState.needsNewerExport: Boolean
-    get() = holding && whoopSource == WhoopSource.IMPORT
+    get() = holding && whoopSource == WhoopSource.IMPORT && dayFeel == null
+
+@StringRes
+internal fun feelLabel(feel: DayFeel): Int = when (feel) {
+    DayFeel.WORN_OUT -> R.string.feel_worn_out
+    DayFeel.TIRED -> R.string.feel_tired
+    DayFeel.GOOD -> R.string.feel_good
+}
+
+/** The way to a full plan without a score. The answer is the person's own, so it is never shown as a score. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FeelQuestion(picked: DayFeel?, onFeel: (DayFeel) -> Unit) {
+    Column(Modifier.pageGutter().padding(top = Spacing.lg, bottom = Spacing.md)) {
+        Text(stringResource(R.string.feel_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(R.string.feel_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(
+            Modifier.padding(top = Spacing.md).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 3,
+        ) {
+            DayFeel.entries.forEach { ChoiceTile(feelLabel(it), picked = it == picked, onPick = { onFeel(it) }, Modifier.weight(1f)) }
+        }
+    }
+}
 
 @Composable
 internal fun HoldingExplanation(state: MainUiState, finished: Boolean) {
     val why = state.whyToday ?: return
-    if (state.todayActivities.isEmpty() || finished || !state.holding) return
+    if (state.todayActivities.isEmpty() || finished || !state.holding || state.dayFeel != null) return
     val colors = MaterialTheme.colorScheme
     WhyRow(stringResource(R.string.daybreak_today_holding)) {
         Text(why.conclusion, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)

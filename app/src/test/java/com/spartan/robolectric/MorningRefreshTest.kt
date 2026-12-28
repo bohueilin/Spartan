@@ -1,5 +1,6 @@
 package com.spartan.robolectric
 
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.ReadinessBand
 import com.spartan.domain.engine.CoachingOptions
 import android.Manifest
@@ -370,6 +371,8 @@ class MorningRefreshTest {
         assertEquals("Sample data: Make room for rest", title(low, WhoopSource.SAMPLE))
         assertEquals("From your import: Make room for rest", title(low, WhoopSource.IMPORT))
         assertEquals("Make room for rest", title(high, WhoopSource.LIVE, CoachingOptions(painFlag = true)))
+        // A day planned from the person's own answer has no reading to name.
+        assertEquals("Go easier today", title(ReadinessSnapshot(day, band = DayFeel.TIRED.band, feel = DayFeel.TIRED).copy(isStale = false), WhoopSource.IMPORT))
         assertEquals("From your import: No score for today yet", title(high.copy(isStale = true, cycleEpochDay = day - 1), WhoopSource.IMPORT))
     }
 

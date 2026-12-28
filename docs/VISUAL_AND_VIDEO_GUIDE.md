@@ -40,19 +40,15 @@ so use the Android values in every external asset.
 ## 2. Asset inventory (what to produce, exact specs)
 
 ### Already in the repo
-`docs/assets/spartan-github.png` · `spartan-poster.png`. The July icon `play-icon-512.png` and
-feature graphic `play-feature-graphic-1024x500.png` (the graphic made by
-`render_feature_graphic.py`) are not for the store:
-the icon predates the launcher icon, and the graphic is not sample data (rule 2) and uses the
-earlier palette (§1).
+`docs/assets/spartan-github.png` · `spartan-poster.png`. For Play, in `docs/assets/store/`: `play-icon-512.png` (cut from the
+launcher icon's own shapes), `play-feature-1024x500.png` (no numbers, so nothing to label) and `phone/`, the shot list below.
+The icon and graphic are drawn from the pages in `docs/assets/store/source/`. The July `play-icon-512.png` and
+`play-feature-graphic-1024x500.png` directly under `docs/assets/` are not for the store: they predate the launcher icon and palette.
 
 ### Still needed
 
 | Asset | Spec | Where it goes |
 |---|---|---|
-| Play icon | 512×512 PNG that matches the launcher icon | Play listing |
-| Feature graphic | 1024×500 PNG; any number labeled "Sample data" (rule 2); Android palette (§1) | Play listing |
-| Phone screenshots: the shot list's seven, plus the optional eighth | 9:16 PNG from the candidate's QA copy (see the shot list) | Play listing, landing |
 | App preview video | 1080×1920, ≤30s, H.264/HEVC | Play "promo video" (a YouTube URL, §6) |
 | Landing hero loop | 1920×1080, 8–12s, silent, seamless loop, ≤3MB webm + mp4 | Website hero |
 | Social launch card | 1200×630 | X / LinkedIn / OG image |
@@ -63,30 +59,26 @@ App Store screenshots and previews come from the iOS app, not from this Android 
 
 ### Screenshot shot list (in order, with captions)
 
-Capture the candidate's QA copy on an emulator or a test device with no personal data, in sample
-mode ("Explore a sample day"), as PLAY_STORE_LISTING's Console preparation requires. Use the
-light theme for the store set (dark as an alternate). Play takes 16:9 or 9:16 (§6), and a
-1080×2400 capture is 20:9, so pad each one to 9:16, bare or framed, as §5 step 4 does for video.
-The captions are the marketing copy — the screenshot itself must be unretouched.
+Take them from the candidate's QA copy on an emulator with no personal data, in sample mode ("Explore a sample
+day"), light theme. This sets the display to 1080x1920, so each capture is already 9:16, and puts every setting back:
 
-1. **Today**: the sun at 42% under the usual band, "An easier day" and the next step. Caption: *"What fits today?"*
+```bash
+scripts/release-evidence/store_pictures.py --serial <emulator-NNNN> --avd <name> --apk <QA copy.apk> --out <new folder> store
+```
+
+The captions are the marketing copy; the picture itself must be unretouched.
+
+1. **Today**: the answer, the score against the usual band and the next step. Caption: *"What fits today?"*
 2. **Today, further down**: the steps running into the night and the bedtime. Caption: *"One plan, morning to night."*
-3. **A step**: its sheet with the steps and the video card. Caption: *"Every step says how, and why."*
-4. **Insights**: every reading against one band. Caption: *"Your own usual, not a population average."*
+3. **Why?**: the readings behind the plan. Caption: *"Every plan says why."* (A step's own sheet names a video's creator, who has not agreed to be in the listing.)
+4. **Insights**: every reading against your own band. Caption: *"Your own usual, not a population average."*
 5. **One reading**: its number, its week and what fits today. Caption: *"From a number to a next step."*
 6. **Progress**: the last seven days and the goal. Caption: *"Your week at a glance."*
 7. **WHOOP data**: what is in use and how to import. Caption: *"Always says where a number comes from."*
 8. *(optional)* **Privacy**: export and delete. Caption: *"On your phone. Yours to delete."*
 
-Capture command, naming that device so that no other attached device is used:
-
-```bash
-adb -s <serial> shell screencap -p /sdcard/s.png && adb -s <serial> pull /sdcard/s.png ./shot.png
-adb -s <serial> shell rm /sdcard/s.png
-```
-
 Frame them in a device bezel for the store with any mockup tool, or keep them bare — bare
-screenshots read as more confident. Either way, pad the result to 9:16.
+screenshots read as more confident.
 
 ---
 

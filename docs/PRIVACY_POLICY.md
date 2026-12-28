@@ -1,6 +1,6 @@
 # Spartan privacy policy — draft
 
-Prepared 2026-10-26; revised 2026-12-15. **Not yet effective or published.** Before publication, supply the developer identity and real monitored privacy contact, confirm the final release behavior, and approve a public policy URL. The repository has no verified public Spartan policy URL. The earlier support address was a placeholder and is not a contact channel.
+Prepared 2026-10-26; revised 2026-12-28. **Not yet effective or published.** Before publication, supply the developer identity and real monitored privacy contact, confirm the final release behavior, and approve a public policy URL. The repository has no verified public Spartan policy URL. The earlier support address was a placeholder and is not a contact channel.
 
 ## 1. What Spartan does
 
@@ -14,6 +14,7 @@ At first launch you choose to import your WHOOP data export, explore a clearly l
 - **Manual entries:** measurements, their dates and notes, and personal targets you choose to save. Spartan presents history without diagnosing or assigning a clinical risk classification.
 - **Optional profile:** display name, height, age/birth year, sex at birth and profile photo. Age can inform training-video choices. A photo is selected through Android Photo Picker, copied into private app storage, cropped/resized and saved without the original photo metadata. Spartan does not keep access to the picked URI or request access to your entire photo library. Removing or replacing the private copy does not change your gallery original. Photos are not used to measure health.
 - **Plan and reflection records:** daily activities, completions, workout effort/pain answers, goals, constraints, reminders, pressure windows, reflection moods and optional free-text notes.
+- **How you feel today:** on a day without a recovery score, the one answer you may choose (worn out, a bit tired or good). It is kept only to plan that day and is replaced by the next answer, or removed when a score arrives.
 - **Settings and local records:** consent and connection status, timestamps, local audit events and preferences. OAuth credentials, when an integration is enabled, are kept in separate Android-Keystore-backed encrypted storage, not the health database.
 
 Local records remain until you delete them. App-private storage uses Android's sandbox and device security; it is not a promise that a compromised or unlocked device cannot expose data. Database, preferences, tokens and private profile photos are excluded from app backup and device transfer.

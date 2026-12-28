@@ -110,7 +110,7 @@ fun InsightsScreen(
         block, listState, spacing = Arrangement.spacedBy(Spacing.md),
         poster = {
             CompositionLocalProvider(LocalContentColor provides block.ink) {
-                Column(Modifier.fillMaxWidth().background(block.fill).statusBarsPadding().pageGutter().padding(bottom = Spacing.xl)) {
+                Column(Modifier.fillMaxWidth().background(block.fill).statusBarsPadding().padding(top = Spacing.xs).pageGutter().padding(bottom = Spacing.xl)) {
                     PosterTop(stringResource(R.string.tab_insights), onOpenConnections.takeIf { state.showsSampleData && shown.isNotEmpty() })
                     state.importInUse?.takeUnless { empty }?.let { ImportDates(it, onOpenConnections) }
                     LoudText(words.headline, MaterialTheme.typography.displaySmall, 38.dp)
@@ -240,7 +240,7 @@ private fun OutsideRow(title: String, line: String, value: String, above: Boolea
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Icon(
-            if (above) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, contentDescription = null, tint = tabPage(),
+            if (above) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, contentDescription = null, tint = MaterialTheme.colorScheme.background,
             modifier = Modifier.size(40.dp).background(colors.onSurface, RoundedCornerShape(12.dp)).padding(Spacing.sm),
         )
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {

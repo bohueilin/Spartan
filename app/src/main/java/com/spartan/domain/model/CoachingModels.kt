@@ -66,6 +66,14 @@ data class WhoopSnapshot(
 )
 
 /**
+ * How the person says they feel, asked only on a day without a score. It picks the plan's [band] and
+ * stops at a steady day: feeling good is no reading, so it never leads to a hard session.
+ */
+enum class DayFeel(val band: ReadinessBand) {
+    WORN_OUT(ReadinessBand.REST), TIRED(ReadinessBand.EASY), GOOD(ReadinessBand.BALANCED)
+}
+
+/**
  * The CoachingEngine input. Wearable-agnostic: built from a [WhoopSnapshot] today plus recent
  * history via [from]. Carries derived trend deltas and the resolved [band].
  */
@@ -110,6 +118,8 @@ data class ReadinessSnapshot(
     val rrBaselineDays: Int = 0,
     /** Prior nights behind the resting-heart-rate baseline [rhrVsBaseline] is measured from (0 without one). */
     val rhrBaselineDays: Int = 0,
+    /** Set when the day is planned from the person's own answer, with no reading behind [band]. */
+    val feel: DayFeel? = null,
 ) {
     companion object {
         /**
@@ -195,6 +205,8 @@ data class DailyPlan(
     val isMock: Boolean = false,
     /** Today's strain target, matching the plan's main training session; null when the plan sets none. */
     val strainTarget: StrainZone? = null,
+    /** The answer this plan was built from, on a day without a score; null when readings built it. */
+    val feel: DayFeel? = null,
 ) {
     val totalEstimatedMinutes: Int get() = activities.sumOf { it.estimatedMinutes }
     val completedCount: Int get() = activities.count { it.status == ActivityStatus.DONE }

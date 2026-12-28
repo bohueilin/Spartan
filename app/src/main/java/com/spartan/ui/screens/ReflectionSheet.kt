@@ -1,5 +1,6 @@
 package com.spartan.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import com.spartan.R
 import com.spartan.domain.model.ReflectionMood
 import com.spartan.ui.components.SpartanSheet
@@ -69,7 +71,7 @@ fun ReflectionSheet(
             // Large text gives each word a line of its own.
             maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 3,
         ) {
-            ReflectionMood.entries.forEach { MoodChoice(it, picked = it == mood, onPick = { mood = it }, Modifier.weight(1f)) }
+            ReflectionMood.entries.forEach { ChoiceTile(moodLabel(it), picked = it == mood, onPick = { mood = it }, Modifier.weight(1f)) }
         }
         if (initialMood != null && mood == initialMood) Note(stringResource(R.string.more_reflection_prefilled))
         OutlinedTextField(
@@ -81,9 +83,15 @@ fun ReflectionSheet(
     }
 }
 
+private fun moodLabel(mood: ReflectionMood): Int = when (mood) {
+    ReflectionMood.TOUGH -> R.string.reflection_mood_tough
+    ReflectionMood.OKAY -> R.string.reflection_mood_okay
+    ReflectionMood.STRONG -> R.string.reflection_mood_strong
+}
+
 /** One of three equal answers. The picked one shows as a check as well as the fill. */
 @Composable
-private fun MoodChoice(mood: ReflectionMood, picked: Boolean, onPick: () -> Unit, modifier: Modifier) {
+internal fun ChoiceTile(@StringRes label: Int, picked: Boolean, onPick: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier.clip(RoundedCornerShape(Radius.tile))
@@ -98,13 +106,7 @@ private fun MoodChoice(mood: ReflectionMood, picked: Boolean, onPick: () -> Unit
             tint = if (picked) colors.primary else colors.outline,
         )
         Text(
-            stringResource(
-                when (mood) {
-                    ReflectionMood.TOUGH -> R.string.reflection_mood_tough
-                    ReflectionMood.OKAY -> R.string.reflection_mood_okay
-                    ReflectionMood.STRONG -> R.string.reflection_mood_strong
-                },
-            ),
+            stringResource(label), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleMedium, color = if (picked) colors.onPrimaryContainer else colors.onSurface,
         )
     }

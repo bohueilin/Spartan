@@ -4,6 +4,7 @@ import com.spartan.domain.model.ActivityCategory
 import com.spartan.domain.model.ActivityPriority
 import com.spartan.domain.model.DailyActivity
 import com.spartan.domain.model.DailyPlan
+import com.spartan.domain.model.DayFeel
 import com.spartan.domain.model.Intensity
 import com.spartan.domain.model.MetricType
 import com.spartan.domain.model.ReadinessBand
@@ -77,6 +78,7 @@ class CoachingEngine(
             safetyBanner = safetyBannerFor(readiness),
             isMock = readiness.isMock,
             strainTarget = strainTargetFor(readiness, options, activities),
+            feel = readiness.feel,
         )
         // Defensive: every string that can reach the user is validated here as well.
         plan.activities.forEach { activity ->
@@ -229,6 +231,7 @@ class CoachingEngine(
      * once as its in-context line, and the full disclaimer lives in You → About.
      */
     private fun safetyBannerFor(readiness: ReadinessSnapshot): String? = when {
+        readiness.feel == DayFeel.WORN_OUT -> "Keep the effort easy today, and stop if anything hurts."
         !readiness.isStale && readiness.band == ReadinessBand.REST ->
             "For a low-recovery day, keep the effort easy and stop if anything hurts."
         else -> null
@@ -238,7 +241,7 @@ class CoachingEngine(
         /** Rules whose card is the day's main training session (or the pain / stale stand-in for it). */
         val TRAINING_RULES = setOf(
             RuleIds.GOOD_RECOVERY_GREENLIGHT, RuleIds.LOW_RECOVERY, RuleIds.PAIN_DELOAD, RuleIds.STALE_DATA_FALLBACK,
-            RuleIds.CONCERNING_VITAL_EASY,
+            RuleIds.CONCERNING_VITAL_EASY, RuleIds.FEEL_CHECK_IN,
         )
 
         /**
@@ -274,6 +277,8 @@ object RuleIds {
     const val HYDRATION_BASELINE = "HYDRATION_BASELINE"
     const val STALE_DATA_FALLBACK = "STALE_DATA_FALLBACK"
     const val CLINICIAN_REFERRAL = "CLINICIAN_REFERRAL"
+    /** Today's session on a day planned from how the person feels, not from a reading. */
+    const val FEEL_CHECK_IN = "FEEL_CHECK_IN"
     const val GOAL_FOCUS = "GOAL_FOCUS"
     const val SLEEP_ANCHOR = "SLEEP_ANCHOR"
 
@@ -305,6 +310,7 @@ class RuleBasedRecommendationSource(
         // movement only", and a no-data day used to prescribe a moderate session anyway.)
         if (!options.painFlag && !readiness.isStale) {
             when {
+                readiness.feel != null -> out += feelSession(readiness.feel, readiness, day)
                 readiness.band == ReadinessBand.REST || readiness.band == ReadinessBand.EASY ->
                     out += lowRecoveryBlock(readiness, day)
                 // A concerning vital takes even a primed day down to an easy walk — safety over strain —
@@ -364,6 +370,21 @@ class RuleBasedRecommendationSource(
         }
 
     // --- activity builders ---------------------------------------------------
+    /** The sessions a scored day of the same band gets, in words that claim no reading. */
+    private fun feelSession(feel: DayFeel, r: ReadinessSnapshot, day: Long): List<DailyActivity> {
+        val sessions = if (feel == DayFeel.GOOD) balancedSession(r, day) else lowRecoveryBlock(r, day)
+        return sessions.map {
+            it.copy(
+                ruleId = RuleIds.FEEL_CHECK_IN, relatedMetric = null,
+                whyItMatters = when {
+                    feel == DayFeel.GOOD -> "You feel good, so a steady, moderate effort fits today."
+                    it.category == ActivityCategory.MOBILITY -> "Gentle movement suits how you feel today."
+                    else -> it.whyItMatters
+                },
+            )
+        }
+    }
+
     private fun lowRecoveryBlock(r: ReadinessSnapshot, day: Long): List<DailyActivity> = listOf(
         activity(day, "mobility", "Loosen hips and shoulders", ActivityCategory.MOBILITY,
             ActivityPriority.REQUIRED, RuleIds.LOW_RECOVERY, MetricType.RECOVERY_SCORE,
