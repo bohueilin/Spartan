@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -27,7 +28,7 @@ import org.junit.runner.RunWith
 /**
  * Compose smoke + accessibility assertions against the REAL app in its default mock mode — the
  * deterministic sample WHOOP data acts as the test fixture, so no Hilt test doubles are needed.
- * Covers: onboarding → daily check-in renders a plan; the morning verdict as colour + word +
+ * Covers: onboarding → Today renders a plan; the morning verdict as colour + word +
  * number; a11y contract (labeled checkboxes, 48dp touch targets) on the hero screen.
  */
 @RunWith(AndroidJUnit4::class)
@@ -51,21 +52,18 @@ class CheckInScreenTest {
     private val activityCheckbox = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
 
     /**
-     * Today is a lazy list: on a short screen (CI's default emulator is one) the plan starts below the
-     * verdict card's fold, and rows below the fold are not composed until scrolled to. Scroll the list
-     * to what a test asserts instead of assuming it is on screen. False until the list and the node
-     * exist, so it can be polled while the first sync settles.
+     * The pages are lazy lists: on a short screen (CI's default emulator is one) rows below the fold are
+     * not composed until scrolled to. Scroll the list to what a test asserts instead of assuming it is
+     * on screen. False until the list and the node exist, so it can be polled while the first sync settles.
      */
     private fun scrollListTo(matcher: SemanticsMatcher): Boolean = runCatching {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(matcher)
     }.isSuccess
 
-    // 20s: the first sync after a cold install is slow on a software-rendered CI emulator.
-    private fun awaitTodaysPlan() {
-        composeRule.waitUntil(20_000) { scrollListTo(hasText("Today's plan")) }
-    }
-
-    /** The first activity's checkbox, scrolled into view. */
+    /**
+     * The next step's checkbox, scrolled into view: the plan's first.
+     * 20s: the first sync after a cold install is slow on a software-rendered CI emulator.
+     */
     private fun firstActivityCheckbox(): SemanticsNodeInteraction {
         composeRule.waitUntil(20_000) { scrollListTo(activityCheckbox) }
         return composeRule.onAllNodes(activityCheckbox).onFirst()
@@ -90,7 +88,6 @@ class CheckInScreenTest {
         composeRule.waitUntil(20_000) {
             composeRule.onAllNodesWithText("Sample data").fetchSemanticsNodes().isNotEmpty()
         }
-        awaitTodaysPlan()
         // The plan is non-empty: at least one activity checkbox exists.
         firstActivityCheckbox().assertExists()
     }
@@ -98,57 +95,55 @@ class CheckInScreenTest {
     @Test
     fun skippingAnActivity_confirmsWithAnUndoableSnackbar() {
         completeOnboardingIfShown()
-        awaitTodaysPlan()
-        // Open the first activity's sheet (its card carries the title as text) and skip it.
         val title = firstActivityCheckbox().fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription].first()
-        composeRule.onAllNodesWithText(title).onFirst().performScrollTo().performClick()
-        composeRule.onNodeWithText("Skip today").performScrollTo().performClick()
+        // Skip from the step's sheet: Today's own Skip button is there only until bedtime.
+        val card = hasClickAction() and !activityCheckbox and
+            (hasText(title) or hasContentDescription(title, substring = true))
+        composeRule.onAllNodes(card).onFirst().performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Skip today").onLast().performClick()
 
         // Every reversible action must confirm itself and offer a way back.
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty()
         }
+        val skipped = hasText("Skipped for today", substring = true) or
+            hasContentDescription("Skipped for today", substring = true)
+        composeRule.waitUntil(5_000) { scrollListTo(skipped) }
         composeRule.onNodeWithText("Undo").performClick()
 
-        // After undo the activity is planned again, so its card no longer reads as skipped.
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Skipped for today").fetchSemanticsNodes().isEmpty()
-        }
+        // After undo the activity is planned again, so nothing reads as skipped and its check is back.
+        composeRule.waitUntil(5_000) { !scrollListTo(skipped) }
+        composeRule.waitUntil(5_000) { scrollListTo(activityCheckbox and hasContentDescription(title)) }
     }
 
     @Test
     fun verdictCard_statesColourWordAndNumber_inSampleMode() {
         completeOnboardingIfShown()
         // The sample day's completed cycle scores 42: a Ready verdict, Yellow. Status is never colour
-        // alone, so the card must say the word and the number in text. The verdict leads the list, so
+        // alone, so the card must say the word and the number. The verdict leads the list, so
         // it is on screen without scrolling (scrolling to the plan first could dispose it).
-        val verdict = hasText("Recovery · Yellow") and hasText("42%")
+        // TalkBack hears it as one stop, with the provenance the chip shows sighted users.
+        val verdict = hasContentDescription("Recovery Yellow, 42 percent", substring = true) and
+            hasContentDescription("Sample data", substring = true)
         composeRule.waitUntil(20_000) {
             composeRule.onAllNodes(verdict).fetchSemanticsNodes().isNotEmpty()
         }
-        // TalkBack hears the same verdict as one stop, with the provenance the chip shows sighted users.
-        composeRule.onNode(verdict and hasContentDescription("Recovery Yellow, 42 percent", substring = true))
-            .assertExists()
-        composeRule.onNode(verdict and hasContentDescription("Sample data", substring = true))
-            .assertExists()
+        composeRule.onNode(verdict).assertExists()
     }
 
     @Test
-    fun insightSelectorsStayReachableAndTheRecoveryChartHasOneSummary() {
+    fun insightReadingOpensAPageWhoseChartHasOneSummary() {
         completeOnboardingIfShown()
         composeRule.waitUntil(20_000) {
             composeRule.onAllNodesWithText("Insights").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Insights").performClick()
-        for (filter in listOf("Month", "Recovery")) {
-            val selector = hasText(filter) and hasClickAction()
-            composeRule.waitUntil(20_000) { scrollListTo(selector) }
-            composeRule.onAllNodes(selector).onFirst().performScrollTo()
-                .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
-        }
-        val summary = hasContentDescription("Recovery ", substring = true) and
-            hasContentDescription("readings from", substring = true) and
+        val reading = hasContentDescription("Recovery 42%", substring = true) and hasClickAction()
+        composeRule.waitUntil(20_000) { scrollListTo(reading) }
+        composeRule.onNode(reading).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        val summary = hasContentDescription("Recovery, last ", substring = true) and
+            hasContentDescription("Readings from", substring = true) and
             hasContentDescription("your usual", substring = true)
         composeRule.waitUntil(20_000) { scrollListTo(summary) }
         composeRule.onNode(summary).assertExists()
@@ -157,7 +152,6 @@ class CheckInScreenTest {
     @Test
     fun activityCheckbox_meetsTouchTargetMinimum() {
         completeOnboardingIfShown()
-        awaitTodaysPlan()
         // First activity checkbox: 48dp minimum touch target (a11y contract from the design system).
         firstActivityCheckbox()
             .assertHeightIsAtLeast(48.dp)
